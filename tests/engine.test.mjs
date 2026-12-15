@@ -1,0 +1,79 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import "../engine/motion.js";
+import "../engine/timeline.js";
+import "../engine/camera.js";
+const M = globalThis.OilVideo;
+test("bounded easing and interpolation", () => {
+  for (const ease of [
+    M.bezier(0.25, 0, 0.75, 1),
+    M.velocityCurve,
+    M.smoothstep,
+    M.easeOutExpo,
+  ]) {
+    assert.equal(ease(0), 0);
+    assert.equal(ease(1), 1);
+    for (let i = 1; i <= 100; i++)
+      assert.ok(ease(i / 100) >= ease((i - 1) / 100));
+  }
+  assert.equal(M.lerp(10, 20, 0.5), 15);
+  assert.equal(M.quadBezier(0, 2, 0, 0.5), 1);
+  assert.ok(Math.abs(M.lnLerp(1, 100, 0.5) - 10) < 1e-8);
+});
+test("follower 240Hz integration, reset and spring limits", () => {
+  const f = M.createFollower();
+  const first = f.step(1, 0.25);
+  f.reset();
+  let v;
+  for (let i = 0; i < 60; i++) v = f.step(1, 1 / 240);
+  assert.equal(first, v);
+  assert.ok(Math.abs(f.step(1, 1) - 1) < 0.0001);
+  for (const d of [0.7, 1, 1.4])
+    assert.ok(Math.abs(M.springStep(4, 10, d) - 1) < 1e-5);
+  assert.equal(M.recoil(-0.1), 0);
+  assert.ok(M.recoil(0.03) > 0.2);
+});
+test("camera shutter tracks motion without mutable frame history", () => {
+  const tl = M.timeline(3)
+    .focus(0, { zoom: 1.1 })
+    .focus(1, { zoom: 2, roll: 10 });
+  assert.deepEqual(M.shutter(0.2, tl.camera, 60), [0]);
+  assert.deepEqual(M.shutter(1.05, tl.camera, 60), [-0.004, 0, 0.004]);
+  assert.deepEqual(M.shutter(2.8, tl.camera, 60), [0]);
+  assert.equal(tl.exportAudioPlan().events.length, 1);
+});
+test("one click controls cursor, stereo pair, camera and ring on random seeks", () => {
+  const tl = M.timeline(3)
+    .cursor([{ t: 0, x: 10, y: 20 }])
+    .click(1, 210, 190, { pan: -0.7 });
+  assert.equal(tl.at(1).cursor.x, 210);
+  const state = tl.at(1.07);
+  assert.equal(state.rings.length, 1);
+  assert.ok(state.cursor.press > 0.5);
+  assert.ok(tl.camera(1.04).zoom > 1);
+  assert.equal(tl.at(0.5).rings.length, 0);
+  assert.deepEqual(tl.at(1.07), state);
+  const plan = tl.exportAudioPlan();
+  assert.deepEqual(
+    plan.events.map((e) => [e.t, e.type, e.pan]),
+    [
+      [1, "click", -0.7],
+      [1, "bump", -0.7],
+    ],
+  );
+  plan.events[0].t = 99;
+  assert.equal(tl.exportAudioPlan().events[0].t, 1);
+});
+test("drag, wash and custom sounds are sorted", () => {
+  const tl = M.timeline(6)
+    .sound("key", 5)
+    .drag(1, 2, { x: 0, y: 0 }, { x: 1152, y: 400 })
+    .wash(3, 4);
+  assert.equal(tl.at(1.5).cursor.hand, true);
+  assert.equal(tl.at(2).cursor.hand, false);
+  assert.equal(tl.at(3.5).washes[0].u, 0.5);
+  assert.deepEqual(
+    tl.exportAudioPlan().events.map((e) => e.type),
+    ["grab", "slide", "release", "sheen", "key"],
+  );
+});

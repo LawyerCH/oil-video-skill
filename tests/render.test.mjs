@@ -1,0 +1,86 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+test("real Chrome sheet, fault injection, restoration and streaming export", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oil-render-test-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const project = join(dir, "movie"),
+    file = join(project, "film.js"),
+    srt = join(dir, "test.srt");
+  writeFileSync(srt, "1\n00:00:00,000 --> 00:00:00,200\n生成波形\n");
+  const run = (...args) =>
+    spawnSync(process.execPath, args, { encoding: "utf8", timeout: 45000 });
+  const init = run("scripts/init.mjs", project, "--srt", srt);
+  assert.equal(init.status, 0, init.stderr);
+  const source = readFileSync(file, "utf8");
+  assert.match(source, /生成波形/);
+  for (const [name, patch, reason, ratio] of [
+    ["baseline", "", null, "3:4"],
+    [
+      "blank",
+      'window.draw=()=>{const c=document.querySelector("canvas");const gl=c.getContext("webgl2");if(gl){gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT)}else{const ctx=c.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,c.width,c.height)}}',
+      /blank frame/,
+      "9:16",
+    ],
+    ["time", 'tl.sound("tone",.2)', /audio time out of range/, "1:1"],
+    ["console", 'console.error("broken page")', /broken page/, "16:9"],
+    ["exception", 'throw Error("script crashed")', /script crashed/, "3:4"],
+    [
+      "dimensions",
+      'document.querySelector("canvas").width=42',
+      /invalid canvas dimensions/,
+      "3:4",
+    ],
+    ["fallback", "", null, "9:16"],
+    ["square", "", null, "1:1"],
+    ["restored", "", null, "16:9"],
+  ]) {
+    await t.test(name, () => {
+      const flat =
+        'HTMLCanvasElement.prototype.getContext=new Proxy(HTMLCanvasElement.prototype.getContext,{apply:(fn,obj,args)=>args[0]==="webgl2"?null:Reflect.apply(fn,obj,args)})';
+      writeFileSync(
+        file,
+        (name === "fallback" ? flat + ";" : "") + source + "\n" + patch,
+      );
+      const child = run(
+        "scripts/render.mjs",
+        project,
+        "--ratio",
+        ratio,
+        "--sheet",
+        "--out",
+        join(dir, "grid.jpg"),
+      );
+      const check = JSON.parse(readFileSync(join(dir, "check.json")));
+      t.diagnostic(
+        name +
+          " exit=" +
+          child.status +
+          " " +
+          (check.errors[0] || "ok").split("\n")[0],
+      );
+      assert.equal(child.status, reason ? 1 : 0, child.stdout + child.stderr);
+      assert.equal(check.ok, !reason);
+      if (name === "fallback") assert.equal(check.renderer, "2d");
+      if (reason) assert.match(check.errors.join(" "), reason);
+      else assert.equal(check.frames.length, 16);
+    });
+  }
+  const result = run(
+    "scripts/render.mjs",
+    project,
+    "--export",
+    "--out",
+    join(dir, "final.mp4"),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const { streams } = JSON.parse(readFileSync(join(dir, "probe.json")));
+  assert.equal(streams[0].nb_frames, "12");
+  assert.equal(streams[0].color_space, "bt709");
+  assert.equal(streams[0].color_transfer, "bt709");
+  assert.equal(streams[0].color_primaries, "bt709");
+  assert.equal(streams[1].codec_name, "aac");
+});
