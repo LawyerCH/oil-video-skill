@@ -19,6 +19,25 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
   assert.match(source, /生成波形/);
   for (const [name, patch, reason, ratio] of [
     ["baseline", "", null, "3:4"],
+    ["primitives", `
+      const canvas = document.createElement("canvas")
+      const c = canvas.getContext("2d")
+      const s = OilVideo.stage(c)
+      const alpha = (x, y) => c.getImageData(x, y, 1, 1).data[3]
+      s.reveal(10, 10, 100, 40, OilVideo.ease.smooth(.5), () => s.box(0, 0, 200, 80, s.ink))
+      s.region(100, 80, 120, 80, .5)
+      s.link(10, 80, 90, 120, .5)
+      if (!alpha(59, 20) || alpha(60, 20) || !alpha(160, 120) ||
+          !alpha(50, 100) || alpha(90, 120)) throw Error("primitive pixels")
+      const d = OilVideo.timeline(2).drag("p", {
+        start: .5, end: 1, from: {x:20,y:10}, to: {x:100,y:100}, anchor: {x:30,y:40}
+      }).at(.5).drag("p")
+      s.draggable(d, () => {
+        const m = c.getTransform(), p = m.transformPoint({x:30,y:40})
+        if (Math.hypot(p.x-50,p.y-50) > .001 || m.d >= 1) throw Error("grip")
+      })
+      s.enter(.05, 0, () => { throw Error("early layer") }, {layer:1})
+    `, null, "1:1"],
     ["grip", 'tl.drag("card",{start:.02,end:.1,from:{x:0,y:0},to:{x:20,y:80},anchor:{x:0,y:0}})', null, "3:4"],
     ["apex", 'tl.wash(0,1).wash(1,2,{reverse:true});window.sheetTimes=Array(16).fill(1)', null, "3:4"],
     ["cut", 'tl.scene(.08,"shot0",{duration:.01})', null, "3:4"],

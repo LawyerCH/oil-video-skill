@@ -273,11 +273,12 @@
       arrow(x + w - 132, y + 180 + 86 * lines.length, 80);
       return hit;
     }
-    function draggable({ x, y, rotation, anchor, lift = 0 }, draw) {
+    function draggable({ x, y, rotation, anchor, lift = 0, press = 0 }, draw) {
       c.save();
       c.translate(x + anchor.x, y + anchor.y);
       c.rotate(rotation);
-      c.scale(1 + 0.03 * lift, 1 + 0.03 * lift);
+      const scale = 1 + 0.03 * lift;
+      c.scale(scale + 0.006 * press, scale - 0.014 * press);
       const saved = shadow;
       shadow = lift;
       c.translate(-anchor.x, -anchor.y);
@@ -285,7 +286,8 @@
       shadow = saved;
       c.restore();
     }
-    function enter(t, start, draw, { x = width / 2, y = height / 2, rise = 54 } = {}) {
+    function enter(t, start, draw, { x = width / 2, y = height / 2, rise = 54, layer = 0 } = {}) {
+      start += layer * 0.065;
       if (t <= start) return;
       const rest = 1 - OilVideo.springStep(t - start, 16, 0.72);
       c.save();
@@ -297,6 +299,51 @@
       entry = OilVideo.clamp((t - start) / 0.28);
       draw();
       entry = saved;
+      c.restore();
+    }
+    // Keep content in design coordinates so two versions register exactly.
+    function reveal(x, y, w, h, u, draw) {
+      const edge = x + w * OilVideo.clamp(u);
+      if (edge > x) {
+        c.save();
+        try {
+          c.beginPath();
+          c.rect(x, y, edge - x, h);
+          c.clip();
+          draw();
+        } finally {
+          c.restore();
+        }
+      }
+      return edge;
+    }
+    function region(x, y, w, h, u = 1) {
+      const p = OilVideo.clamp(u);
+      if (!p) return;
+      c.save();
+      c.globalAlpha *= OilVideo.smoothstep(p * 5);
+      c.strokeStyle = accent;
+      c.lineWidth = 4;
+      c.strokeRect(x, y, w * p, h * p);
+      for (const X of [x, x + w * p])
+        for (const Y of [y, y + h * p])
+          box(X - 6, Y - 6, 12, 12, accent, 2);
+      c.restore();
+    }
+    // Trace the same S path at every progress, including reverse seeks.
+    function link(x, y, X, Y, u = 1, color = accent) {
+      const p = OilVideo.clamp(u);
+      if (!p) return;
+      c.save();
+      c.beginPath();
+      c.moveTo(x, y);
+      const dx = (X - x) * p;
+      c.bezierCurveTo(x + dx / 3, y, x + 2 * dx / 3, y + (Y - y) * p * p,
+        x + dx, OilVideo.lerp(y, Y, OilVideo.smoothstep(p)));
+      c.strokeStyle = color;
+      c.lineWidth = 5;
+      c.lineCap = "round";
+      c.stroke();
       c.restore();
     }
     function scenes(state, views) {
@@ -365,6 +412,9 @@
       button,
       draggable,
       enter,
+      reveal,
+      region,
+      link,
       scenes,
       pixelWash,
       accent,

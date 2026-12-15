@@ -241,3 +241,77 @@ test("key variations are repeatable and explicit pitches rise in semitones", () 
   assert.throws(() => tl.sound("key", 1, { count: Infinity }));
   assert.throws(() => tl.sound("key", 3.9, { count: 3 }));
 });
+
+test("ease presets stop at endpoints, with restrained anticipation and overshoot", () => {
+  for (const name of ["smooth", "whip", "settle", "anticipate", "pop"]) {
+    const f = M.ease[name];
+    assert.deepEqual([-1, 0, 1, 2].map(f), [0, 0, 1, 1]);
+    const samples = Array.from({ length: 101 }, (_, i) => f(i / 100));
+    assert.ok(Math.abs(samples[1]) < 0.002 && Math.abs(1 - samples[99]) < 0.002);
+    if (name === "anticipate") assert.ok(Math.abs(Math.min(...samples) + 0.016) < 0.002);
+    else if (name === "pop") assert.ok(Math.abs(Math.max(...samples) - 1.016) < 0.002);
+    else assert.deepEqual(samples, [...samples].sort((a, b) => a - b));
+    assert.deepEqual([0.8, 0.2, 0.5].map(f), [samples[80], samples[20], samples[50]]);
+  }
+  assert.ok(M.ease.settle(0.5) > 0.75);
+  assert.ok(M.ease.whip(0.2) < M.ease.smooth(0.2));
+});
+
+test("pickup compresses around local grip and recovers before full lift", () => {
+  const tl = M.timeline(3).drag("p", {
+    start: 1, end: 2, from: { x: 20, y: 30 }, to: { x: 60, y: 50 },
+    anchor: { x: 12, y: 16 },
+  });
+  const { ctx, paths } = drawing();
+  ctx.rotate = () => {};
+  ctx.scale = (...args) => paths.push(args);
+  const sample = (t) => tl.at(t).drag("p");
+  M.stage(ctx).draggable(sample(1), () => {});
+  assert.deepEqual(paths, [[32, 46], [1.006, 0.986], [-12, -16]]);
+  assert.equal(sample(1.1).press, 0);
+  assert.equal(sample(0.94).press, 0);
+  assert.ok(Math.abs(sample(0.975).press - 0.5) < 1e-10);
+});
+
+test("entry layers delay the whole envelope by 65 ms each", () => {
+  function alpha(t, layer) {
+    const { ctx } = drawing();
+    let value = 0;
+    M.stage(ctx).enter(t, 0, () => { value = ctx.globalAlpha; }, { layer });
+    return value;
+  }
+  assert.equal(alpha(0.12, 2), 0);
+  assert.ok(alpha(0.12, 1) > 0);
+  assert.equal(alpha(0.26, 2), alpha(0.13, 0));
+});
+
+test("reveal clamps the clip and restores even on drawing errors", () => {
+  const { ctx, paths } = drawing();
+  ctx.rect = (...args) => paths.push(args);
+  ctx.restore = () => paths.push("restore");
+  const s = M.stage(ctx);
+  assert.equal(s.reveal(5, 7, 100, 80, -1, assert.fail), 5);
+  assert.equal(s.reveal(5, 7, 100, 80, 0.4, () => {}), 45);
+  assert.throws(() => s.reveal(5, 7, 100, 80, 2, () => { throw Error("probe"); }), /probe/);
+  assert.deepEqual(paths, [[5, 7, 40, 80], "restore", [5, 7, 100, 80], "restore"]);
+});
+
+test("region grows from fixed origin with four handles", () => {
+  const { ctx, boxes, paths } = drawing();
+  ctx.strokeRect = (...args) => paths.push(args);
+  const s = M.stage(ctx);
+  for (const p of [0, 1.5, 0.5]) s.region(12, 20, 80, 40, p);
+  assert.deepEqual(paths, [[12, 20, 80, 40], [12, 20, 40, 20]]);
+  assert.equal(boxes.length, 8);
+  assert.deepEqual(boxes.at(-1).slice(0, 2), [46, 34]);
+});
+
+test("partial link follows the same cubic in either seek direction", () => {
+  const { ctx, paths } = drawing();
+  ctx.bezierCurveTo = (...args) => paths.push(args);
+  const s = M.stage(ctx);
+  for (const p of [0.5, 0, 1, 0.5]) s.link(120, 10, 0, 90, p);
+  assert.deepEqual(paths[1], [100, 10, 80, 30, 60, 50]);
+  assert.deepEqual(paths[3], [80, 10, 40, 90, 0, 90]);
+  assert.deepEqual(paths[1], paths[5]);
+});

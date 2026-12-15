@@ -16,7 +16,7 @@
       pitch: 0,
       yaw: 0,
     };
-    const travel = OilVideo.bezier(0.67, 0, 0.18, 1);
+    const travel = OilVideo.ease.whip;
     const glide = OilVideo.bezier(0.28, 0, 0.24, 1);
     const scenes = [],
       focuses = [],
@@ -77,6 +77,8 @@
         return {
           x, y, dx: x - from.x, dy: y - from.y, active, landed,
           anchor: { ...anchor },
+          press: smoothstep((this.time - t + 0.05) / 0.05) *
+            (1 - smoothstep((this.time - t) / Math.min(0.09, end - t))),
           lift: lift * (1 - smoothstep((this.time - end) / 0.2)),
           rotation: rotation * lift * (1 - springStep(this.time - end, 18, 0.74)),
         };

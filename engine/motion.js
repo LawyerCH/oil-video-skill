@@ -26,6 +26,18 @@
       return at(y1, y2, (l + r) / 2);
     };
   }
+  // A small reverse lead and its time mirror, both at rest at either end.
+  const anticipate = (x) => {
+    const u = clamp(x);
+    return velocityCurve(u) - 4 * u ** 2 * (1 - u) ** 5;
+  };
+  const ease = Object.freeze({
+    smooth: smoothstep,
+    settle: bezier(0.2, 0, 0.22, 1),
+    whip: bezier(0.67, 0, 0.18, 1),
+    anticipate,
+    pop: (x) => 1 - anticipate(1 - x),
+  });
   function createFollower(initial = 0, w = 18, damping = 0.86) {
     let x = initial,
       v = 0;
@@ -61,6 +73,7 @@
   }
   const recoil = (t) => (t < 0 ? 0 : Math.sin(40 * t) * Math.exp(-13 * t));
   Object.assign((globalThis.OilVideo ??= {}), {
+    ease,
     clamp,
     lerp,
     lnLerp,
