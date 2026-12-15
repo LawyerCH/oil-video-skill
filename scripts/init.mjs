@@ -8,7 +8,7 @@ const {
 } = parseArgs({
   allowPositionals: true,
   options: {
-    ratio: { type: "string", default: "3:4" },
+    ratio: { type: "string", default: "16:9" },
     accent: { type: "string", default: "#00C4FF" },
     srt: { type: "string" },
   },
@@ -19,7 +19,7 @@ if (
   !/^#[\da-f]{6}$/i.test(accent)
 )
   throw Error(
-    'init.mjs target [--ratio 3:4] [--accent "#00C4FF"] [--srt path]',
+    'init.mjs target [--ratio 16:9] [--accent "#00C4FF"] [--srt path]',
   );
 const dir = resolve(target);
 const seconds = (s) =>
@@ -39,8 +39,11 @@ const cues = srt
         };
       })
   : [
-      { start: 0, end: 3, label: "Oil Video" },
-      { start: 3, end: 6, label: "开始创作" },
+      { start: 0, end: .9, label: "录制" },
+      { start: .9, end: 3.7, label: "正在录制" },
+      { start: 3.7, end: 4.8, label: "停止" },
+      { start: 4.8, end: 8, label: "回放" },
+      { start: 8, end: 10, label: "已保存" },
     ];
 await mkdir(dir, { recursive: true });
 if ((await readdir(dir)).length) throw Error("target must be empty");
@@ -81,30 +84,50 @@ await writeFile(
   `const cues = ${JSON.stringify(cues, null, 2)}
 const ratio = new URLSearchParams(location.search).get("ratio") || "${ratio}"
 const [w, h] = OilVideo.ratios[ratio]
-const tl = OilVideo.timeline(Math.max(...cues.map(c => c.end)), w, h)
+const tl = OilVideo.timeline(Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60, w, h)
+const { ease } = OilVideo
+const d = Math.min(w, h)
 
-// 每个场景从 start 开始进入，时间单位为秒。字幕间隙保留上一镜。
-const views = {}
+// 首拍 0.9 秒，按下录制。切到全景再放大波形。
+const shots = [
+  [.35, .53, 1.68, -8],
+  [.57, .50, 1.37, 5],
+  [.65, .48, 1.78, 10],
+  [.48, .55, 1.04, -6],
+  [.5, .5, 1, 0],
+]
+tl.scene(0, "recorder", { kind: "burst" })
 for (const [i, cue] of cues.entries()) {
-  const name = "shot" + i
-  const length = Math.min(cue.end, cues[i + 1]?.start ?? tl.duration) - cue.start
-  tl.scene(i ? cue.start : 0, name, { duration: Math.min(.65, length * .5) })
-  tl.sound("tone", cue.start)
-  views[name] = (s, t, state, ctx, w, h) => {
-    const label = cue.label
-    const size = Math.max(42, Math.min(88, w * .74 / [...label].length))
-    s.guide(w * .1, h * .4, w * .8, h * .2)
-    s.enter(t, cue.start, () => {
-      s.text(label, w / 2, h / 2, size, s.ink, "center", w * .74)
-    })
-    s.box(w * .1, h * .6, w * .8 * t / tl.duration, 12, s.accent)
-  }
+  const t = i ? cue.start : 0
+  const [x, y, zoom, yaw] = shots[i % shots.length]
+  tl.focus(t, { x: w * x, y: h * y, zoom, yaw })
+  tl.beat(t, i === 4 ? "hold" : i % 2 ? "breath" : "burst")
+  if (cue.end - cue.start >= .5) tl.click(t + .32, w * x + d * .07, h * y + d * .04)
+  else tl.sound("tone", cue.start)
 }
 
 OilVideo.mount({
   tl, ratio, accent: "${accent}",
   draw(s, t, state, ctx, w, h) {
-    s.scenes(state, views)
+    const i = Math.max(0, cues.findLastIndex(c => c.start <= t))
+    const { label, start, end } = cues[i]
+    const age = t - start
+    const u = ease.snap((age - .32) / .55)
+    const v = ease.smooth(age / (end - start))
+    const [x, y] = shots[i % shots.length]
+    const side = i % 2 ? 1 : -1
+    const split = side > 0 ? .91 - .34 * v : .38 - .28 * v
+    s.box(side > 0 ? w * split : w * (split - 1), -h, w, 3 * h, s.ink, 0, { bleed: true })
+    const size = Math.min(d * .076, w * .42 / [...label].length)
+    const width = Math.max(w * .26, size * [...label].length + d * .12)
+    const cx = w * x, cy = h * y - d * .085 * u
+    s.box(cx - width / 2, cy - d * .098, width, d * .196, s.accent, d * .098, { material: true })
+    s.text(label, cx, cy, size, s.ink, "center")
+    for (let j = 0; j < 37; j++) {
+      const amplitude = .016 + u * (.095 + .07 * Math.sin(j * 4.14 + v * 15))
+      s.box(w * (.20 + j * .016), h * .78 - d * amplitude / 2,
+        w * .008, d * amplitude, j / 37 < v ? s.accent : "#CCD0D7", 4)
+    }
   }
 })
 `,

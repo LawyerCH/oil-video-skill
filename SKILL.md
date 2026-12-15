@@ -1,106 +1,67 @@
 ---
 name: oil-video
-description: 用 JS 时间轴、Canvas 和 WebGL 制作产品演示或 MG 动效，检查分镜并导出带程序化拟音的 MP4。适用于脚本、SRT 或产品需求。
+description: 用 Canvas、WebGL 景深和程序化立体声制作纯白微距交互短片。适用于软件演示、操作流程和 SRT 配音。
 ---
+先填张力表再写代码。若两行的时长与占比都相近，重填其中一行。
+| 拍号 | 起止秒 | burst/breath/hold | 主体占画面比例 | 镜头动势方向 | 本拍唯一的变化 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0–0.9 | burst | 44% | 斜推向右 | 按下录制 |
+| 2 | 0.9–3.7 | breath | 36% | 向右拉开 | 波形生长 |
+| 3 | 3.7–4.8 | burst | 46% | 推向右侧 | 停止录制 |
+| 4 | 4.8–8 | breath | 27% | 拉远回左 | 播放扫过 |
+| 5 | 8–10 | hold | 26% | 回正 | 确认保存 |
 
-# Oil Video v4
+## 镜头语法
 
-在技能根目录运行。需要 Node 22.19+、Chrome（可设 CHROME_PATH）、ffmpeg 和 ffprobe。用新空目录，可追加 `--srt file.srt`。
+- 禁止黑场淡入。首帧放完整主体和即将按下的指针，缩至 480×270 仍应能读出动作。
+- 禁止连续三拍等长。爆发镜 0.6–1.2 秒、呼吸镜 2.4–3.4 秒交替，读完结果再切。
+- 禁止全景到底。全片至少 30% 的时间 zoom ≥ 1.35，至少一次 zoom ≥ 1.6 的微距，微距前后各接全景。
+- 禁止旁白逐句换卡片。保留同一对象，依次改变选区、字重、颜色。彩色只给操作目标，其他层压到白和灰。
+- 禁止逆向急停。硬切前后各取 0.3 秒，主体或相机速度夹角小于 90°。甩镜跟动作方向走。
+- 禁止无意裁字。正文离设计边至少 4%，缩放 ≥ 0.7、横纵比 ≥ 0.88。刻意出血的标题声明 bleed，仍查压扁。
+- 禁止累加状态和随机数。时间、动作与声音只写在 film.js，任意顺序调用 draw(t) 必须逐字节复现。
+
+| 动画原则 | 曲线与用法 |
+| --- | --- |
+| 预备 | anticipate |
+| 缓入缓出 | smooth |
+| 跟随与重叠 | settle 加 65 ms 层延迟 |
+| 夸张 | pop 或 snap |
+| 挤压拉伸 | springStep |
+| 节奏 | slam 接硬切 |
+
+## 完整示例 · 录制一次波形
+
+用 Node 22、Chrome、FFmpeg 和 ffprobe。在技能根目录运行，目标用新空目录。首拍 0.9 秒，1.68 倍微距在 0.32 秒按下录制。生成的 film.js 已实现上表五拍，可直接严格检查。
 
 ```sh
-node scripts/init.mjs /tmp/shot --ratio 3:4 --accent '#00C4FF'
-# 编辑 /tmp/shot/film.js
-node scripts/render.mjs /tmp/shot --sheet --out /tmp/shot/grid.jpg
-node scripts/render.mjs /tmp/shot --export --fps 60 --out /tmp/shot/final.mp4
+node scripts/init.mjs /tmp/oil-rec --accent '#00C4FF'
+node scripts/render.mjs /tmp/oil-rec --sheet --strict --out /tmp/oil-rec/grid.jpg
+node scripts/render.mjs /tmp/oil-rec --export --poster --strict --out /tmp/oil-rec/final.mp4
 ```
 
-先定最后一帧。每拍约 2–4 秒，先写清「动作前看到什么、什么改变、结果在哪」，结果停留至少半秒。只改 film.js。字幕工程保留 cues（start、end、label），把占位绘制和 tone 换成实际场景。无字幕可直接用下面整段。
+## 退回与修正
 
-## 一条时间轴，一组场景
+即使没有报错或裁切，构图和节奏平庸仍会失败。8 秒起启用六项检查。先看 check.json.art 和 grid.jpg，修完再导出。
+- evenPacing 要求最长拍至少为最短拍的 2.5 倍，含 ≤1.2 秒和 ≥2 秒的拍。把拾起、落位写成独立拍。
+- flatMotion 用强动作拉开帧差，P95 至少为中位数的 5 倍，保留 20%–65% 静读帧。
+- flatScale 推近到操作细节，再退到全景，最大与最小 zoom 之比至少 1.5。
+- deadCenter 把动作从边缘带到另一侧，质心跨至少三格，居中小构图最多占半数拍。
+- noBleed 让大主体同时抵住两边，至少占全片 8%。
+- weakOpen 放大首帧墨迹和对比度。常规显著面积至少 12%，亮度标准差至少 18。白底高反差字样标准差 ≥24 时面积下限为 1.7%。
+- 只有明确创作限制才设 window.artWaiver，例如按原字幕时码固定拍长。每项写具体原因，豁免记警告，严格模式仍失败。
 
-```js
-const ratio = new URLSearchParams(location.search).get("ratio") || "3:4"
-const [w, h] = OilVideo.ratios[ratio]
-const tl = OilVideo.timeline(9, w, h)
-const card = { x: w * .1, y: h * .26, w: w * .8 }
-const copy = OilVideo.buttonPoint(card.x + card.w - 220, card.y + 26, 184, 78)
-const start = 0.7, end = 1.9, hit = 2.45
-tl.scene(0, "read")
-  .scene(3.5, "save")
-  .scene(6.8, "done", { wash: true, duration: 1.1 })
-  .focus(0, { x: w / 2, y: h / 2, zoom: 1.02, roll: 2, pitch: 4, yaw: 6 })
-  .focus(hit - 0.1, { x: copy.x - 120, y: copy.y + 50, zoom: 1.48, roll: -4, pitch: 8, yaw: -11 })
-  .focus(3.65, { x: w / 2, y: h / 2, zoom: 1, roll: -2, pitch: 4, yaw: -6 })
-  .focus(5.3, { x: w * .62, y: h * .7, zoom: 1.2, roll: 3, pitch: -6, yaw: 9 })
-  .focus(7.35, { x: w / 2, y: h / 2, zoom: 1, roll: 0, pitch: 0, yaw: 0 })
-  .focus(8.1, { roll: -3, pitch: 2, yaw: -4 })
-  .cursor([{ t: .2, x: w * .72, y: h * .58 }, { t: 2.1, x: copy.x - 140, y: copy.y + 180 }])
-  .selectText("quote", { start, end })
-  .click(hit, copy.x, copy.y)
-  .sound("slide", start, { duration: end - start })
-  .drag("card", {
-    start: 4.3, end: 5.5,
-    from: { x: w * .12, y: h * .24 }, to: { x: w * .44, y: h * .64 },
-    anchor: { x: 180, y: 70 }
-  })
+## API 速查
 
-const views = {
-  read(s, t, state) {
-    s.promptCard(card.x, card.y, card.w, ["听一场雨，", "留一段声音。"], {
-      title: "摘录", selection: state.selection("quote"), copied: t >= hit
-    })
-  },
-  save(s, t, state) {
-    const d = state.drag("card")
-    const settled = OilVideo.ease.settle((t - 5.5) / 0.4)
-    s.panel(w * .38, h * .57, w * .52, h * .31)
-    s.text(d.landed ? "已收录 1 条" : "拖入灵感库", w * .64, h * .61, 34, d.landed ? s.accent : "#66707a", "center")
-    s.reveal(w * .42, h * .63, 420, 6, settled, () => {
-      s.box(w * .42, h * .63, 420, 6, s.accent, 3)
-    })
-    s.draggable(d, () => {
-      s.box(0, 0, 360, 140, s.accent, 22)
-      s.text("雨声", 180, 70, 48, s.ink, "center")
-    })
-  },
-  done(s, t) {
-    ["已收藏", "雨声 · 01"].forEach((label, i) => {
-      s.enter(t, 7.45, () => s.text(label, w / 2, h * .45 + i * 96, 64, s.ink, "center"), { layer: i })
-    })
-  }
-}
-OilVideo.mount({ tl, ratio, accent: "#00C4FF", draw(s, t, state, ctx, w, h) {
-  s.scenes(state, views)
-}})
-```
-
-## 编排规则
-
-先画关键姿势，再逐帧检查弧线与节奏。构图突出一个主动作，用透视交代体积。预备轻、起落缓，挤压时横向略展，附属元素晚半拍跟随。只夸张关键反馈，让次要动作衬托主体，停帧时轮廓仍清晰有吸引力。
-
-- 时间用秒，在 mount 前登记。draw 和场景函数均接收 `(s, t, state, ctx, w, h)`，t 为全片时间，可乱序采样。ctx 是 Canvas 2D，变换配对 save/restore。禁止墙钟、随机数和累加状态。
-- **景别反差与景深**：阅读全景保留四周 8% 留白；在关键点击、拖拽落位或结果确认前，主动用 `tl.focus` 偏轴推近（`zoom 1.25–1.6`、配 `pitch/yaw` 约 `5°–16°`），允许已读背景大胆出框，确认后再拉回全景。**只有 `pitch` 或 `yaw` 非零才会激活 WebGL2 景深**；`tl.click` 默认仅微推 2.5%，不能替代关键特写。
-- **同一对象的因果反馈**：点击或拖拽要直接改变原对象状态（按钮切换文案与颜色、目标面板随 `drag.landed` 或 `OilVideo.smoothstep((t - t0) / 0.3)` 变形更新），不要在点击瞬间另弹多块新信息抢走视线。多条能力展示避免纯文字列表长时间静置，可用同一预览区轮换演示状态变化；纯阅读段允许适度静止。
-- 同主题用 `s.enter` 和状态变化原地演进，跨主题再用 `scene()`，相邻转场交替使用滑动、纵深或冲刷。两镜底色相近且用 `direction: "in"` 时，先让旧前景退场再进新景，避免前 40% 叠化期文字重叠。
-- `tl.scene(start, name, {duration: .65, direction: "left"})` 首镜从 0 开始，后续 start 为转场起点。方向 left/right/up/down 会先蓄力再加速滑动，自动按速度开快门。`direction: "in"` 让旧层放大淡出、新层从 90% 回弹淡入。换场自动隐藏光标并配 sheet，像素冲刷自带 sheen。留够过渡时间，避免手写 if/else 硬切。
-- `{wash:true, duration:1}` 自动在品牌色全盖时换镜并揭开。自定义时用 `tl.wash(a,b,{color}).wash(b,c,{color,reverse:true})`，同色同一交界秒 b 换底图，镜头回正居中。
-- `s.enter(t,start,draw,{x,y,rise:54})` 默认绕画布中心微缩放、上滑回弹和淡入。包住 badge 时色块先擦入、文字随后显现。同一 start 下传 `{layer: i}`，容器、标题、正文依次取 0、1、2，每层晚 65ms。禁止用 `if (t < appear) return` 让元素硬闪现。
-- `tl.drag(id,{start,end,from,to,anchor,rotation})` 用不同 id，end 早于片尾。from/to 是物体左上角的绝对设计坐标，anchor 是物体内部的局部抓点，rotation 单位为弧度（如 -0.06 ≈ -3.4°）。用 `s.draggable(state.drag(id),draw)` 从局部 (0,0) 开画。拾起前 50ms 绕抓点轻压，再放大、旋转并给首个 box 或 panel 加深投影、配抓取滑动释放声、松手留在 to。状态含 x/y、dx/dy、rotation（弧度）、lift（抬升进度）、active、landed。操作期间不插入光标路径点。
-- `tl.selectText(id,{start,end,fromLine:0,toLine:2})` 行号从 0 起，含末行，省略范围选全部。交给 promptCard，I-beam 从首行左端斜向右下连续拖选至末行右端，跨行时上方整行自动选中、活动行高亮边缘与光标横坐标同步。前后各放路径点。title 可省，选区保留至停止传 selection。
-
-## 速查
-
-左上角 (0,0)，右下角 (w,h)，白底，全景四周留 8%（特写允许已读背景出框）。3:4 为 1152×1536，16:9 为 1920×1080，9:16 为 1080×1920，1:1 为 1200×1200。用 --ratio 重排，固定尺寸的 timeline 等比居中。
-
-- `OilVideo.ease` 各曲线传入归一化时间，超界停在端点。smooth 均匀缓入缓出，settle 快进柔停，whip 蓄力甩镜。anticipate 先退约 1.6%，pop 微过冲约 1.6%，后两者适合位置和缩放，透明度用 smooth。
-- 同位对照先画底图，再用 `s.reveal(x,y,w,h,u,draw)` 从左向右裁出新版，draw 沿用原坐标，返回分界线 x。框选用 `s.region(x,y,w,h,u)` 从左上展开。逐项配对用 `s.link(x,y,X,Y,u,color)`，如 `s.link(180,320,720,420,OilVideo.ease.smooth((t-1)/.5))`。三者 u 取 0–1，传 1-u 可反向。
-- `tl.focus(t,{x,y,zoom,roll,pitch,yaw})` 按时间顺序登记，省略字段继承。焦点映至中心，zoom > 0，角度用度（pitch/yaw 非零触发 WebGL2 景深）。0 秒立即到位，其余提前 tl.lookahead（默认 0.27 秒）启动，大动作自动配 glide。到位后沿运动方向继续慢推，tl.drift=0 关闭慢推。单独快速运动用 `tl.blur(start,end)`。
-- `tl.cursor([{t,x,y,cx,cy}])` 的 cx、cy 是可选曲线控制点。长停自动淡出。用 `tl.hideCursor(start,end)` 隐藏。取 `const p=OilVideo.buttonPoint(x,y,w,h)` 后 `tl.click(t,p.x,p.y)` 自动微推 2.5%、落点、按压命中的 button、显示圆环并配音。
-- `tl.sound(type,t,{pan,endPan,duration,freq,gain})` 选项可省，声像 -1 到 1。支持 key、click、bump、tone、grab、release、glide、sheet、sheen、slide。未指定 freq 的 key 自动微调音高和增益。用 `tl.sound("tone", 1, {count:4, interval:0.12, rise:2})` 连发四次，间隔 0.12 秒，每次升两个半音。tl.masterGain 默认 0.3，给旁白留余量。
-- `s.box(x,y,w,h,color,r=0)`、`s.line(x,y,X,Y,color,width=2)`、`s.text(str,x,y,size=36,color=s.ink,align="left",maxWidth=Infinity,weight=750,font)`。文本 y 为垂直中心，支持 center/right，长句手动拆行。
-- `s.panel(x,y,w,h,dark=false)`、`s.chrome(x,y,w,title,dark=false)`、`s.button(x,y,w,h,label,color=s.accent,size=42)`、`s.badge(str,x,y,size=52)`、`s.guide(x,y,w,h)`、`s.arrow(x,y,w,color)`（w 为箭头长度，非终点横坐标）、`s.check(x,y,color)`。
-- 进度与交互组件：`s.progressGrid(x,y,w,u,cols=20,rows=4)`（u 为已亮比例）、`s.flowNodes(x,y,w,labels,u,targetY)`（u 为 0–labels.length 连续进度驱动连线生长与勾选弹出）、`s.codeCard(x,y,w,lines,count)`（高 210+72×行数，count 可带小数）、`s.promptCard(x,y,w,lines,{title,selection,copied})`（高 250+86×行数，复制按钮 (x+w-220,y+26,184,78)）。任意自定义图形可用 `OilVideo.smoothstep` / `OilVideo.springStep` 由事件时刻驱动连续变化。更多示例见 examples/demo-cyan。
-
-## 验收
-
-打开 index.html，空格播放，拖进度条审帧。检查 grid.jpg 和 check.json，处理 errors 至退出 0，核对 warnings。默认抽 16 个区间中点，建议设 `window.sheetTimes` 把关键动作的「前 0.3s / 触发 / 确认后 0.2s / 停稳」都抽进网格，重点核对三件事：遮住光标是否仍能一眼看出对象变化、特写中的目标控件是否完整、确认反馈是否集中在同一视觉重心。体检提示抓点贴边、过短转场、常规图文越界和压缩，放行像素洗顶点附近的同色纯帧。人工连看划选、松手、切镜与入场，抽帧无法证明流畅或发现全部遮挡。导出后核对 probe.json、播放 MP4 检查声画。init 复制引擎，旧工程不会自动升级。
+- 用一张铺满画面的白底承载全部动作。OilVideo.timeline(duration,w,h) 默认 1920×1080，OilVideo.mount({tl,draw,ratio,accent,fps}) 挂载。draw(s,t,state,ctx,w,h) 在投影前绘制。
+- 整幅沿操作方向滑入，局部动作只加拍。tl.scene(0,name,{kind}) 后接 tl.beat(t,kind)，s.scenes(state,views) 分发。遮挡时可用 cut:true。
+- 微距先于手势抵达，让边缘自然虚化。tl.focus(t,{x,y,zoom,pitch,yaw,roll}) 角度用度，默认提前 0.27 秒，tl.blur(a,b) 开快门，tl.auditFraming() 返回近景占比。
+- 白卡占宽六成，近处留接触阴影。s.panel(x,y,w,h) 或 s.box(x,y,w,h,color,r,{material:true})。
+- 正文随卡入画，锁版大字可切边。s.text(str,x,y,size,color,align,maxWidth,weight,font,{bleed:true})。
+- 光标从目标外移入，只在按下时压缩。tl.cursor([{t,x,y}])、tl.click(t,x,y)、tl.hideCursor(a,b)。
+- 斜划横跨多行，活动边与 I 形光标锁定。tl.selectText(id,{start,end}) 后将 state.selection(id) 交给 s.promptCard 或调用 selection.lock(x,y)。
+- 色片从托盘抬起，手指始终抓住同一点。tl.drag(id,{start,end,from,to,anchor,rotation}) 使用左上角和局部抓点，s.draggable(state.drag(id),draw) 画内容。
+- 局部从左到右显色，整屏用像素洗遮挡复位。s.reveal(x,y,w,h,u,draw) 返回边界，tl.wash(a,b,{color,reverse})。
+- 拟音落在触点并随左右移动。tl.sound(type,t,{pan,endPan,gain,duration})，click、drag 自动带声。
+- 默认 16:9，另有 3:4、9:16、1:1（1080×1080）。init 支持 --srt file，render 支持 --ratio、--fps、--audio file --duck、--poster [秒数]。
+- 循环片设置 tl.loop=true 并复位内容，导出加 --loop。检查首末 RGB 平均差 ≤3、音轨首尾淡化。用 ffprobe 和成片解码接触表复核。

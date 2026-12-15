@@ -2,13 +2,19 @@
   const ink = "#070809",
     white = "#ffffff";
   const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
-  function stage(c, accent = "#00C4FF", bounds, width = 1152, height = 1536, rings = []) {
-    // Sheet-only checks in design coordinates, before the camera crops the plate.
-    let inspecting = true, entry = 1, shadow = 0;
+  function stage(c, accent = "#00C4FF", bounds, width = 1920, height = 1080, rings = []) {
+    // Layout checks in design coordinates, before the camera crops the plate.
+    let inspecting = true, entry = 1, shadow = null;
     const origin = c.getTransform().inverse();
-    function inspect(x, y, w, h, label) {
-      if (!inspecting) return;
+    function inspect(x, y, w, h, label, type = false, bleed = false) {
+      if (!inspecting && !type) return;
       const m = origin.multiply(c.getTransform());
+      if (type) {
+        const sx = Math.hypot(m.a, m.b), sy = Math.hypot(m.c, m.d);
+        if (sx < .88 * sy) bounds.warn("compressed text: " + label);
+        if (Math.min(sx, sy) < .7) bounds.warn("small text: " + label);
+      }
+      if (!inspecting || bleed) return;
       const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e;
       const centerY = m.b * (x + w / 2) + m.d * (y + h / 2) + m.f;
       const rx = (Math.abs(m.a * w) + Math.abs(m.c * h)) / 2;
@@ -17,24 +23,45 @@
         centerX - rx < -1 || centerY - ry < -1 ||
         centerX + rx > bounds.width + 1 || centerY + ry > bounds.height + 1
       )
-        bounds.warn("out of bounds: " + label);
+        bounds.warn((type ? "text " : "") + "out of bounds: " + label);
+      else if (type && (centerX - rx < bounds.width * .04 || centerX + rx > bounds.width * .96 ||
+        centerY - ry < bounds.height * .04 || centerY + ry > bounds.height * .96))
+        bounds.warn("text safe area: " + label);
     }
-    const box = (x, y, w, h, color, r = 0) => {
-      if (bounds && Math.abs(w) < bounds.width && Math.abs(h) < bounds.height)
+    const box = (x, y, w, h, color, r = 0, { bleed = false, material = false } = {}) => {
+      if (bounds && !bleed && Math.abs(w) < bounds.width && Math.abs(h) < bounds.height)
         inspect(x, y, w, h, "box " + Math.round(x) + "," + Math.round(y));
       c.fillStyle = color;
       c.beginPath();
       c.roundRect(x, y, w, h, r);
       // Only the card background casts a shadow, never its contents.
-      if (shadow) {
-        c.save();
-        c.shadowColor = "rgba(7,8,9," + 0.36 * shadow + ")";
-        c.shadowOffsetY = 26 * shadow;
-        c.shadowBlur = 36 * shadow;
-        shadow = 0;
-        c.fill();
-        c.restore();
-      } else c.fill();
+      if (!globalThis.Path2D || (shadow == null && !material)) return c.fill();
+      const lift = shadow ?? 0;
+      shadow = null;
+      c.save();
+      const scale = Math.hypot(c.getTransform().a, c.getTransform().b);
+      const inset = Math.min(12 + 4 * lift, w / 3, h / 3);
+      const inner = new Path2D();
+      inner.roundRect(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(0, r - inset));
+      c.shadowColor = "rgba(10,12,16," + (31 + 12 * lift) / 255 + ")";
+      c.shadowOffsetY = (24 + lift * 16) * scale;
+      c.shadowBlur = (48 + lift * 32) * scale;
+      c.fill(inner);
+      c.shadowColor = "#0A0C1014";
+      c.shadowOffsetY = scale;
+      c.shadowBlur = 2 * scale;
+      c.fill();
+      c.restore();
+      c.save();
+      c.clip();
+      const edge = c.createLinearGradient(0, y, 0, y + h);
+      edge.addColorStop(0, "#FFFFFF");
+      edge.addColorStop(.5, "#FFFFFF00");
+      edge.addColorStop(1, "#0A0C1010");
+      c.strokeStyle = edge;
+      c.lineWidth = 2;
+      c.stroke();
+      c.restore();
     };
     const line = (x, y, X, Y, color, width = 2) => {
       c.strokeStyle = color;
@@ -54,7 +81,12 @@
       maxWidth = Infinity,
       weight = 750,
       font = 'Arial, "PingFang SC", sans-serif',
+      options = {},
     ) {
+      if (typeof font === "object") {
+        options = font;
+        font = 'Arial, "PingFang SC", sans-serif';
+      }
       c.font = weight + " " + size + "px " + font;
       c.textAlign = align;
       c.textBaseline = "middle";
@@ -63,22 +95,14 @@
       const width = Math.min(natural + 0.1, maxWidth);
       if (bounds) {
         const label = String(str).slice(0, 36);
-        if (natural > maxWidth * 1.25) bounds.warn("compressed text: " + label);
+        if (natural * .88 > maxWidth) bounds.warn("compressed text: " + label);
         const offset = align === "center" ? width / 2 : align === "right" ? width : 0;
-        inspect(x - offset, y - size / 2, width, size, label);
+        inspect(x - offset, y - size / 2, width, size, label, true, options.bleed);
       }
       c.fillText(str, x, y, width);
     }
     function panel(x, y, w, h, dark = false) {
-      c.save();
-      c.shadowColor = "#07080921";
-      c.shadowBlur = 42;
-      c.shadowOffsetY = 14;
-      box(x, y, w, h, dark ? "#121416" : white, 24);
-      c.restore();
-      c.strokeStyle = dark ? "#ffffff36" : "#07080922";
-      c.lineWidth = 2;
-      c.stroke();
+      box(x, y, w, h, dark ? "#121416" : white, 24, { material: true });
     }
     function chrome(x, y, w, title, dark = false) {
       const fg = dark ? white : ink;
@@ -423,7 +447,7 @@
     };
     return api;
   }
-  function mount({ tl, draw, accent, ratio = "3:4", fps = 60 }) {
+  function mount({ tl, draw, accent, ratio = "16:9", fps = 60, assets = [] }) {
     const params = new URLSearchParams(location.search);
     const [W, H] = OilVideo.ratios[params.get("ratio") || ratio];
     const canvas = document.querySelector("canvas");
@@ -445,6 +469,16 @@
         return { ...p, x: p.x * scale + dx, y: p.y * scale + dy };
       },
     };
+    const pending = window.assetsReady;
+    window.assetsReady = Promise.resolve().then(() => Promise.all([
+      pending,
+      document.fonts.ready,
+      ...[...document.images, ...assets].map(asset => asset.decode?.() ?? asset),
+    ]));
+    window.beatPlan = tl.beatPlan;
+    window.loop = tl.loop;
+    window.scaleTrack = (time) => tl.camera(time).zoom;
+    window.auditFraming = tl.auditFraming;
     window.auditTimeline = tl.audit;
     window.washColor = (time) => {
       const wash = tl.at(time).washes.find((w) => (w.reverse ? w.u : 1 - w.u) <= 0.02);
@@ -488,7 +522,7 @@
       "3:4": [1152, 1536],
       "16:9": [1920, 1080],
       "9:16": [1080, 1920],
-      "1:1": [1200, 1200],
+      "1:1": [1080, 1080],
     },
   });
 })();

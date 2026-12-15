@@ -1,7 +1,7 @@
 (() => {
   const { lerp, quadBezier, velocityCurve, springStep, smoothstep, clamp } =
     OilVideo;
-  function timeline(duration, width = 1152, height = 1536) {
+  function timeline(duration, width = 1920, height = 1080) {
     if (![duration, width, height].every((v) => Number.isFinite(v) && v > 0))
       throw RangeError("invalid timeline duration or size");
     function checkTime(t, end = false) {
@@ -131,6 +131,23 @@
       masterGain: 0.3,
       lookahead: 0.27,
       drift: 1,
+      loop: false,
+      beatPlan: [],
+      beat(t, kind = "breath") {
+        checkTime(t);
+        if (!["burst", "breath", "hold"].includes(kind)) throw RangeError("invalid beat");
+        const beat = tl.beatPlan.find((b) => b.t === t);
+        if (beat) beat.kind = kind;
+        else tl.beatPlan.push({ t, kind });
+        tl.beatPlan.sort((a, b) => a.t - b.t);
+        return tl;
+      },
+      auditFraming(fps = 60) {
+        const count = Math.ceil(duration * fps);
+        let close = 0;
+        for (let i = 0; i < count; i++) close += tl.camera(i / fps).zoom >= 1.35;
+        return close / count;
+      },
       hideCursor(t, end) {
         interval(t, end);
         hidden.push([t, end]);
@@ -155,13 +172,13 @@
         }
         return { x, y };
       },
-      scene(start, name, { duration: length = 0.65, direction = "left", wash = false } = {}) {
+      scene(start, name, { duration: length = 0.65, direction = "left", wash = false, kind = "breath", cut = false } = {}) {
         const prev = scenes.at(-1);
         if (!name || (!prev && start !== 0) || (prev && (start <= prev.start || start < prev.end)))
           throw RangeError("first scene must start at 0 and transitions cannot overlap");
-        const end = prev ? start + length : start;
+        const end = prev && !cut ? start + length : start;
         let dx = 0, dy = 0;
-        if (prev) {
+        if (prev && !cut) {
           interval(start, end);
           const mid = (start + end) / 2;
           if (wash) {
@@ -175,13 +192,14 @@
           if (!wash) tl.sound("sheet", start + length * 0.24);
           tl.hideCursor(start, end);
         }
-        scenes.push({ start, end, name, wash, dx, dy });
+        tl.beat(start, kind);
+        scenes.push({ start, end, name, wash, dx, dy, cut });
         return tl;
       },
       audit(fps = 60) {
         const issues = [];
-        for (const { start, end, name } of scenes.slice(1))
-          if ((end - start) * fps <= 1 + 1e-9)
+        for (const { start, end, name, cut } of scenes.slice(1))
+          if (!cut && (end - start) * fps <= 1 + 1e-9)
             issues.push("scene " + name + " transition lasts at most one frame");
         for (const { id, from, to, anchor } of drags) {
           for (const [key, p] of Object.entries({ from, to })) {
@@ -279,7 +297,7 @@
         if (!(end > t)) throw RangeError("invalid wash interval");
         tl.blur(t, end);
         washes.push({ ...opts, t, end });
-        return tl.sound("sheen", t, { duration: end - t });
+        return tl.sound(opts.sound ?? "sheen", t, { duration: end - t });
       },
       camera(t) {
         const p = { ...start };
@@ -298,7 +316,8 @@
             tail[k] = (tail[k] ?? 0) * (1 - u) + ease * gain * delta;
           }
         }
-        for (const k in tail) p[k] += tail[k];
+        const envelope = tl.loop ? smoothstep(t / .6) * smoothstep((duration - t) / .8) : 1;
+        for (const k in tail) p[k] += tail[k] * envelope;
         p.zoom = Math.exp(p.zoom - 1);
         for (const c of clicks) {
           const age = t - c.t;
@@ -306,6 +325,12 @@
           p.x = lerp(p.x, c.x, 0.04 * weight);
           p.y = lerp(p.y, c.y, 0.04 * weight);
           p.zoom *= 1 + 0.025 * weight;
+        }
+        const span = Math.min(.8, duration / 3);
+        if (tl.loop && t > duration - span) {
+          const first = tl.camera(0);
+          const u = smoothstep((duration - t) / span);
+          for (const k in first) p[k] = lerp(first[k], p[k], u);
         }
         return p;
       },

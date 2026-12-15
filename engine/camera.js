@@ -130,7 +130,10 @@ void main(){
     const pad = 160;
     plate.width = W + 2 * pad;
     plate.height = H + 2 * pad;
-    const ctx = plate.getContext("2d", { alpha: false });
+    const ctx = plate.getContext("2d", { alpha: false, willReadFrequently: true });
+    const background = ctx.createRadialGradient(pad, pad, 0, pad, pad, W);
+    background.addColorStop(0, "#FFFFFF");
+    background.addColorStop(1, "#FCFCFD");
     const gl =
       !force2D &&
       canvas.getContext("webgl2", {
@@ -150,7 +153,7 @@ void main(){
         const time = Math.max(0, Math.min(tl.duration, t + dt)),
           p = tl.camera(time);
         ctx.save();
-        ctx.fillStyle = "white";
+        ctx.fillStyle = background;
         ctx.fillRect(0, 0, plate.width, plate.height);
         // Centre the optical axis on the overscanned plate even for off-axis closeups.
         ctx.translate(plate.width / 2, plate.height / 2);

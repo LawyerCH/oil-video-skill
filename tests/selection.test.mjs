@@ -172,7 +172,8 @@ test("Chrome zooms the vector plate once, preserving hit tests, grip and design 
   assert.deepEqual(errors, []);
   for (const r of samples) {
     assert.ok(Math.abs(r.zoom - r.expected) < 0.001);
-    assert.deepEqual(r.span, [255, 0, 0, 255]);
+    assert.deepEqual(r.span.slice(1, 3), [0, 0]);
+    assert.ok([r.span[0], r.span[3]].every(value => value >= 252));
     assert.ok(Math.abs(r.scales[0] - 0.94) < 0.001);
     assert.ok(Math.abs(r.scales[1] - 1) < 0.001);
     assert.ok(r.error < 0.001 && Math.abs(r.lift - 1.03) < 0.001);

@@ -76,7 +76,7 @@ test("I-beam stem straddles hotspot without rotation or press displacement", () 
 });
 
 test("lookahead, drift, explicit shutter and overlap are deterministic", () => {
-  const tl = M.timeline(5).focus(1, { x: 800 })
+  const tl = M.timeline(5, 1152, 1536).focus(1, { x: 800 })
     .scene(0, "a").scene(2, "b", { duration: 1 }).blur(4, 4.5);
   assert.ok(Math.abs(tl.camera(1).x - 800) < 15);
   assert.ok(tl.camera(3).x < tl.camera(3.5).x);
@@ -147,8 +147,8 @@ test("entry fades, rises and scales before settling", () => {
   };
   assert.equal(frame(1)[0], 0);
   const [alpha, y, scale] = frame(1.08);
-  assert.ok(alpha > 0 && alpha < 1 && y > 768 && scale < 1);
-  assert.deepEqual(frame(5), [1, 768, 1]);
+  assert.ok(alpha > 0 && alpha < 1 && y > 540 && scale < 1);
+  assert.deepEqual(frame(5), [1, 540, 1]);
 });
 
 test("idle cursor fades and wakes for a button with a clear lower-right hit point", () => {
@@ -164,7 +164,7 @@ test("idle cursor fades and wakes for a button with a clear lower-right hit poin
 });
 
 test("follow-through is bounded, directional and continuous at handoff", () => {
-  const tl = M.timeline(12).focus(1, { x: 820, y: 600, zoom: 1.4, yaw: 12 }).focus(6, { x: 460 });
+  const tl = M.timeline(12, 1152, 1536).focus(1, { x: 820, y: 600, zoom: 1.4, yaw: 12 }).focus(6, { x: 460 });
   const a = tl.camera(1.6), b = tl.camera(4);
   assert.ok(a.x > 820 && b.x > a.x && b.x < 850);
   assert.ok(b.y < a.y && b.zoom > a.zoom);

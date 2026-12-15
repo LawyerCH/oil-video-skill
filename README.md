@@ -1,6 +1,6 @@
 # Oil Video
 
-用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。内置 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
+用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。内置 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
 
 ## 快速验证
 
@@ -8,6 +8,7 @@
 
 ```sh
 npm test
+node scripts/render.mjs examples/flagship --export --loop --poster --strict --out /tmp/oil-video-mvp/booth.mp4
 node scripts/render.mjs examples/demo-cyan --sheet --out /tmp/oil-video-mvp/demo-grid.jpg
 node scripts/render.mjs examples/demo-cyan --export --fps 60 --out /tmp/oil-video-mvp/demo-video.mp4
 ```
@@ -15,12 +16,14 @@ node scripts/render.mjs examples/demo-cyan --export --fps 60 --out /tmp/oil-vide
 ## 制作新片
 
 ```sh
-node scripts/init.mjs shot --ratio 3:4 --accent '#00C4FF' --srt examples/demo-cyan/demo.srt
+node scripts/init.mjs shot --ratio 16:9 --accent '#00C4FF'
 node scripts/render.mjs shot --sheet --out shot/grid.jpg
 node scripts/render.mjs shot --export --out shot/final.mp4
 ```
 
-可省略 SRT。生成器复制本仓库引擎到空目录，字幕转为可编辑的 cues。双击 index.html 可静音预览，空格切换播放，拖动进度条定位。编辑 film.js 时参阅 [导演手册](SKILL.md)。页面公开 draw(t)、duration 和 exportAudioPlan()。命令行合成并封装声音，单独试听可用 `node scripts/sound.mjs plan.json mix.wav`。
+默认 16:9 五拍工程。可加 `--srt file.srt` 导入字幕时码，改写动作后复核节奏。导出可用 `--audio voice.wav --duck` 混音、`--poster [秒数]` 输出 JPEG 与 WebP，`--loop` 检查循环并淡化首尾，`--strict` 将警告计入失败。
+
+双击 index.html 可静音预览，空格切换播放，拖动进度条定位。编辑 film.js 时参阅 [导演手册](SKILL.md)。页面公开 draw(t)、duration、assetsReady、beatPlan、scaleTrack(t)、loop 和 exportAudioPlan()。命令行合成并封装声音，单独试听可用 `node scripts/sound.mjs plan.json mix.wav`。
 
 | 目录 | 职责 |
 | --- | --- |
@@ -29,14 +32,14 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 | examples/demo-cyan/ | HTML、film.js、七拍 SRT，共用仓库引擎 |
 | tests/ | node:test 覆盖数学、事件、音频、真实浏览器、故障退出和短片导出 |
 
-默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 mix.wav 和 probe.json。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。体检发现错误返回 1。仅抽查 16 帧，仍需目视审片。仅渲染可信工程。
+默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 mix.wav 和 probe.json。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。体检发现错误返回 1。分镜另采每秒 12 帧，导出逐帧检查，仍需目视审片。仅渲染可信工程。
 
 | --ratio | 像素 |
 | --- | --- |
 | 3:4 | 1152×1536 |
 | 16:9 | 1920×1080 |
 | 9:16 | 1080×1920 |
-| 1:1 | 1200×1200 |
+| 1:1 | 1080×1080 |
 
 固定设计尺寸的时间轴按比例居中。需要横版重排时用目标宽高初始化 timeline，按 draw 的 w、h 定位。WebGL2 不可用时自动降级为平面缩放、旋转和快门叠加，预览可用 ?flat 强制验证。
 

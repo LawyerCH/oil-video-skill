@@ -1,3 +1,4 @@
+// @core-begin
 (() => {
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const lerp = (a, b, u) => a + (b - a) * u;
@@ -37,6 +38,8 @@
     whip: bezier(0.67, 0, 0.18, 1),
     anticipate,
     pop: (x) => 1 - anticipate(1 - x),
+    snap: bezier(0.16, 1, 0.3, 1),   // 爆发镜到位：极快起步，长尾柔停
+    slam: bezier(0.7, 0, 0.84, 0),   // 切出前加速，不减速，留给硬切
   });
   function createFollower(initial = 0, w = 18, damping = 0.86) {
     let x = initial,
@@ -72,6 +75,16 @@
     return 1 - Math.exp(-a * d) * (Math.cos(a * b) + (d * Math.sin(a * b)) / b);
   }
   const recoil = (t) => (t < 0 ? 0 : Math.sin(40 * t) * Math.exp(-13 * t));
+  const shake = (age, seed = 0) => age < 0 ? [0, 0] :
+    [Math.sin(106.8 * age + seed), Math.sin(144.5 * age + 1.7 * seed)].map(v => v * Math.exp(-9 * age));
+  function bounce(age, e = 0.38, T = 0.16) {      // 物理挡片回弹，返回 0..1 的离挡距离
+    if (age < 0) return 0;
+    for (let k = 0, h = 1, d = T; k < 5; k++, h *= e * e, d *= e) {
+      if (age < d) { const u = age / d; return 4 * h * u * (1 - u); }
+      age -= d;
+    }
+    return 0;
+  }
   Object.assign((globalThis.OilVideo ??= {}), {
     ease,
     clamp,
@@ -85,5 +98,8 @@
     createFollower,
     springStep,
     recoil,
+    shake,
+    bounce,
   });
 })();
+// @core-end

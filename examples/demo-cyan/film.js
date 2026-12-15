@@ -1,6 +1,6 @@
 // Positions are authored in portrait design space, including cursor hotspots.
 const { timeline, mount, smoothstep, springStep, lerp } = OilVideo;
-const tl = timeline(20);
+const tl = timeline(20, 1152, 1536);
 const runBox = [167, 929, 360, 101];
 const runPoint = OilVideo.buttonPoint(...runBox);
 const copyPoint = OilVideo.buttonPoint(840, 526, 184, 78);
@@ -24,18 +24,18 @@ const run = 3.35,
   copy = 16.35,
   finish = 19.43;
 const ready = run + 1.01;
-focus(0, 576, 768, 1.18, -6, 8, -10);
+focus(0, 576, 768, 1.38, -6, 8, -10);
 focus(0.22, 576, 768, 1, -2, 2, 2);
-focus(1.35, 576, 768, 1.22, 5, -9, 14);
-focus(app + 0.36, 430, 819, 1.27, -7, 12, -18);
+focus(1.35, 576, 768, 1.43, 5, -9, 14);
+focus(app + 0.36, 430, 819, 1.39, -7, 12, -18);
 focus(3.63, 576, 750, 1, 3, 3, 6);
 focus(flow + 0.23, 576, 747, 1, -3, -5, -7);
-focus(grab - 0.02, 751, 819, 1.23, 8, -11, 17);
+focus(grab - 0.02, 751, 819, 1.41, 8, -11, 17);
 focus(debug + 0.13, 576, 750, 1, -4, 7, -8);
 focus(fix, 576, 744, 1.03, -1, 1, 2);
 focus(coding + 0.18, 576, 768, 1.16, 4, 7, 10);
 focus(editor + 0.2, 576, 743, 1, -3, 5, -8);
-focus(13.06, 510, 860, 1.18, 5, -10, 12);
+focus(13.06, 510, 860, 1.4, 5, -10, 12);
 focus(promptStart + 0.18, 576, 751, 1, 3, 5, 6);
 focus(16.26, 788, 690, 1.57, -5, 10, -12);
 focus(wash + 0.17, 576, 768, 1, 0, 0, 0);
@@ -47,6 +47,7 @@ tl.scene(0, "title")
   .scene(coding - 0.26, "code", { duration: 0.56, direction: "in" })
   .scene(promptStart - 0.26, "prompt", { direction: "up" })
   .scene(wash, "ending", { wash: true, duration: revealed - wash });
+for (const t of [intro, run, grab, release, fix, editor, select, copy, finish]) tl.beat(t, "burst");
 tl.hideCursor(coding - 0.23, select - 0.24)
   .hideCursor(wash - 0.06, revealed)
   .hideCursor(intro - 0.1, intro + 0.12)
@@ -118,6 +119,7 @@ window.sheetTimes = [
   16.54, 17.78, 18.53, 19.52,
 ];
 mount({
+  ratio: "3:4",
   tl,
   draw(s, t, state, c) {
     const {
@@ -194,13 +196,13 @@ mount({
     }
     function title() {
       const change = ramp(intro - 0.18, 0.25);
-      const gap = 230 * (1 - pop(0));
+      const gap = 170 * (1 - pop(0));
       c.save();
       c.globalAlpha *= 1 - change;
       c.translate(0, -74 * change);
       c.save();
       c.beginPath();
-      c.rect(200, 650, 190 + 620 * ramp(0.2, 0.39), 230);
+      c.rect(200, 650, 810, 230);
       c.clip();
       brand(768);
       c.restore();
@@ -277,7 +279,7 @@ mount({
       c.restore();
       const u = ramp(fix, 0.46);
       const arc = Math.sin(Math.PI * u);
-      const fit = 1 - 0.38 * arc;
+      const fit = 1 - 0.27 * arc;
       const targets = [0, 1].map((i) => ({
         x: 751 + (i ? 1 : -1) * 107 * arc,
         y: lerp(952 - i * 266, 686 + i * 266, u),
@@ -310,7 +312,7 @@ mount({
       const change = ramp(editor - 0.24, 0.29);
       c.save();
       c.translate(576, 768 - 420 * change);
-      c.scale(1 - change * 0.4, 1 - change * 0.4);
+      c.scale(1 - change * 0.27, 1 - change * 0.27);
       c.translate(-576, -768);
       c.globalAlpha *= 1 - change;
       number(true);

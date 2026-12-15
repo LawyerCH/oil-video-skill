@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { audit } from "../scripts/art.mjs";
+import "../engine/motion.js";
+import "../engine/timeline.js";
+import "../engine/stage.js";
+
+test("static centered type fails all six rules, only reasoned waivers survive", () => {
+  const still = new Uint8Array(96 * 54).fill(255);
+  for (let y = 25; y < 29; y++) still.fill(80, 96 * y + 43, 96 * y + 53);
+  const sample = { frames: Array(120).fill(still), scale: Array(120).fill(1), duration: 10,
+    family: "white", beatPlan: [0, 2, 4, 6, 8].map(t => ({ t, kind: "hold" })) };
+  const expected = ["evenPacing", "flatMotion", "flatScale", "deadCenter", "noBleed", "weakOpen"];
+  assert.deepEqual(audit(sample).fail, expected);
+  const waived = audit({ ...sample, artWaiver: { evenPacing: "跟随字幕", weakOpen: "  " } });
+  assert.deepEqual(waived.waived, { evenPacing: "跟随字幕" });
+  assert.deepEqual(waived.fail, expected.slice(1));
+});
+
+test("intentional bleed exempts the edge only", () => {
+  const warnings = [];
+  const matrix = { inverse() { return this; }, multiply() { return this; }, a: .6, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const ctx = { getTransform: () => matrix, measureText: () => ({ width: 200 }), fillText() {} };
+  const stage = OilVideo.stage(ctx, undefined, { width: 1920, height: 1080, warn: m => warnings.push(m) });
+  stage.text("Glyph", -85, 30, 180, "#fff", "left", 200, 800, { bleed: true });
+  assert.deepEqual(warnings, ["compressed text: Glyph", "small text: Glyph"]);
+});
+
+test("loop restores an unrelated starting pose and beats sort by start", () => {
+  const tl = OilVideo.timeline(10).scene(0, "a").beat(4, "hold").beat(0, "burst").beat(2, "breath")
+    .focus(0, { x: 700, pitch: 12, yaw: -8 }).focus(4, { x: 1220, zoom: 1.6, yaw: 9 });
+  tl.loop = true;
+  assert.deepEqual(tl.camera(10), tl.camera(0));
+  assert.ok(tl.auditFraming() > .4);
+  assert.deepEqual(tl.beatPlan.map(b => b.kind), ["burst", "breath", "hold"]);
+});
