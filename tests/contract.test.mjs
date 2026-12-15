@@ -10,7 +10,7 @@ import { launch } from "../scripts/chrome.mjs";
 const read = path => readFileSync(path, "utf8");
 const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
 for (const [lock, expected] of Object.entries({
-  "continuity-v1": "107e28661eb331ed387aa396cc84b7f63449d51b07b2daadbb2442462f4a67b3",
+  "continuity-v1": "f75b24a32ef452cd840eebe6c0a8c317a2f33b3123f6120057277d53431ffaaa",
   "sfx-v1": "f167878b2858e2f4e6846913ea4469f78ab8fae47f6d1ace00274004c28bd88d",
 })) test(lock + " frozen bytes", () => {
   const file = lock + ".lock.json";

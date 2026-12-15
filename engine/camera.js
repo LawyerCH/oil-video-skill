@@ -210,7 +210,7 @@ void main(){
         const mask = paint(ctx, time, state, tap.dt === 0);
         ctx.restore();
         tap.evaluated = state.time;
-        if (mask) tap.mask = { coverage: mask.coverage };
+        if (mask) tap.mask = { key: mask.key, coverage: mask.coverage, minimum: Math.min(...mask.blocks) };
         const v = tl.slideVelocity(time);
         output(plate, p, i, taps, pose(time - .5 / fps), pose(time + .5 / fps),
           { x: v.x / fps, y: v.y / fps }, .5 / count, mask);

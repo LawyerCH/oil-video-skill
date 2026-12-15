@@ -143,8 +143,21 @@
           layer(c, 1 - ramp(t, ...T.exportOut) * (1 - ramp(t, ...T.exportIn)), () => {
             c.translate(758, 381);
             c.scale(push, push);
-            s.box(-85, -42, 170, 84, continuity.color(hair, ink, enabled), 42, { key: "export", role: "button" });
-            s.text(facts.publish, -7, 0, 41, continuity.color("#4E5660", "#ffffff", enabled), "center", 116, 600);
+            // Sweep complete foreground/background pairs together, including subframe taps.
+            s.entity("export", "button", -85, -42, 170, 84);
+            const paintKey = (fill, label) => {
+              s.box(-85, -42, 170, 84, fill, 42);
+              s.text(facts.publish, -7, 0, 41, label, "center", 116, 600);
+            };
+            if (enabled < 1) paintKey(hair, "#343D49");
+            if (enabled > 0) {
+              c.save();
+              c.beginPath();
+              c.rect(-86, -43, 172 * enabled, 86);
+              c.clip();
+              paintKey(ink, "#FFF");
+              c.restore();
+            }
           });
         });
         const y = 452 + 24 * (1 - ramp(t, ...T.raise));

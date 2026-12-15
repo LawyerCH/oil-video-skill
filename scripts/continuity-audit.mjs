@@ -46,12 +46,44 @@ function delta(a, b, w, h, full = true) {
       }
     }
   }
+  const colorTiles = [];
   let high = 0,
     colorTile = 0;
   for (let k = 0; k < size; k++) {
     tile[k] /= count[k];
     chroma[k] /= count[k];
     if (tile[k] > tile[high]) high = k;
+    if (tile[k] < 5 && chroma[k] > 30) {
+      const x = (k % cols) * 120,
+        y = Math.floor(k / cols) * 120;
+      // A swept edge can cover only one corner of a tile. Locate the changed
+      // pixels themselves instead of treating its geometric centre as evidence.
+      let mass = 0,
+        mx = 0,
+        my = 0;
+      for (let j = y / 4; j < Math.min(h, y / 4 + 30); j++)
+        for (let i = x / 4; i < Math.min(w, x / 4 + 30); i++) {
+          const index = j * w + i + w * h;
+          const weight = Math.max(
+            0,
+            Math.abs(a[index] - b[index]) +
+              Math.abs(a[index + w * h] - b[index + w * h]) -
+              10,
+          );
+          mass += weight;
+          mx += (4 * i + 2) * weight;
+          my += (4 * j + 2) * weight;
+        }
+      colorTiles.push({
+        x,
+        y,
+        centroid: [mx / mass, my / mass],
+        w: Math.min(120, w * 4 - x),
+        h: Math.min(120, h * 4 - y),
+        uv: chroma[k],
+        Y: tile[k],
+      });
+    }
     if (tile[k] < 5 && chroma[k] > colorTile) colorTile = chroma[k];
   }
   return {
@@ -63,6 +95,7 @@ function delta(a, b, w, h, full = true) {
     tileY: Math.floor(high / cols) * 120,
     chroma: uv / (w * h),
     colorTile,
+    ...(colorTiles.length ? { colorTiles } : {}),
     tile,
   };
 }
@@ -136,6 +169,85 @@ function compensate(a, b, w, h) {
   };
 }
 
+// Scan the native 4:2:0 chroma grid (also callable on Canvas RGBA and the
+// area proxy). Long coloured runs alone are insufficient: require four thin
+// connected edges and a low-variance, unpainted interior.
+export function emptyOutlines(data, width, height, format = "yuv420p") {
+  const rgba = format === "rgba",
+    proxy = format === "proxy",
+    stride = proxy ? 4 : 2;
+  const w = width / stride,
+    h = height / stride,
+    area = width * height;
+  const hits = [];
+  if (proxy && data.length !== w * h * 3) return hits;
+  const mark = (x, y) => {
+    if (rgba) {
+      const i = 8 * (y * width + x);
+      return (
+        data[i + 2] - data[i + 1] > 87 &&
+        data[i + 2] - data[i] > 48 &&
+        data[i + 1] < 159
+      );
+    }
+    const i = y * w + x,
+      base = proxy ? w * h : area;
+    return (
+      data[base + i] > (proxy ? 153 : 167) && data[base + w * h + i] >= 101
+    );
+  };
+  const luma = (x, y) => {
+    if (proxy) return data[y * w + x];
+    const i = 2 * (y * width + x);
+    return rgba ? data[i * 4 + 1] : data[i];
+  };
+  const min = Math.ceil(36 / stride),
+    pad = Math.ceil(10 / stride);
+  for (let y = 0; y < h - min; y++) {
+    for (let x = 0; x < w;) {
+      if (!mark(x, y)) {
+        x++;
+        continue;
+      }
+      const l = x;
+      while (x < w && mark(x, y)) x++;
+      const r = x - 1,
+        mid = (l + r) >> 1;
+      if (r - l < min || (y && mark(mid, y - 1)) || mark(mid, y + pad))
+        continue;
+      let b = y + 1;
+      while (b < h && mark(l, b) && mark(r, b)) b++;
+      b--;
+      if (b - y < min || !mark(mid, b) || mark(mid, b - pad)) continue;
+      let filled = 0;
+      for (let i = l; i <= r; i++) filled += Number(mark(i, b));
+      if (filled < 0.92 * (r - l + 1)) continue;
+      let lo = 255,
+        hi = 0,
+        empty = true;
+      for (let j = y + pad; j <= b - pad && empty; j += 2)
+        for (let i = l + pad; i <= r - pad; i += 2) {
+          const Y = luma(i, j);
+          lo = Math.min(Y, lo);
+          hi = Math.max(Y, hi);
+          if (mark(i, j) || hi - lo > 25) {
+            empty = false;
+            break;
+          }
+        }
+      if (empty)
+        hits.push({
+          x: l * stride,
+          y: y * stride,
+          w: (r - l + 1) * stride,
+          h: (b - y + 1) * stride,
+          format,
+        });
+    }
+  }
+  return hits;
+}
+
 export function createPixelAudit({ width, height, loop = false }) {
   const w = width / 4,
     h = height / 4;
@@ -157,14 +269,47 @@ export function createPixelAudit({ width, height, loop = false }) {
     for (let i = 0; i < direct.tile.length; i++)
       check(entry.tile[i], exit.tile[i], direct.tile[i], 25, i);
   }
+  // Compare the same tile across three frames. A one-frame chroma pulse
+  // reverses even when luma and the rest of the moving mask stay unchanged.
+  function pulse(prev, cur, next, entry, exit) {
+    if (!entry.colorTiles && !exit.colorTiles) return;
+    for (const diff of [entry, exit]) {
+      for (const tile of diff.colorTiles ?? []) {
+        let left = 0,
+          right = 0,
+          direct = 0;
+        for (let y = tile.y / 4; y < (tile.y + tile.h) / 4; y++)
+          for (let x = tile.x / 4; x < (tile.x + tile.w) / 4; x++)
+            for (let i = w * h + y * w + x; i < 3 * w * h; i += w * h) {
+              left += Math.abs(cur[i] - prev[i]);
+              right += Math.abs(next[i] - cur[i]);
+              direct += Math.abs(prev[i] - next[i]);
+            }
+        const factor = 16 / (tile.w * tile.h);
+        tile.support = Math.max(
+          tile.support ?? 0,
+          (diff === entry ? right : left) * factor,
+        );
+        if (
+          Math.min(left, right) * factor > 20 &&
+          direct < 0.35 * Math.min(left, right)
+        )
+          tile.reversal = true;
+      }
+    }
+  }
   function add(buf) {
     if (buf.length !== w * h * 3 && buf.length !== w * h)
       throw Error("timelineInvalid: plane length");
     const n = metrics.length;
     if (n < 6) start.push(buf);
-    metrics.push(delta(recent.at(-1) ?? buf, buf, w, h));
+    const diff = delta(recent.at(-1) ?? buf, buf, w, h);
+    const outlines = emptyOutlines(buf, width, height, "proxy");
+    if (outlines.length) diff.outlines = outlines;
+    metrics.push(diff);
     if (n >= 2) {
       const d = metrics[n - 1];
+      pulse(recent.at(-2), recent.at(-1), buf, d, metrics[n]);
       if (
         d.M >= 24 ||
         (d.M >= 8 && d.M >= Math.max(metrics[n - 2].M, metrics[n].M)) ||
@@ -183,8 +328,12 @@ export function createPixelAudit({ width, height, loop = false }) {
   function finish() {
     const N = metrics.length;
     if (loop && N >= 2) {
-      metrics[0] = delta(recent.at(-1), start[0], w, h);
+      Object.assign(metrics[0], delta(recent.at(-1), start[0], w, h));
       const frame = (i) => (i < 0 ? recent.at(i) : start[i]);
+      if (N >= 3) {
+        pulse(frame(-2), frame(-1), frame(0), metrics.at(-1), metrics[0]);
+        pulse(frame(-1), frame(0), frame(1), metrics[0], metrics[1]);
+      }
       for (const i of [-1, 0])
         if (metrics.at(i).T >= 25 || metrics.at(i).M >= 8)
           Object.assign(
@@ -350,6 +499,7 @@ export async function decodeMovie(path, { width, height, trace, loop }) {
             }
         }
         if (trace[n]) {
+          trace[n].outlines = emptyOutlines(frame, width, height);
           glyphInk(trace[n], (i) => frame[i], width, height);
           for (const type of trace[n].types)
             locateCaret(frame, type, width, height);
@@ -469,6 +619,27 @@ export function auditContinuity({
     map.push(objects);
     if (f.seekHash && f.seekHash !== f.repeatedHash)
       fail(n, "motionDiscontinuity", "seek divergence");
+    const outlines = [...(f.outlines ?? []), ...(m.outlines ?? [])];
+    if (outlines.length)
+      fail(n, "orphanVisual", "empty outline", null, outlines);
+    if (f.paints) {
+      const targets = f.objects.filter((o) =>
+        ["selection", "handle", "pointer"].includes(o.role),
+      );
+      const matches = (p, o) =>
+        p.key === o.key &&
+        p.host === o.host &&
+        p.role === o.role &&
+        p.operations > 0 &&
+        Math.abs(p.pts - f.pts) < 1e-7 &&
+        objects.has(p.host);
+      for (const p of f.paints)
+        if (targets.filter((o) => matches(p, o)).length !== 1)
+          fail(n, "orphanVisual", "unregistered paint", p.key);
+      for (const o of targets)
+        if (f.paints.filter((p) => matches(p, o)).length !== 1)
+          fail(n, "orphanVisual", "missing paint", o.key);
+    }
     if (objects.size !== f.objects.length || f.unregistered?.length)
       fail(n, "orphanVisual", "duplicate or unregistered visual");
     for (const o of f.objects) {
@@ -489,6 +660,43 @@ export function auditContinuity({
       )
         fail(n, "timelineInvalid", "incomplete projection", o.key);
       const parent = objects.get(o.host);
+      if (o.role === "line" && o.visible > 0.05) {
+        const b = o.binding ?? {};
+        const validPort = (key, point) => {
+          const port = f.ports?.[key];
+          if (
+            !realPoint(point) ||
+            !realPoint(port?.point) ||
+            !(Math.abs(port.pts - f.pts) < 1e-7) ||
+            len(sub(point, port.point)) > 1e-4
+          )
+            return false;
+          const owner = objects.get(key);
+          if (!owner) return true; // Resolved off-stage port behind the mask.
+          const anchor =
+            port.anchor === "center"
+              ? owner.center
+              : port.anchor === "corner"
+                ? owner.corners?.[port.index]
+                : null;
+          return realPoint(anchor) && len(sub(anchor, point)) < 1e-4;
+        };
+        if (
+          !validPort(b.from, b.fromAnchor) ||
+          !validPort(b.to, b.toAnchor) ||
+          !(Math.abs(b.pts - f.pts) < 1e-7) ||
+          !(len(sub(b.toAnchor, b.fromAnchor)) > 1e-6) ||
+          !(b.progress >= 0 && b.progress <= 1) ||
+          !realPoint(o.center) ||
+          len(
+            sub(
+              o.center,
+              b.fromAnchor.map((v, i) => v + (b.toAnchor[i] - v) * b.progress),
+            ),
+          ) > 1e-4
+        )
+          fail(n, "orphanVisual", "invalid projected binding", o.key, b);
+      }
       if (
         o.visible > 0.05 &&
         ((o.host && !parent) ||
@@ -539,16 +747,42 @@ export function auditContinuity({
       (moving && (!taps.some((t) => t.dt < 0) || !taps.some((t) => t.dt > 0)))
     )
       fail(n, "maskLeak", "shutterGap");
-    for (const m of f.maskStats)
+    const swaps = f.maskStats.filter((m) => m.swap === true);
+    for (const bridge of bridges)
       if (
-        m.swap &&
-        !m.perPixel &&
-        (!(m.coverage >= 0.995) ||
-          !m.blocks?.length ||
-          m.blocks.some((x) => x < 0.98) ||
-          taps.some((t) => !(t.mask?.coverage >= 0.995)))
+        bridge.fullCover &&
+        bridge.atFrame === n &&
+        swaps.filter((m) => m.key === bridge.id).length !== 1
+      )
+        fail(n, "maskLeak", "missing full-cover swap", bridge.id);
+    for (const m of swaps) {
+      const blocks = m.blocks;
+      const minimumOk = (x) => Number.isFinite(x) && x >= 0.98 && x <= 1;
+      const covered = (x) =>
+        Number.isFinite(x?.coverage) && x.coverage >= 0.995 && x.coverage <= 1;
+      if (
+        !m.key ||
+        !covered(m) ||
+        !Array.isArray(blocks) ||
+        !blocks.length ||
+        (m.grid && blocks.length !== m.grid[0] * m.grid[1]) ||
+        !blocks.every(minimumOk) ||
+        (m.minimum != null && !minimumOk(m.minimum)) ||
+        taps.some(
+          (t) =>
+            t.mask?.key !== m.key ||
+            !covered(t.mask) ||
+            !(
+              minimumOk(t.mask.minimum) ||
+              (t.mask.minimum == null &&
+                Array.isArray(t.mask.blocks) &&
+                t.mask.blocks.length === blocks.length &&
+                t.mask.blocks.every(minimumOk))
+            ),
+        )
       )
         fail(n, "maskLeak", "exposed swap", m.key);
+    }
     for (const type of f.types) {
       if (
         !Array.isArray(type.glyphs) ||
@@ -562,6 +796,17 @@ export function auditContinuity({
       if (!runs.has(type.id)) runs.set(type.id, []);
       runs.get(type.id).push([n, type]);
     }
+  }
+  function maskCovers(mask, x, y, margin = 0) {
+    if (!Number.isFinite(mask.front)) return false;
+    if (realPoint(mask.origin))
+      return (
+        Math.hypot(x - mask.origin[0], y - mask.origin[1]) <=
+        mask.front + margin
+      );
+    if (["x", "y"].includes(mask.axis) && Math.abs(mask.side) === 1)
+      return ((mask.axis === "x" ? x : y) - mask.front) * mask.side >= -margin;
+    return false;
   }
   for (const [id, run] of runs) {
     const glyphs = run[0][1].glyphs ?? [],
@@ -591,7 +836,11 @@ export function auditContinuity({
         .filter(
           ([n]) => n >= g.startFrame - 1 && n <= g.startFrame + 0.2 * fps,
         );
-      const stable = samples.at(-1)?.[1]?.ink,
+      const stable = median(
+          samples
+            .filter(([, v]) => v?.alpha >= 0.999 && Number.isFinite(v.ink))
+            .map(([, v]) => v.ink),
+        ),
         mid = samples.filter(([, v]) => v?.alpha > 0 && v.alpha < 1).length;
       const settled = samples.find(([, v]) => v?.alpha >= 1 - 1e-7)?.[0];
       if (
@@ -601,6 +850,37 @@ export function auditContinuity({
         (settled - 1 - g.startFrame) / fps > 0.14
       )
         fail(g.startFrame, "glyphPop", "settle", id, { i, mid, settled });
+      // Re-check every settled grapheme, including after the caret moved on.
+      // Only a projected cover over this glyph or a real host exit ends the hold.
+      const measured =
+        source === "decoded" ||
+        run.some(([, t]) => Number.isFinite(t.glyphs[i]?.ink));
+      if (measured && settled && !/^\s+$/u.test(g.ch ?? "")) {
+        let prior = stable;
+        for (const [n, t] of run) {
+          if (n < settled) continue;
+          const v = t.glyphs[i],
+            owner = map[n].get(t.host);
+          const covered = trace[n].maskStats.some((m) =>
+            maskCovers(m, t.x + g.x + g.advance / 2, t.y + g.y, 0.5 * t.em),
+          );
+          if (covered || owner?.alpha <= 0.05) continue;
+          if (
+            !Number.isFinite(v?.ink) ||
+            v.alpha < 0.95 ||
+            stable < 1 ||
+            v.ink < stable * 0.35 ||
+            prior - v.ink > stable * 0.65
+          )
+            fail(n, "glyphPop", "settled ink lost", id, {
+              i,
+              stable,
+              ink: v?.ink,
+              prior,
+            });
+          prior = v?.ink;
+        }
+      }
       for (const [j, [n, v]] of samples.entries()) {
         if (!v || !Number.isFinite(v.alpha) || !Number.isFinite(v.advance)) {
           fail(n, "glyphPop", "missing glyph", id);
@@ -615,6 +895,15 @@ export function auditContinuity({
           fail(n, "glyphPop", "ink step", id, { i, alpha, ink });
       }
     }
+    const activeThrough = starts.at(-1) + Math.ceil(0.13 * fps);
+    const recorded = new Set(run.map(([n]) => n));
+    if (Number.isInteger(starts[0]) && Number.isInteger(activeThrough))
+      for (
+        let n = Math.max(0, starts[0]);
+        n <= Math.min(N - 1, Math.max(run.at(-1)[0], activeThrough));
+        n++
+      )
+        if (!recorded.has(n)) fail(n, "glyphPop", "missing input frame", id);
     for (const [i, [n, t]] of run.entries()) {
       const p = run[i - 1]?.[1],
         em = t.em;
@@ -631,12 +920,20 @@ export function auditContinuity({
         fail(n, "glyphPop", "missing caret", id);
       if (
         source === "decoded" &&
-        t.caretRGB &&
         n >= starts[0] &&
-        n <= starts.at(-1) + Math.ceil(0.13 * fps) &&
-        !t.wrap
+        n <= activeThrough &&
+        !(
+          t.wrap &&
+          glyphs.some(
+            (g, i) =>
+              i &&
+              g.row !== glyphs[i - 1].row &&
+              Math.abs(n - g.startFrame) < 4,
+          )
+        )
       ) {
         if (
+          !Number.isFinite(t.x) ||
           !Number.isFinite(t.inkCaret) ||
           Math.abs(t.inkCaret - t.x - t.caretX) > 0.08 * em
         )
@@ -884,14 +1181,39 @@ export function auditContinuity({
       );
     });
     const front = trace[n]?.maskStats?.some((mask) => {
-      const [l, r] = [-1, 1].map(
-        (i) =>
-          trace[at(n + i)]?.maskStats?.find((q) => q.key === mask.key)?.front,
+      const [before, after] = [-1, 1].map((i) =>
+        trace[at(n + i)]?.maskStats?.find((q) => q.key === mask.key),
       );
-      return (
+      if (!before || !after) return false;
+      const l = before.front,
+        r = after.front;
+      if (!(
         (mask.front - l) * (r - mask.front) > 0 &&
         Math.max(Math.abs(mask.front - l), Math.abs(r - mask.front)) < 0.2 * d
-      );
+      ))
+        return false;
+      if (flags.includes("UV")) {
+        // Check every anomalous tile, not just the strongest one. Motion inside
+        // a textured field is supported by neighbouring chroma samples.
+        return (
+          !!m.colorTiles?.length &&
+          m.colorTiles.every((tile) => {
+            if (!realPoint(tile.centroid)) return false;
+            const [x, y] = tile.centroid;
+            if (tile.reversal || !(tile.uv > 30)) return false;
+            const inside = maskCovers(mask, x, y),
+              wasInside = maskCovers(before, x, y);
+            return (
+              (inside || wasInside) &&
+              (inside !== wasInside || tile.support >= 0.4 * tile.uv)
+            );
+          })
+        );
+      }
+      // Other local impulses must lie on the actual swept boundary.
+      const x = m.tileX + 60,
+        y = m.tileY + 60;
+      return maskCovers(mask, x, y) !== maskCovers(before, x, y);
     });
     const high =
       m.residual > Math.max(5, 0.55 * m.M) ||
@@ -901,7 +1223,7 @@ export function auditContinuity({
     if (
       flags.includes("Y") ||
       (!valid && !front) ||
-      (flags.includes("UV") && !front && m.chroma >= 12)
+      (flags.includes("UV") && !front)
     )
       fail(n, "unbridgedCut", flags.join("/"), null, m);
   }
