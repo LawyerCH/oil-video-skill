@@ -288,21 +288,22 @@
           if (age < 0) break;
           const u = s === 0 ? 1 : springStep(age, 15, 0.83);
           const tau = Math.max(0, age - (s === 0 ? 0 : 0.23));
-          const push = tl.drift * 0.29 * smoothstep(tau / 0.15) * (1 - Math.exp(-tau / 1.5));
+          const ease = tl.drift * smoothstep(tau / 0.18) * (1 - Math.exp(-tau / 2));
           for (const k in start) {
             const delta = k === "zoom" ? Math.log(to.zoom / prev.zoom) : to[k] - prev[k];
+            const gain = k === "x" || k === "y" || k === "zoom" ? 0.07 : 0.025;
             p[k] += u * delta;
-            tail[k] = (tail[k] ?? 0) * (1 - u) + push * delta;
+            tail[k] = (tail[k] ?? 0) * (1 - u) + ease * gain * delta;
           }
         }
         for (const k in tail) p[k] += tail[k];
         p.zoom = Math.exp(p.zoom - 1);
         for (const c of clicks) {
           const age = t - c.t;
-          const weight = 1 - smoothstep(Math.abs(age) / (age < 0 ? 0.3 : 0.5));
-          p.x = lerp(p.x, c.x, 0.17 * weight);
-          p.y = lerp(p.y, c.y, 0.17 * weight);
-          p.zoom *= 1 + 0.07 * weight;
+          const weight = 1 - smoothstep(Math.abs(age) / (age < 0 ? 0.28 : 0.45));
+          p.x = lerp(p.x, c.x, 0.04 * weight);
+          p.y = lerp(p.y, c.y, 0.04 * weight);
+          p.zoom *= 1 + 0.025 * weight;
         }
         return p;
       },

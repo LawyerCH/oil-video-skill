@@ -164,10 +164,11 @@ test("idle cursor fades and wakes for a button with a clear lower-right hit poin
 });
 
 test("follow-through is bounded, directional and continuous at handoff", () => {
-  const tl = M.timeline(12).focus(1, { x: 820, y: 600, zoom: 1.4 }).focus(6, { x: 460 });
+  const tl = M.timeline(12).focus(1, { x: 820, y: 600, zoom: 1.4, yaw: 12 }).focus(6, { x: 460 });
   const a = tl.camera(1.6), b = tl.camera(4);
-  assert.ok(a.x > 820 && b.x > a.x && b.x < 900);
+  assert.ok(a.x > 820 && b.x > a.x && b.x < 850);
   assert.ok(b.y < a.y && b.zoom > a.zoom);
+  assert.ok(b.yaw > 12 && b.yaw < 12.4);
   assert.ok(tl.camera(9).x < 460);
   const t = 6 - tl.lookahead, h = 1e-6;
   const v = (s) => (tl.camera(s + h).x - tl.camera(s).x) / h;
@@ -179,10 +180,10 @@ test("follow-through is bounded, directional and continuous at handoff", () => {
 test("click approach peaks at impact and returns to the authored camera", () => {
   const tl = M.timeline(3, 800, 600).click(1, 700, 100);
   assert.deepEqual(tl.camera(0.7), tl.camera(1.5));
-  assert.equal(tl.camera(1).x, 451);
-  assert.equal(tl.camera(1).y, 266);
-  assert.equal(tl.camera(1).zoom, 1.07);
-  assert.ok(tl.camera(0.85).zoom > 1 && tl.camera(1.25).zoom < 1.07);
+  assert.equal(tl.camera(1).x, 412);
+  assert.equal(tl.camera(1).y, 292);
+  assert.equal(tl.camera(1).zoom, 1.025);
+  assert.ok(tl.camera(0.85).zoom > 1 && tl.camera(1.25).zoom < 1.025);
 });
 
 test("slide accelerates into a whip, then depth fades in place with one sound each", () => {
