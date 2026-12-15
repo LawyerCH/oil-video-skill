@@ -2,10 +2,14 @@
   const ink = "#070809",
     white = "#ffffff";
   const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
-  function stage(c, accent = "#00C4FF", bounds, width = 1920, height = 1080, rings = []) {
+  function stage(c, accent = "#00C4FF", bounds, width = 1920, height = 1080, rings = [], trace) {
     // Layout checks in design coordinates, before the camera crops the plate.
     let inspecting = true, entry = 1, shadow = null;
     const origin = c.getTransform().inverse();
+    function entity(key, role, x, y, w, h, opts) {
+      if (trace && w > 0 && h > 0)
+        trace.record(key, role, x, y, w, h, origin.multiply(c.getTransform()), c.globalAlpha, opts);
+    }
     function inspect(x, y, w, h, label, type = false, bleed = false) {
       if (!inspecting && !type) return;
       const m = origin.multiply(c.getTransform());
@@ -28,7 +32,13 @@
         centerY - ry < bounds.height * .04 || centerY + ry > bounds.height * .96))
         bounds.warn("text safe area: " + label);
     }
-    const box = (x, y, w, h, color, r = 0, { bleed = false, material = false } = {}) => {
+    const box = (x, y, w, h, color, r = 0, opts = {}) => {
+      const { bleed = false, material = false, key, role = "surface" } = opts;
+      if (key) entity(key, role, x, y, w, h, opts);
+      if (trace && opts.backdrop) {
+        const paper = trace.objects.find(o => o.key === "plate");
+        if (paper) paper.visible *= 1 - c.globalAlpha;
+      }
       if (bounds && !bleed && Math.abs(w) < bounds.width && Math.abs(h) < bounds.height)
         inspect(x, y, w, h, "box " + Math.round(x) + "," + Math.round(y));
       c.fillStyle = color;
@@ -93,6 +103,10 @@
       c.fillStyle = color;
       const natural = c.measureText(str).width;
       const width = Math.min(natural + 0.1, maxWidth);
+      if (options.key) {
+        const offset = align === "center" ? width / 2 : align === "right" ? width : 0;
+        entity(options.key, "text", x - offset, y - size / 2, width, size, { contentKey: str, ...options });
+      }
       if (bounds) {
         const label = String(str).slice(0, 36);
         if (natural * .88 > maxWidth) bounds.warn("compressed text: " + label);
@@ -201,31 +215,46 @@
         }
       }
     }
-    function codeCard(x, y, w, lines, count) {
+    function codeCard(x, y, w, lines, timing = 0) {
       panel(x, y, w, 210 + lines.length * 72, true);
       chrome(x, y, w, "Studio.js", true);
-      lines.forEach((s, i) => {
+      const font = "Menlo,monospace";
+      const explicit = typeof timing === "object";
+      lines.forEach((line, i) => {
         const Y = y + 165 + i * 72;
-        if (i === Math.floor(count))
-          box(x + 12, Y - 34, w - 24, 68, accent + "24");
         text(String(i + 1).padStart(2, "0"), x + 38, Y, 30, "#ffffff77");
-        const part = s.slice(
-          0,
-          Math.ceil(s.length * OilVideo.clamp(count - i)),
-        );
-        text(
-          part,
-          x + 122,
-          Y,
-          38,
-          i % 2 ? white : accent,
-          "left",
-          w - 154,
-          550,
-          "Menlo,monospace",
-        );
-        if (i === Math.floor(count))
-          box(x + 127 + Math.min(c.measureText(part).width, w - 154), Y - 21, 4, 42, white);
+        if (!line) return;
+        c.font = "550 38px " + font;
+        const id = (timing.id ?? "code") + "/" + i;
+        // A legacy fractional line count has no glyph budget. Reveal the shaped line as one unit.
+        const run = OilVideo.kineticType.compile({ id, text: line, atomic: !explicit,
+          start: explicit ? timing.starts[i] : 0, fps: timing.fps ?? 60,
+          end: explicit ? timing.starts[i + 1] ?? timing.end : undefined,
+          layout: { em: 38, maxWidth: w - 164, maxLines: 1 }, measure: str => c.measureText(str) });
+        const time = explicit ? timing.time : (timing - i) * .15;
+        const state = run.at(time);
+        const active = explicit ? OilVideo.smoothstep((time - timing.starts[i] + .1) / .1) *
+          OilVideo.smoothstep(((timing.starts[i + 1] ?? timing.end) - time) / .1)
+          : OilVideo.smoothstep((timing - i) * 5) * OilVideo.smoothstep((i + 1 - timing) * 5);
+        c.save();
+        c.translate(x + 122, Y);
+        for (const g of state.glyphs) {
+          if (!g.alpha) continue;
+          c.save();
+          c.globalAlpha *= g.alpha;
+          c.translate(g.x + g.dx, g.y + g.dy);
+          c.scale(g.scale, g.scale);
+          text(g.ch, 0, 0, 38, i % 2 ? white : accent, "left", w - 154, 550, font);
+          c.restore();
+        }
+        c.globalAlpha *= active;
+        if (explicit) {
+          state.caretAlpha *= active;
+          trace?.types.push({ ...state, caret: true });
+          c.globalAlpha *= state.caretAlpha / (active || 1);
+          box(state.caretX, -21, 4, 42, white);
+        } else box(-110, -34, w - 24, 68, accent + "24");
+        c.restore();
       });
     }
     function button(x, y, w, h, label, color = accent, size = 42) {
@@ -274,6 +303,11 @@
           ? first
           : Math.min(last, Math.max(first, Math.round(first + (last - first) * p)));
         edge = { x: cx, y: cy };
+        const host = selection.id ?? "prompt/" + (title ?? lines[0]);
+        entity(host, "text", left, startY - 30, Math.max(...widths), endY - startY + 60,
+          { contentKey: lines.join("\n") });
+        entity(host + "/selection", "selection", left, startY - 30, Math.max(...widths), endY - startY + 60,
+          { host, fraction: p, focus: [cx, cy] });
         lines.forEach((str, i) => {
           const Y = y + 180 + 86 * i;
           if (i >= first && i < active) {
@@ -404,22 +438,14 @@
       layer(name, 1 - slide.u);
       inspecting = true;
     }
-    function pixelWash(u, W, H, color = accent, { reverse = false } = {}) {
-      const d = Math.ceil(W / 20);
-      c.fillStyle = color;
-      const phase = OilVideo.clamp(u);
-      for (let i = -5; i < W / d + 5; i++)
-        for (let j = -5; j < H / d + 5; j++) {
-          const hash = Math.sin(i * 43.371 + j * 77.719 + 1.53) * 38129.21;
-          const noise = hash - Math.floor(hash);
-          const x = OilVideo.clamp((i + 0.5) * d / W);
-          const y = OilVideo.clamp((j + 0.5) * d / H);
-          const threshold = noise < 0.05 ? noise * 20 : 0.45 * x + 0.25 * y + 0.3 * noise;
-          const filled = phase === 1 || phase > threshold;
-          if (filled !== reverse) c.fillRect(i * d, j * d, d + 1, d + 1);
-        }
+    function pixelWash(u, W, H, color = accent, opts) {
+      const grid = OilVideo.washGrid(u, W, H, color, opts);
+      OilVideo.fillGrid(c, grid);
+      return grid;
     }
-    function image(asset, x, y, w, h, { crop, radius = 0 } = {}) {
+    function image(asset, x, y, w, h, opts = {}) {
+      const { crop, radius = 0, key } = opts;
+      if (key) entity(key, "image", x, y, w, h, { ...opts, uv: crop });
       if (!asset.complete || !asset.naturalWidth) return;
       if (bounds) inspect(x, y, w, h, "image");
       c.save();
@@ -442,6 +468,7 @@
         c.globalAlpha *= item.opacity * OilVideo.smoothstep(item.scale * 3);
         c.translate(0, 24 * (1 - item.scale));
         const h = size + 52;
+        entity("bubble/" + item.text, "text", -w / 2, -h / 2, w, h, { fraction: item.scale ** 2 });
         box(-w / 2, -h / 2, w, h, white, h / 2, { material: true });
         box(-w / 2 + 20, -26, 52, 52, item.color, 26);
         box(-w / 2 + 38, -14, 16, 16, white, 8);
@@ -451,6 +478,7 @@
       }
     }
     const api = {
+      entity,
       image,
       bubbles,
       box,
@@ -488,10 +516,18 @@
     canvas.height = H;
     const render = OilVideo.camera(canvas, W, H, params.has("flat"));
     // Fit a fixed design space when an export overrides the aspect ratio.
-    const scale = Math.min(W / tl.width, H / tl.height);
+    const fitHeight = W >= H && tl.wideHeight ? tl.wideHeight : tl.height;
+    const scale = Math.min(W / tl.width, H / fitHeight);
     const dx = (W - tl.width * scale) / 2,
       dy = (H - tl.height * scale) / 2;
+    const rate = Number(params.get("fps")) || fps;
+    const plan = OilVideo.continuity.compile({ fps: rate, loop: tl.loop,
+      frames: Math.round(rate * tl.duration), bridges: tl.bridges.map(b => ({
+        ...b, pre: b.pre * rate / fps || 8, post: b.post * rate / fps || 10,
+      })) });
+    window.bridgePlan = { bridges: plan.bridges, quantized: plan.quantized };
     const track = {
+      plan,
       ...tl,
       slideVelocity(time) {
         const v = tl.slideVelocity(time);
@@ -551,32 +587,35 @@
       });
       return { at: cut.at, frame, points };
     });
-    window.draw = (t, warnings) =>
-      render(
-        t,
-        track,
-        (c, time, state) => {
-          c.save();
-          c.translate(dx, dy);
-          c.scale(scale, scale);
-          const s = stage(c, accent, warnings && {
-            width: tl.width,
-            height: tl.height,
-            warn: (message) => warnings.add(message),
-          }, tl.width, tl.height, state.rings);
-          draw(s, time, state, c, tl.width, tl.height);
-          if (state.cursor && !state.hideCursor)
-            OilVideo.drawCursor(c, {
-              ...state.cursor,
-              rings: state.rings,
-              accent: s.accent,
-            });
-          c.restore();
-          for (const wash of state.washes)
-            s.pixelWash(wash.u, W, H, wash.color, wash);
-        },
-        Number(params.get("fps")) || fps,
-      );
+    window.draw = (t, warnings) => {
+      let trace;
+      const taps = render(t, track, (c, time, state, center) => {
+        const wash = state.washes.at(-1);
+        const grid = wash && OilVideo.washGrid(wash.u, W, H, wash.color ?? accent ?? "#00C4FF", wash);
+        if (center) trace = OilVideo.frameTrace({ W, H, time, track, pose: track.camera(time),
+          flat: canvas.dataset.renderer === "2d", dx, dy, scale, grid });
+        c.save();
+        c.translate(dx, dy);
+        c.scale(scale, scale);
+        const s = stage(c, accent, center && warnings && {
+          width: tl.width, height: tl.height, warn: message => warnings.add(message),
+        }, tl.width, tl.height, state.rings, center ? trace : null);
+        s.entity("plate", "surface", 0, 0, tl.width, tl.height, { contentKey: "paper" });
+        draw(s, time, state, c, tl.width, tl.height);
+        const pointer = state.cursor;
+        if (pointer && !state.hideCursor) {
+          const { x, y, opacity, handMix = 0, beamMix = 0 } = pointer;
+          const host = pointer.target ?? "plate";
+          const left = x - 7 - 40 * handMix - 4 * beamMix, top = y - 6 - 28 * (handMix + beamMix);
+          s.entity("cursor", "pointer", left, top, 70 + 34 * handMix - 48 * beamMix, 94 - 28 * beamMix,
+            { host, focus: [x, y], fraction: opacity, shape: { handMix, beamMix } });
+          OilVideo.drawCursor(c, { ...pointer, rings: state.rings, accent: s.accent });
+        }
+        c.restore();
+        return grid;
+      }, rate);
+      window.frameTrace = { ...trace, taps };
+    };
     window.draw(0);
   }
   Object.assign((globalThis.OilVideo ??= {}), {

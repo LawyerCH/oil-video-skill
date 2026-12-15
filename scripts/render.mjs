@@ -1,7 +1,10 @@
 import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
+import { createPixelAudit, decodeMovie } from "./continuity-audit.mjs";
 import { audit } from "./art.mjs";
 import { launch } from "./chrome.mjs";
-import { validate, synth } from "./sound.mjs";
+import { resolveSfx } from "./sfx-kit.mjs";
+import { auditSfx } from "./sfx-audit.mjs";
+import { validate, synthPCM } from "./sound.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, realpath, stat, rename, rm, mkdtemp } from "node:fs/promises";
 import { resolve, dirname, extname, join, sep, basename } from "node:path";
@@ -70,7 +73,7 @@ const server = createServer(async (req, res) => {
     );
     if (req.method !== "GET") throw Error();
     const base =
-      /^\/engine\/(motion|timeline|camera|cursors|stage)\.js$/.test(name) &&
+      /^\/engine\/(motion|continuity|kinetic-type|sfx-events|trace|studio|timeline|camera|cursors|stage)\.js$/.test(name) &&
       !localEngine
         ? repo
         : root;
@@ -98,17 +101,20 @@ const server = createServer(async (req, res) => {
 });
 const errors = [],
   report = { errors, warnings: [], fps, frames: [], loop: null, poster: null, art: null };
-let browser, encoder, staging, candidate;
+let browser, encoder, staging, candidate, pixels;
+const trace = [];
+const started = performance.now();
 const json = (file, obj) =>
   writeFile(file, JSON.stringify(obj, null, 2) + "\n");
-async function encode(evalJS, plan) {
+async function encode(evalJS, plan, locked) {
   // A failed mix, encoder or strict audit must leave any previous movie intact.
   staging = await mkdtemp(join(dirname(out), ".oil-render-"));
   candidate = join(staging, "candidate.mp4");
   const audio = join(staging, "mix.wav");
-  const effects = join(staging, "effects.wav");
-  await writeFile(effects, synth({ ...plan, loop: !!options.loop }));
-  report.audio = mixAudio({ plan, options, effects, out: audio });
+  const effects = synthPCM({ ...plan, loop: !!options.loop });
+  const synth = ({ duration, events }) => synthPCM({ duration, loop: !!options.loop,
+    events: events.map(({ kind, at, x, db }) => ({ type: kind, t: at, pan: 2 * x - 1, gain: 10 ** (db / 20) })) });
+  report.audio = mixAudio({ plan, options, effects, locked, synth, out: audio });
   const apple = process.platform === "darwin" &&
     execFileSync("ffmpeg", ["-hide_banner", "-encoders"], { encoding: "utf8" }).includes("aac_at ");
   // Drop the encoder padding packet and trim the last packet to the movie timebase.
@@ -187,6 +193,14 @@ async function encode(evalJS, plan) {
   if (level.truePeak != null && level.truePeak > -2) errors.push("AAC true peak exceeds -2 dBTP");
   if (report.audio.config && plan.duration >= .4 && report.audio.normalization.second &&
     Math.abs(level.lufs + 20) > .5) errors.push("AAC outside -20 ±0.5 LUFS");
+  const path = sibling("sfx-cues.json");
+  const { cues = [], material } = report.audio;
+  if (cues.length) {
+    const audit = auditSfx({ cues, reference: audio, encoded: candidate, path, loop: !!options.loop });
+    report.audio.sync = { delay: audit.delay, padding: audit.padding, signal: audit.signal };
+    for (const code of new Set([...audit.fail, ...material.foley.fail, ...material.kit.fail]))
+      errors.push("sfx." + code);
+  } else await json(path, { version: "sfx-v1", cues });
   console.log(probe, level);
   await json(sibling("probe.json"), probe);
 }
@@ -229,7 +243,38 @@ function capture(t, encode, endpoint) {
       mad = sum / (full.width * full.height * 3);
     }
   }
-  return { range, mad, warnings: [...issues], y: btoa(String.fromCharCode(...y)),
+  let planes;
+  if (window.scan && !endpoint) {
+    const { width, height } = canvas;
+    const read = scan.getContext("2d", { willReadFrequently: true });
+    read.drawImage(canvas, 0, 0);
+    const data = read.getImageData(0, 0, width, height).data;
+    const n = width * height / 16, buffer = new Uint8Array(n * 3);
+    let k = 0;
+    for (let y = 0; y < height; y += 4) {
+      for (let x = 0; x < width; x += 4) {
+        let r = 0, g = 0, b = 0;
+        for (let j = y; j < y + 4; j++) {
+          const start = (j * width + x) * 4;
+          for (let i = start; i < start + 16; i += 4) {
+            r += data[i];
+            g += data[i + 1];
+            b += data[i + 2];
+          }
+        }
+        const l = .2126 * r + .7152 * g + .0722 * b;
+        buffer[k] = Math.round(16 + 219 * l / 4080);
+        buffer[k + n] = Math.round(128 + 112 * (b - l) / (.9278 * 4080));
+        buffer[k + 2 * n] = Math.round(128 + 112 * (r - l) / (.7874 * 4080));
+        k++;
+      }
+    }
+    let bytes = "";
+    for (let i = 0; i < buffer.length; i += 32768)
+      bytes += String.fromCharCode.apply(null, buffer.subarray(i, i + 32768));
+    planes = btoa(bytes);
+  }
+  return { planes, trace: planes && window.frameTrace, range, mad, warnings: [...issues], y: btoa(String.fromCharCode(...y)),
     zoom: window.scaleTrack(t), data: encode ? canvas.toDataURL("image/jpeg", .975).split(",")[1] : null };
 }
 async function sample(evaluate, t, encode, endpoint = 0) {
@@ -242,6 +287,11 @@ async function sample(evaluate, t, encode, endpoint = 0) {
       if (result.mad > 3) errors.push("loop MAD exceeds 3");
     }
   } else {
+    if (pixels) {
+      if (!result.trace) throw Error("timelineInvalid: missing trace");
+      trace.push(result.trace);
+      pixels.add(Buffer.from(result.planes, "base64"));
+    }
     frames.push(Buffer.from(result.y, "base64"));
     if (!(result.zoom > 0) || !Number.isFinite(result.zoom)) throw Error("invalid scaleTrack at " + t);
     scale.push(result.zoom);
@@ -270,7 +320,7 @@ try {
   }
   const meta = await evaluate(`Promise.all([document.fonts.ready, window.assetsReady]).then(()=>{
  const canvas=document.querySelector('canvas')
- return {camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
+ return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
  })`);
   const { width, height, duration, plan } = meta;
   Object.assign(report, {
@@ -363,11 +413,27 @@ try {
     await writeFile(join(dirname(out), report.poster), Buffer.from(jpg, "base64"));
     await writeFile(join(dirname(out), "poster-960.webp"), Buffer.from(webp, "base64"));
   }
-  if (options.export && !errors.length) await encode(evaluate, plan);
-  if (options.sheet && !errors.length)
-    for (let i = 0; i < duration * Math.min(30, fps); i++) await sample(evaluate, i / Math.min(30, fps), false);
+  const clock = { width, height, fps, loop: !!options.loop, frames: Math.round(duration * fps) };
+  if (options.strict) {
+    pixels = createPixelAudit(clock);
+    await evaluate(`window.scan=document.createElement("canvas");scan.width=${width};scan.height=${height};true`);
+  }
+  report.quantized = meta.bridgePlan?.quantized;
+  const locked = resolveSfx({ ...clock, sfxEvents: plan.sfxEvents, seed: 47 });
+  report.sfx = { count: locked.events.length, seed: locked.seed };
+  if (options.export && !errors.length) await encode(evaluate, plan, locked);
+  if (options.sheet && !errors.length) {
+    const rate = options.strict ? fps : Math.min(30, fps);
+    for (let i = 0; i < duration * rate; i++) await sample(evaluate, i / rate, false);
+  }
   if (frames.length) {
-    report.art = audit({ frames, scale, duration, family: "white", fps, camera: meta.camera, peakCuts: meta.peakCuts, beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
+    const output = sibling("continuity.ndjson");
+    const samples = pixels && { ...clock, decoded: pixels.finish(), trace, bridges: meta.bridgePlan.bridges,
+      output: candidate ? sibling("canvas.ndjson") : output };
+    const encoded = samples && candidate && { source: "decoded", output,
+      decoded: await decodeMovie(candidate, { ...clock, trace }) };
+    report.art = audit({ samples, encoded, frames, scale, duration, family: "white", fps, camera: meta.camera, peakCuts: meta.peakCuts, beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
+    if (!pixels) report.art.continuity = { incomplete: true, frames: frames.length };
     for (const rule of report.art.fail) errors.push("art." + rule);
     for (const [rule, reason] of Object.entries(report.art.waived)) report.warnings.push("art." + rule + " " + reason);
   }
@@ -386,6 +452,8 @@ try {
       await rm(staging, { recursive: true, force: true });
     }
   }
+  report.seconds = (performance.now() - started) / 1000;
+  report.nodePeakRSSKiB = process.resourceUsage().maxRSS;
   await json(sibling("check.json"), report);
   console.log({ grid, ok: report.ok, errors, renderer: report.renderer });
   if (!report.ok) process.exitCode = 1;

@@ -8,7 +8,7 @@ test("Chrome drags the demo I-beam diagonally top-left to bottom-right aligned w
   const browser = await launch(errors);
   t.after(browser.close);
   await browser.evaluate('document.body.append(document.createElement("canvas")); void 0');
-  for (const name of ["motion", "camera", "timeline", "cursors", "stage"])
+  for (const name of ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "camera", "timeline", "cursors", "stage"])
     await browser.evaluate(await readFile("engine/" + name + ".js", "utf8"));
   await browser.evaluate(await readFile("examples/demo-cyan/film.js", "utf8"));
   // Observe the actual drawing calls on the shared plate, before projection and encoding.
@@ -75,7 +75,7 @@ test("Chrome keeps the rotated card under the hand and titles are opt-in", async
   const errors = [];
   const browser = await launch(errors);
   t.after(browser.close);
-  for (const name of ["motion", "timeline", "stage"])
+  for (const name of ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "stage"])
     await browser.evaluate(await readFile("engine/" + name + ".js", "utf8"));
   const result = await browser.evaluate(`(() => {
     const ctx = document.createElement("canvas").getContext("2d");
@@ -109,7 +109,7 @@ test("Chrome zooms the vector plate once, preserving hit tests, grip and design 
   const errors = [];
   const browser = await launch(errors);
   t.after(browser.close);
-  for (const name of ["motion", "timeline", "camera", "stage", "cursors"])
+  for (const name of ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "stage", "cursors"])
     await browser.evaluate(await readFile("engine/" + name + ".js", "utf8"));
   const samples = await browser.evaluate(`[true, false].map(flat => {
     const canvas = document.createElement("canvas");

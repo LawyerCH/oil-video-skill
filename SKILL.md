@@ -15,22 +15,23 @@ description: 用 Canvas、WebGL 景深、程序化立体声拟音和可选联动
 
 | 观众此刻在做什么 | 要看懂什么 | 动作与拍点 | 何时省略 |
 | --- | --- | --- | --- |
-| 初次看到页面 | 为什么要改 | 首帧放旧界面、指针与一句痛点。用 OilVideo.bubbles 按权重错帧弹出、上浮 8 px 再坠落 | 没有真实痛点时直接给操作。虚构评论与流程标「概念演示」 |
-| 读完一句话 | 要去哪里 | 先停 ≥0.35 秒，反向预备 2%–4% 用 7 帧，slam 出镜 10–16 帧，峰值硬切，snap 同向收稳 24–36 帧 | 前后比较用同位对照，15 秒峰切最多三次 |
+| 初次看到页面 | 为什么要改 | 首帧放旧界面、指针与一句痛点。用 OilVideo.bubbles 按权重错帧弹出、随层级提前收起 | 没有真实痛点时直接给操作。虚构评论与流程标「概念演示」 |
+| 读完一句话 | 要去哪里 | 先停 ≥0.35 秒，贯穿操作目标用 24–42 帧移动，焦点、旋转和对数缩放同步收稳 | 前后比较用同位对照，15 秒主峰最多三次 |
 | 眼睛跟着指针 | 发生了哪个改变 | 每拍只改一件事。镜头预看约 130 ms，主体到位后 65–90 ms 再落辅助层。主读停 ≥0.35 秒，说明行每字 ≥0.12 秒 | 微距拍看局部时先收起无关文字 |
-| 等待结果 | 动作是否生效 | 气流峰贴切点，低频轻击贴 snap 90%，点击跟触点。落地后让成稿兑现结果，再留 ≥0.4 秒无拟音 | 同类密集动作只配主手，避免落位和点击重叠 |
+| 等待结果 | 动作是否生效 | 气流峰贴主体投影速度峰，点击跟触点。落地后让成稿兑现结果，再留 ≥0.4 秒无拟音 | 同类密集动作只配主手，避免落位和点击重叠 |
 
 ## 镜头语法
 
-- 除已声明的硬切，相机分支边界两侧位姿必须相等。预看跟随要混入前镜位置，逐帧检查 cameraJumps。
+- 相机各分支边界两侧的位姿和速度要连续。预看跟随要混入前镜位置，逐帧检查 cameraJumps。
 - 指针或抓手不得盖住被操作的彩色目标。抓点靠边，抬起后至少露出六成，缩至 320 px 复看。
 
 - 禁止黑场淡入。首帧放完整主体和即将按下的指针，缩至 480×270 仍应能读出动作。
 - 禁止连续三拍等长。爆发镜 0.6–1.2 秒、呼吸镜 2.4–3.4 秒交替，读完结果再切。
 - 禁止全景到底。全片至少 30% 的时间 zoom ≥ 1.35，至少一次 zoom ≥ 1.6 的微距，微距前后各接全景。
 - 禁止旁白逐句换卡片。保留同一对象，依次改变选区、字重、颜色。彩色只给操作目标，其他层压到白和灰。
-- 速度峰切镜在 film.js 创建 `const cut = OilVideo.peakCut({at: 4.2, out: {dur: 16/60, dist: 140, dir: "down"}, in: {dur: .4, dist: 188}, prep: .03})`。在 tl.camera 内将 cut.offset(t) 的 x、y 分别除以 zoom 后从焦点减去。两镜各自定位，切前最后一帧与切后第一帧的主体位移也要同向。
-- 调用 `tl.trackCut(cut, t => ({x, y}))` 绑定真实主体的设计坐标，快门锁在同一镜。两侧投影速度比 0.8–1.25，夹角小于 30°。检查原尺寸切点三连帧，静止或切前刹车须重排。
+- 用 `tl.bridge("pickup", 4.2, {key:"coral", peakKey:"coral", pre:20, post:20})` 登记主峰和延续对象。在对应的 `s.box` 传入 `{key:"coral", role:"swatch"}`。异名对象使用 carry 显式绑定。普通控件可用 `s.entity(key,role,x,y,w,h,{host,focus})` 在同一个画布变换下登记。
+- 用 `tl.pose(from,to,OilVideo.velocityCurve(u),pivot)` 反求焦点。pivot 是目标的设计坐标，u 是跨越整段的归一化时间。已有速度的相邻段用 `OilVideo.continuity.track` 统一切线。不要用旧 peakCut.offset 驱动新镜头。
+- 用 `tl.trackCut({at}, () => pivot)` 绑定主体，检查 k−2 到 k+2 的四步实际投影，邻速比 0.8–1.25、夹角小于 30°。曝光按绝对时间重算两侧几何，移动桥中点至少 5 个不同采样。用 k−4 到 k+6 连拍复核边缘、文字和跟手。
 - 禁止无意裁字。正文离设计边至少 4%，缩放 ≥ 0.7、横纵比 ≥ 0.88。刻意出血的标题声明 bleed，仍查压扁。
 - 竖屏用 timeline(14,1080,1920) 和 ratio:"9:16"。主要读数与落点放在 x 72–936、y 180–1520。预留右侧平台按钮区。主读 ≥64 px，次行 40–56 px，出处签 36 px。
 - 逐帧复查投影后的字框、线和蒙版，文字不能相交、压线或被遮。标尺贴宿主外缘，大小与标值成比例。短边 320 px 再看一遍封面。
@@ -43,7 +44,7 @@ description: 用 Canvas、WebGL 景深、程序化立体声拟音和可选联动
 | 跟随与重叠 | settle 加 65 ms 层延迟 |
 | 夸张 | pop 或 snap |
 | 挤压拉伸 | springStep |
-| 节奏 | slam 接硬切 |
+| 节奏 | 跨峰复用同一条运动曲线 |
 
 ## 完整示例 · 录制一次波形
 
@@ -57,10 +58,10 @@ node scripts/render.mjs /tmp/oil-rec --export --poster --strict --out /tmp/oil-r
 
 ## 退回与修正
 
-即使没有报错或裁切，构图和节奏平庸仍会失败。8 秒起同时检查构图和节奏。先看 check.json.art 和 grid.jpg，修完再导出。
+即使没有报错或裁切，构图和节奏平庸仍会失败。严格模式逐帧检查所有时长，8 秒起同时检查构图和节奏。先看 check.json.art 和 grid.jpg，修完再导出。
 - evenPacing 要求最长拍至少为最短拍的 2.5 倍，含 ≤1.2 秒和 ≥2 秒的拍。把拾起、落位写成独立拍。
 - flatMotion 用强动作拉开帧差，P95 至少为中位数的 5 倍，保留 20%–65% 静读帧。
-- burst 逐拍量相邻帧平均亮度绝对差，局部峰值要达到全片中位数的 5 倍。peakCut 单独量切前、切后各两帧的位置差。
+- burst 逐拍量相邻帧平均亮度绝对差，局部峰值要达到全片中位数的 5 倍。peakCut 同时测量跨越峰值的一步。
 - flatScale 推近到操作细节，再退到全景，最大与最小 zoom 之比至少 1.5。
 - deadCenter 把动作从边缘带到另一侧，质心跨至少三格，居中小构图最多占半数拍。
 - noBleed 让大主体同时抵住两边，至少占全片 8%。
@@ -70,19 +71,30 @@ node scripts/render.mjs /tmp/oil-rec --export --poster --strict --out /tmp/oil-r
 ## API 速查
 
 - 用一张铺满画面的白底承载全部动作。OilVideo.timeline(duration,w,h) 默认 1920×1080，OilVideo.mount({tl,draw,ratio,accent,fps}) 挂载。draw(s,t,state,ctx,w,h) 在投影前绘制。
-- 整幅沿操作方向滑入，局部动作只加拍。tl.scene(0,name,{kind}) 后接 tl.beat(t,kind)，s.scenes(state,views) 分发。遮挡时可用 cut:true。
-- 微距先于手势抵达，让边缘自然虚化。tl.focus(t,{x,y,zoom,pitch,yaw,roll}) 角度用度，默认提前 0.27 秒，tl.blur(a,b) 开快门，tl.auditFraming() 返回近景占比。
+- 整幅沿操作方向滑入，局部动作只加拍。tl.scene(0,name,{kind}) 后接 tl.beat(t,kind)，s.scenes(state,views) 分发。无共同主体时选 direction 指定滑动方向或用 wash 盖住换景。
+- 微距先于手势抵达，让边缘自然虚化。tl.focus(t,{x,y,zoom,pitch,yaw,roll}) 角度用度，默认提前 0.30 秒，tl.blur(a,b) 开快门，tl.auditFraming() 返回近景占比。
 - 白卡占宽六成，近处留接触阴影。s.panel(x,y,w,h) 或 s.box(x,y,w,h,color,r,{material:true})。
 - 正文随卡入画，锁版大字可切边。s.text(str,x,y,size,color,align,maxWidth,weight,font,{bleed:true})。
 - 光标从目标外移入，只在按下时压缩。tl.cursor([{t,x,y}])、tl.click(t,x,y)、tl.hideCursor(a,b)。
 - 斜划横跨多行，活动边与 I 形光标锁定。tl.selectText(id,{start,end}) 后将 state.selection(id) 交给 s.promptCard 或调用 selection.lock(x,y)。
 - 色片从托盘抬起，手指始终抓住同一点。tl.drag(id,{start,end,from,to,anchor,rotation,inertia:true,control}) 使用左上角和局部抓点，240 Hz 悬摆只改变角度。s.draggable(state.drag(id),draw) 画内容。
-- 局部从左到右显色，整屏用像素洗遮挡复位。s.reveal(x,y,w,h,u,draw) 返回边界，tl.wash(a,b,{color,reverse})。
+- 局部从左到右显色，整屏用像素洗遮挡复位。s.reveal(x,y,w,h,u,draw) 返回边界，tl.wash(a,b,{color,reverse,swap:true}) 在整层交换时校验每格与曝光内覆盖率。格子固定在屏幕，单格用约 7 帧逐步覆盖。
+- 输入代码时给 `s.codeCard(x,y,w,lines,{id,time:t,starts,end,fps:60})` 传每行绝对秒数，给字素留 90–140 ms 稳定时间。旧行数参数按整行揭示。真实拖选用字形测量与 selection.lock，保留原文，不重复键入或配键声。手形、箭头与 I 形在同一热点用六帧换形。
 - 拟音落在触点并随左右移动。tl.sound(type,t,{pan,endPan,gain,duration})，click、drag 自动带声。
 - 默认 16:9，另有 3:4、9:16、1:1（1080×1080）。init 支持 --srt file，render 支持 --ratio、--fps、--audio file --duck、--poster [秒数]。
 - 循环片设置 tl.loop=true 并复位内容，导出加 --loop。检查首末 RGB 平均差 ≤3、定长 PCM 跨缝保留尾音。用 ffprobe 和成片解码接触表复核。
 
+## 连续性体检
+
+`--sheet --strict --fps 60` 在输出比例逐帧采样，16 格只用来找镜头。非严格分镜为快速预览。查看 `check.json.art.continuity` 中的失败帧、对象、候选和快门直方图，按帧号读 `continuity.ndjson`。严格导出另保留 `canvas.ndjson`。编码后还会复核最终候选的时间戳、BT.709、亮度、色度与局部闪烁，失败保留旧 MP4。切点、短片和 artWaiver 均不能跳过连续性检查。
+
 ## 联动配乐与交付
+
+Wyzowl SFX Kit 的 CC0 索引和许可在 `assets/sfx-kit`。预先设 `OIL_VIDEO_SFX_CACHE` 指向已准备的缓存。首次准备可以用 `node scripts/sfx-prepare.mjs --pack essentials25 --cache "$OIL_VIDEO_SFX_CACHE"`，此命令在缺文件时联网，离线环境用 `--import` 指定本地缓存来源。渲染器本身只读缓存，缺失或哈希不符时报错。
+
+- 在编排时调用 `tl.cue("click-mouse-medium", "export/press", at, {point, gainDb:-14, lowpass:1100})`，同一动作只设一条主声。点击设 `sound:false,bump:false`，拖动设 `contacts:false` 可替换原接触声，同时保留连续摩擦。辅声声明 layerOf。
+- `tl.projectedPeak([start,end],point,fps)` 取投影速度峰。按素材 sync.meets 对齐，禁把文件峰值当触点。kit 按语音单独避让一次，旧拟音再走 --duck。混合后按实际瞬态压音乐，统一输出 48 kHz 浮点总线。核对 `sfx-cues.json` 的实际样本、速率、声像、频谱和编码延迟。
+
 
 在 mount 传入 `bgm: {preset: "clean-pluck", bpm: 114, energy: .47, duck: true}`。默认关闭。也可直接用命令行覆盖。beatPlan 的 burst 触发重音，breath 收低频，hold 留和声，时长与镜头同源。
 
@@ -96,4 +108,4 @@ node scripts/render.mjs /tmp/oil-rec --export --audio voice.wav --duck --bgm edi
 - 先保人声，再保触点，最后给音乐让位。--duck 允许人声压拟音，bgm.duck 独立控制音乐避让。配乐合成采用低通软起音，禁止裸正弦、高频窄带提示、机械等距连击。
 - 拟音用三模态噪声与短反射，等功率声像跟投影横坐标，低频体声居中。检查 1.45–5 kHz 单频尖峰和同刻低频叠加，逐个拆听点击、摩擦、回环。
 - 配乐导出混后两遍 loudnorm。复测最终 AAC −20±0.5 LUFS、≤−2 dBTP，另查 check.json 的 PCM 接缝和编码结果。循环基准为 round(duration×48000) 对采样，解码器尾部可能有补齐。
-- 审片保留原尺寸海报、16 格、切点三连帧、最密三帧、频谱与事件表。按几何、构图、节奏、声音、真实性和适配性逐项核对。记录耳机与手机真人试听，机器通过不能代签。
+- 审片保留原尺寸海报、16 格、切点 11 帧连拍、最密三帧、频谱与事件表。按几何、构图、节奏、声音、真实性和适配性逐项核对。记录耳机与手机真人试听，机器通过不能代签。

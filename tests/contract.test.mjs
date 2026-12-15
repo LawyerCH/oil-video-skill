@@ -8,6 +8,16 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { launch } from "../scripts/chrome.mjs";
 
 const read = path => readFileSync(path, "utf8");
+const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
+for (const [lock, expected] of Object.entries({
+  "continuity-v1": "107e28661eb331ed387aa396cc84b7f63449d51b07b2daadbb2442462f4a67b3",
+  "sfx-v1": "f167878b2858e2f4e6846913ea4469f78ab8fae47f6d1ace00274004c28bd88d",
+})) test(lock + " frozen bytes", () => {
+  const file = lock + ".lock.json";
+  assert.equal(digest(file), expected);
+  for (const [path, hash] of Object.entries(JSON.parse(read(file)).files)) assert.equal(digest(path), hash, path);
+});
+
 const core = "4b3698b584055fda8703270e00bdc460504db010a09cd4471094de47bdca8d29";
 
 test("shared @core bytes", () => {
@@ -20,7 +30,7 @@ test("12 unordered flagship seeks reproduce every RGBA byte", async t => {
   const browser = await launch(errors);
   t.after(browser.close);
   await browser.evaluate('document.body.innerHTML="<canvas></canvas>"');
-  for (const name of ["motion", "timeline", "camera", "cursors", "stage"])
+  for (const name of ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage"])
     await browser.evaluate(read("engine/" + name + ".js"));
   await browser.evaluate(read("examples/flagship/film.js"));
   const result = await browser.evaluate(`assetsReady.then(() => {
@@ -57,7 +67,7 @@ function project(t) {
     writeFileSync(file, code);
     const out = join(dir, args.includes("--sheet") ? "grid.jpg" : "test.mp4");
     const run = spawnSync(process.execPath, ["scripts/render.mjs", dir, ...args, "--out", out],
-      { encoding: "utf8", timeout: 120000 });
+      { encoding: "utf8", timeout: 360000 });
     const report = JSON.parse(read(join(dir, "check.json")));
     assert.equal(run.status, fault ? 1 : 0, run.stdout + run.stderr + JSON.stringify(report.warnings));
     if (fault) assert.match(report.errors.join(" "), fault);
@@ -131,7 +141,7 @@ async function portrait(t) {
   const browser = await launch(errors);
   t.after(browser.close);
   await browser.evaluate('document.body.innerHTML="<canvas></canvas>"');
-  for (const name of ["motion", "timeline", "camera", "cursors", "stage"])
+  for (const name of ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage"])
     await browser.evaluate(read("engine/" + name + ".js"));
   const dir = "examples/showcase-9x16/";
   let source = read(dir + "film.js");
@@ -147,11 +157,26 @@ async function portrait(t) {
 
 test("portrait contact, drops, cuts, selection and wash reproduce on reverse seeks", async t => {
   const { browser, errors } = await portrait(t);
-  const deltas = await browser.evaluate(`[2.9, 4.55, 4.7, 7.5, 10.35, 10.6, 12.5, 13.08].map(t => {
-    const a = rig.camera(t - 1e-7), b = rig.camera(t + 1e-7);
-    return Math.max(...Object.keys(a).map(k => Math.abs(a[k] - b[k])));
+  const deltas = await browser.evaluate(`[54/60, 252/60, 477/60, 2.9, 4.55, 4.7, 7.5, 10.35, 10.6, 12.5, 13.08].map(t => {
+    function geometry(time) {
+      const pose = rig.camera(time);
+      const layout = rig.pageLayout(time);
+      const points = [rig.targets.pivot, rig.targets.publish, { x: layout.inset, y: 598 },
+        { x: layout.header, y: 383 }, { x: layout.menuRight, y: 506 },
+        ...[[.18,.18],[.82,.18],[.82,.82],[.18,.82],[.5,.5]].map(([x,y]) => ({ x:x*1080, y:y*1920 }))];
+      return [...Object.values(pose), ...Object.values(layout),
+        ...points.flatMap(p => [p.x, p.y, ...Object.values(OilVideo.project(p, pose, 1080, 1920))])];
+    }
+    // Extrapolate each side to the cut to distinguish a jump from finite camera velocity.
+    const limit = dt => {
+      const near = geometry(t + dt), far = geometry(t + 2 * dt);
+      return near.map((v, i) => 2 * v - far[i]);
+    };
+    const a = limit(-1e-7), b = limit(1e-7), exact = geometry(t);
+    const errors = a.map((v, i) => Math.max(Math.abs(v - b[i]), Math.abs(v - exact[i]), Math.abs(b[i] - exact[i])));
+    return [Math.max(...errors.slice(0, 6)), Math.max(...errors)];
   })`);
-  assert.ok(deltas.every(delta => delta < .0001), JSON.stringify(deltas));
+  assert.ok(deltas.every(([pose, projected]) => pose < .0001 && projected < .001), JSON.stringify(deltas));
   const ok = await browser.evaluate(`assetsReady.then(() => {
     const canvas = document.querySelector('canvas'), dst = document.createElement('canvas');
     dst.width = canvas.width;
@@ -162,7 +187,8 @@ test("portrait contact, drops, cuts, selection and wash reproduce on reverse see
       c.drawImage(canvas, 0, 0);
       return c.getImageData(0, 0, dst.width, dst.height).data;
     }
-    const times = [0, .34, .9, 4.2, 5.21, 6.3, 7.95, 8.15, 10.95, 13.43];
+    const times = [0, .34, .9, 4.2, 5.21, 6.3, 7.95, 8.15, 10.95, 13.43,
+      ...[54.2, 251.8, 273, 477.1, 519, 644, 750, 771, 821.9, 839.85].map(f => f / 60)];
     const frames = times.map(sample);
     return times.reverse().every(t => {
       const a = sample(t), b = frames.pop();

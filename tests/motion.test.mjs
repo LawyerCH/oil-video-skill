@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../engine/motion.js";
+import "../engine/trace.js";
+import "../engine/continuity.js";
 import "../engine/timeline.js";
 import "../engine/camera.js";
 import "../engine/cursors.js";
@@ -94,7 +96,7 @@ test("lookahead, drift, explicit shutter and overlap are deterministic", () => {
   assert.deepEqual(order, [0, 0, 1, 1]);
   for (const t of [2.5, 4.25]) {
     const taps = M.shutter(t, tl.camera, 60, tl.blurring(t));
-    assert.deepEqual(taps, [-0.004, -0.002, 0, 0.002, 0.004]);
+    assert.deepEqual(taps, [-2, -1, 0, 1, 2].map(k => k / 600));
   }
   assert.ok(M.shutter(3, tl.camera, 60, true, 100)[4] < 0.004);
 });
@@ -112,7 +114,10 @@ test("reverse wash complements forward cells and has closed endpoints", () => {
   assert.deepEqual(cells(0, true), full);
   assert.equal(cells(1, true).size, 0);
   const a = cells(0.5, true), b = cells(0.5, false);
-  assert.equal(a.size + b.size, full.size);
+  assert.ok(a.size + b.size > full.size);
+  const mask = reverse => M.washGrid(.5, 1200, 1200, "#2447FF", { reverse }).blocks;
+  const bg = mask(false), fg = mask(true);
+  assert.ok(bg.every((v, i) => Math.abs(1 - v - fg[i]) < 1e-7));
   assert.deepEqual(new Set([...a, ...b]), full);
 });
 
@@ -211,7 +216,7 @@ test("vertical cursor has early travel and a decaying bounded tilt", () => {
   assert.equal(tl.at(1.1).cursor.vy, 0);
 });
 
-test("wash advances diagonally with irregular outliers and no 97-row repeat", () => {
+test("wash advances diagonally without distant outliers and no 97-row repeat", () => {
   const { ctx, pixels } = drawing();
   M.stage(ctx).pixelWash(0.5, 200, 4000);
   const set = new Set(pixels.map(([x, y]) => x + "," + y));
@@ -225,7 +230,15 @@ test("wash advances diagonally with irregular outliers and no 97-row repeat", ()
       if (i > 16 && j > 320) outliers += filled(i, j);
     }
   }
-  assert.ok(horizontal > vertical && vertical > 500 && changed > 500 && outliers > 0);
+  assert.ok(horizontal > vertical && vertical > 500 && changed > 500 && outliers === 0);
+  const run = Array.from({ length: 37 }, (_, i) => M.washGrid(i / 36, 1080, 1920, "#2447FF").blocks);
+  for (let k = 0; k < run[0].length; k++) {
+    const samples = run.map(v => v[k]);
+    const mid = samples.filter(a => a > 0 && a < 1).length;
+    assert.ok(mid >= 5 && mid <= 8);
+    assert.ok(samples.every((a, i) => !i || a >= samples[i - 1]));
+    if (k % 20) assert.ok(run.every(v => v[k - 1] >= v[k]));
+  }
 });
 
 test("key variations are repeatable and explicit pitches rise in semitones", () => {

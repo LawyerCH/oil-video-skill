@@ -1,4 +1,6 @@
 // Oil Video score v1. All positions are absolute stereo sample frames at 48 kHz.
+import { renderSfxPCM, speechEnvelope } from "./sfx-kit.mjs";
+import { inspectCue, spectrum } from "./sfx-audit.mjs";
 import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -304,8 +306,10 @@ function normalize(pcm, frames, out) {
 }
 
 // RMS-like key follower. A full-scale key never attenuates the higher priority bus.
-export function combine({ voice, foley, music, duckVoice, duckMusic, loop }) {
+export function combine({ voice, foley, kit, music, duckVoice, duckMusic, loop }) {
   const frames = foley.length / 2;
+  for (const bus of [voice, kit, music])
+    if (bus && bus.length !== foley.length) throw Error("PCM length mismatch");
   let v = 0, f = 0, voiceReduction = 0, effectReduction = 0;
   const pcm = new Float32Array(foley.length);
   const envelope = (a, b, attack, release) => b + (a - b) * Math.exp(-1 / (rate * (b > a ? attack : release)));
@@ -313,26 +317,30 @@ export function combine({ voice, foley, music, duckVoice, duckMusic, loop }) {
   for (let i = loop ? -rate * 2 : 0; i < frames; i++) {
     const j = ((i % frames + frames) % frames) * 2;
     v = envelope(v, power(voice, j), .008, .26);
-    f = envelope(f, power(foley, j), .009, .15);
-    if (i < 0) continue;
     const speech = Math.min(6, Math.sqrt(v) * 75);
+    const fx = duckVoice ? db(-speech) : 1;
+    // Kit cues have already been ducked against their own onset and body.
+    const left = foley[j] * fx + (kit?.[j] ?? 0);
+    const right = foley[j + 1] * fx + (kit?.[j + 1] ?? 0);
+    f = envelope(f, (left * left + right * right) / 2, .009, .15);
+    if (i < 0) continue;
     const impact = Math.min(2.5, Math.sqrt(f) * 36);
     voiceReduction = Math.max(voiceReduction, speech);
     effectReduction = Math.max(effectReduction, impact);
-    const fx = duckVoice ? db(-speech) : 1, bed = duckMusic ? db(-speech - impact) : 1;
+    const bed = duckMusic ? db(-speech - impact) : 1;
     for (const k of [j, j + 1]) {
-      pcm[k] = (voice?.[k] ?? 0) + foley[k] * fx + (music?.[k] ?? 0) * bed;
+      pcm[k] = (voice?.[k] ?? 0) + (k === j ? left : right) + (music?.[k] ?? 0) * bed;
       if (!Number.isFinite(pcm[k])) throw Error("non-finite mix");
     }
   }
   return { pcm, voiceReduction, effectReduction };
 }
 
-export function mixAudio({ plan, options = {}, effects, out }) {
+export function mixAudio({ plan, options = {}, effects, locked, synth, out }) {
   const frames = sample(plan.duration);
   const config = resolveMusic(plan, options), loop = !!options.loop;
   const warnings = [];
-  const foley = decode(effects, frames, false, warnings);
+  const foley = effects instanceof Float32Array ? effects : decode(effects, frames, false, warnings);
   const voice = options.audio ? decode(options.audio, frames, false, warnings) : null;
   let music, score, synthesis;
   if (config?.preset) {
@@ -350,8 +358,11 @@ export function mixAudio({ plan, options = {}, effects, out }) {
     const gain = db(Math.min(18, -19 - lufs));
     for (let i = 0; i < voice.length; i++) voice[i] *= gain;
   }
+  const kit = locked?.events.length ? renderSfxPCM(locked, {
+    voiceEnvelope: voice && speechEnvelope(voice), inspect: inspectCue, synth,
+  }) : null;
   if (music) {
-    const gain = db(config.gain + (voice ? -8 : plan.events.length ? -4 : 0));
+    const gain = db(config.gain + (voice ? -8 : plan.events.length || kit ? -4 : 0));
     for (let i = 0; i < frames; i++) {
       const v = loop ? gain : gain * fade(i / Math.min(frames / 3, 960)) *
         fade((frames - 1 - i) / Math.min(frames / 3, 12000));
@@ -359,15 +370,17 @@ export function mixAudio({ plan, options = {}, effects, out }) {
       music[i * 2 + 1] *= v;
     }
   }
-  const { pcm, ...ducking } = combine({ voice, foley, music, duckVoice: !!options.duck,
+  const { pcm, ...ducking } = combine({ voice, foley, kit: kit?.pcm, music, duckVoice: !!options.duck,
     duckMusic: !!config?.duck, loop });
   let normalization;
-  if (music || voice || loop) normalization = normalize(pcm, frames, out);
+  if (music || voice || loop || kit) normalization = normalize(pcm, frames, out);
   else {
     // Preserve the authored level for existing effects-only, single-play projects.
     ffmpeg(["-y", ...raw, "-i", "pipe:0", "-c:a", "pcm_f32le", out], pcm);
     normalization = { mode: "foley" };
   }
   return { frames, tracks: { voice: !!voice, foley: !!plan.events.length, music: !!music },
+    cues: kit?.cues, material: kit && { foley: spectrum(foley, { material: true }),
+      kit: spectrum(kit.pcm, { material: true }) },
     config, score, synthesis, ducking, normalization, warnings, seam: seam(pcm), master: measureAudio(out) };
 }

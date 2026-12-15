@@ -1,4 +1,6 @@
-// Uniform samples, 96 × 54 luminance bytes per frame.
+import { auditContinuity } from "./continuity-audit.mjs";
+
+// The 96 × 54 plane is retained for the original style metrics only.
 const q = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(p * (a.length - 1))] ?? 0;
 const spread = (a) => Math.max(...a) / Math.min(...a);
 function mask(frame, bg) {
@@ -25,7 +27,7 @@ function mask(frame, bg) {
 
 const NEED = { white: 1.5, desk: 1.5, aurora: 2.2, swiss: 8, editorial: 1.5, prism: 1.5 };
 
-// Compare consecutive projected positions within each shot. Never differentiate through the cut.
+// Include the crossing itself, even when declared as a cut.
 function measureCut({ at, frame, points }, fps) {
   if (!Array.isArray(points) || points.length < 4 ||
     !points.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y)))
@@ -34,25 +36,29 @@ function measureCut({ at, frame, points }, fps) {
     const dx = x - points[i].x, dy = y - points[i].y;
     return { dx, dy, speed: Math.hypot(dx, dy) * fps };
   });
-  const a = steps.at(-3), b = steps.at(-1);
+  const a = steps.at(-3), crossing = steps.at(-2), b = steps.at(-1);
   const peak = Math.max(...steps.slice(0, -2).map(s => s.speed));
   const ratio = b.speed / a.speed;
   const angle = Math.acos(Math.min(1, Math.max(-1,
     (a.dx * b.dx + a.dy * b.dy) * fps ** 2 / (a.speed * b.speed)))) * 180 / Math.PI;
-  return { at, frame, out: a.speed, in: b.speed, peak, ratio, angle,
-    pass: a.speed >= 270 && a.speed >= .9 * peak && ratio >= .8 && ratio <= 1.25 && angle < 30 };
+  const matched = [a, b].every(v => {
+    const r = crossing.speed / v.speed;
+    return r >= .8 && r <= 1.25 && (crossing.dx * v.dx + crossing.dy * v.dy) * fps ** 2 >
+      .8660254 * crossing.speed * v.speed;
+  });
+  return { at, frame, out: a.speed, crossing: crossing.speed, in: b.speed, peak, ratio, angle,
+    pass: matched && a.speed >= 270 && a.speed >= .9 * peak && ratio >= .8 && ratio <= 1.25 && angle < 30 };
 }
 
-// Camera displacement in screen pixels. A scene or peak cut exempts only its own step.
+// Camera displacement in screen pixels at every output frame.
 // Ignore sub-pixel settling and sustained acceleration, including a genuine whip.
-export function cameraJumps({ short, steps, cuts = [] }, peakCuts = []) {
+export function cameraJumps({ short, steps }) {
   if (!(short > 0) || !steps.every(d => Number.isFinite(d) && d >= 0))
     throw Error("invalid camera track");
-  const hardCuts = new Set([...cuts, ...peakCuts.map(c => c.frame)]);
   const jumps = [];
   for (let i = 1; i < steps.length; i++) {
-    if (hardCuts.has(i) || steps[i] < .01 * short) continue;
-    const neighbor = j => hardCuts.has(j) ? 0 : steps[j] ?? 0;
+    if (steps[i] < .01 * short) continue;
+    const neighbor = j => steps[j] ?? 0;
     const before = neighbor(i - 1), after = neighbor(i + 1);
     if (steps[i] > 2.5 * Math.max(before, after))
       jumps.push({ frame: i, before, displacement: steps[i], after });
@@ -60,7 +66,7 @@ export function cameraJumps({ short, steps, cuts = [] }, peakCuts = []) {
   return jumps;
 }
 
-export function audit({ frames, beatPlan, scale, duration, family, camera, artWaiver = {}, peakCuts = [], fps = 60 }) {
+export function audit({ frames, beatPlan, scale, duration, family, camera, artWaiver = {}, peakCuts = [], fps = 60, samples, encoded }) {
   if (!Object.hasOwn(NEED, family)) throw new Error("unknown art family: " + family);
   const fail = [], waived = {};
   const starts = beatPlan.map(b => b.t);
@@ -107,6 +113,10 @@ export function audit({ frames, beatPlan, scale, duration, family, camera, artWa
   check("burst", burst.some(b => b.ratio < 5));
   check("peakCut", peakCut.some(c => !c.pass));
   if (jumps.length) fail.push("cameraJump");
-  return { beats, burst, peakCut, cameraJumps: jumps, cameraSteps: camera?.steps, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
+  // Continuity applies to short films, and cannot be waived by a style exception.
+  const canvas = samples && auditContinuity(samples);
+  const continuity = encoded ? auditContinuity({ ...samples, ...encoded }) : canvas;
+  for (const code of new Set([...(canvas?.fail ?? []), ...(continuity?.fail ?? [])])) fail.push(code);
+  return { continuity, canvas: encoded ? canvas : undefined, beats, burst, peakCut, cameraJumps: jumps, cameraSteps: camera?.steps, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
     open: { coverage: masks[0].coverage, sigma, bg }, fail, waived };
 }

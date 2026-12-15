@@ -104,8 +104,8 @@
         const prev = points.findLast((p) => p.t < start);
         const u = clamp((time - start) / (end - start));
         return {
-          ...sel,
-          progress: lerp(u, OilVideo.smoothstep(u), 0.38),
+          ...sel, id,
+          progress: lerp(u, OilVideo.smoothstep(u), sel.ease),
           lock: (x, y) => {
             if (this.cursor?.hand || time < (prev?.t ?? start) || time >= (next?.t ?? end + 0.48)) return;
             const before = time < start;
@@ -113,9 +113,11 @@
             const v = before ? (start - time) / (start - prev.t)
               : next ? (time - end) / (next.t - end) : 0;
             const mix = velocityCurve((v - 0.24) / 0.76);
-            const beam = v < 0.24;
+            const distance = before ? start - time : time - end;
+            const beamMix = 1 - smoothstep((distance - 1 / 60) / .1);
             this.cursor = {
-              type: beam ? "ibeam" : "arrow",
+              type: beamMix > .5 ? "ibeam" : "arrow", beamMix,
+              target: id,
               x: lerp(x, target?.x ?? x, mix),
               y: lerp(y, target?.y ?? y, mix),
               opacity: visible(time) * (next || before ? 1 : 1 - velocityCurve((time - end - 0.28) / 0.2)),
@@ -129,10 +131,40 @@
       width,
       height,
       masterGain: 0.3,
-      lookahead: 0.27,
+      lookahead: 0.3,
       drift: 1,
       loop: false,
       beatPlan: [],
+      bridges: [],
+      sfxEvents: [],
+      bridge(id, at, options = {}) {
+        checkTime(at);
+        tl.bridges.push({ id, at, ...options });
+        return tl;
+      },
+      pose(a, b, u, pivot) {
+        return OilVideo.pivotPose(a, b, clamp(u), pivot, width, height);
+      },
+      projectedPeak([start, end], point, fps = 60) {
+        interval(start, end);
+        const screen = t => OilVideo.project(point, tl.camera(t), width, height);
+        let best = -Infinity, peak;
+        for (let f = Math.ceil(start * fps); f <= end * fps; f++) {
+          const a = screen((f - .5) / fps), b = screen((f + .5) / fps);
+          const speed = Math.hypot(b.x - a.x, b.y - a.y);
+          if (speed > best) {
+            peak = f / fps;
+            best = speed;
+          }
+        }
+        return peak;
+      },
+      cue(id, key, at, { point, ...opts } = {}) {
+        checkTime(at);
+        const x = point ? clamp(OilVideo.project(point, tl.camera(at), width, height).x / width) : .5;
+        tl.sfxEvents.push(OilVideo.sfx(id, { key, at, x, ...opts }));
+        return tl;
+      },
       sceneCuts: () => scenes.filter(s => s.cut).map(s => s.start),
       beat(t, kind = "breath", accent) {
         checkTime(t);
@@ -214,12 +246,15 @@
         }
         return issues;
       },
-      selectText(id, { start, end, fromLine = 0, toLine }) {
+      selectText(id, { start, end, fromLine = 0, toLine, ease = .38 }) {
         interval(start, end);
         if (!Number.isInteger(fromLine) || fromLine < 0 ||
             (toLine != null && (!Number.isInteger(toLine) || toLine < fromLine)))
           throw RangeError("invalid selection lines");
-        selections.set(id, { start, end, fromLine, toLine });
+        if (!id || selections.has(id) || drags.some(d => d.t < end && d.end > start))
+          throw RangeError("duplicate selection or conflicting grip");
+        if (!(ease >= 0 && ease <= 1)) throw RangeError("selection easing");
+        selections.set(id, { start, end, fromLine, toLine, ease });
         return tl;
       },
       sound(type, t, opts = {}) {
@@ -276,17 +311,18 @@
         tl.cursor([{ t, x, y }]);
         clicks.push({ t, x, y, ring: opts.ring ?? true });
         const p = { pan: opts.pan ?? pan(x), gain: opts.gain ?? 1, point: opts.pan == null ? { x, y } : null };
-        tl.sound("click", t, p);
+        if (opts.sound !== false) tl.sound("click", t, p);
         // The sub layer stays central unless the author requests a particular pan.
         return opts.bump === false ? tl : tl.sound("bump", t, { pan: opts.pan ?? 0, gain: p.gain });
       },
-      drag(id, { start: t, end, from, to, anchor, rotation = 0.09, inertia = false, control, curve, gain = 1 }) {
+      drag(id, { start: t, end, from, to, anchor, rotation = 0.09, inertia = false, control, curve, gain = 1, contacts = true }) {
         if (!id || !from || !to || !anchor ||
             ![from.x, from.y, to.x, to.y, anchor.x, anchor.y, rotation].every(Number.isFinite))
           throw RangeError("drag needs id, absolute from/to and local anchor");
         interval(t, end);
         checkTime(end);
-        if (drags.some((d) => d.id === id || (t <= d.end && end >= d.t)) ||
+        if ([...selections.values()].some(s => s.start < end && s.end > t) ||
+            drags.some((d) => d.id === id || (t <= d.end && end >= d.t)) ||
             points.some((p) => p.t >= t && p.t <= end))
           throw RangeError("duplicate drag id or conflicting cursor path");
         const a = { t, x: from.x + anchor.x, y: from.y + anchor.y };
@@ -295,9 +331,9 @@
         tl.cursor([a, b]);
         const swing = inertia ? OilVideo.pendulum(age => sample(t + age), end - t, rotation) : null;
         drags.push({ id, t, end, swing, from: { ...from }, to: { ...to }, anchor: { ...anchor }, rotation });
-        return tl.sound("grab", t, { gain, point: a, pan: pan(a.x) })
-          .sound("slide", t, { gain, follow: id, duration: end - t, pan: pan(a.x), endPan: pan(b.x) })
+        if (contacts) tl.sound("grab", t, { gain, point: a, pan: pan(a.x) })
           .sound("release", end, { gain, point: b, pan: pan(b.x) });
+        return tl.sound("slide", t, { gain, follow: id, duration: end - t, pan: pan(a.x), endPan: pan(b.x) });
       },
       wash(t, end, opts = {}) {
         checkTime(t);
@@ -307,7 +343,7 @@
         washes.push({ ...opts, t, end });
         const side = opts.reverse ? .19 : -.19;
         return opts.sound === false ? tl : tl.sound(opts.sound ?? "sheen", t, {
-          duration: end - t, pan: side, endPan: -side,
+          duration: end - t, pan: side, endPan: -side, ...opts.voice,
         });
       },
       camera(t) {
@@ -317,7 +353,9 @@
         for (const { t: s, prev, to } of focuses) {
           const age = t - s + Math.min(tl.lookahead, s);
           if (age < 0) break;
-          const u = s === 0 ? 1 : springStep(age, 15, 0.83);
+          // Ramp the clock speed through the first eight frames to avoid an impulse at lookahead.
+          const local = age < .14 ? age * age / .28 : age - .07;
+          const u = s === 0 ? 1 : springStep(local, 15, 0.83);
           const tau = Math.max(0, age - (s === 0 ? 0 : 0.23));
           const ease = tl.drift * smoothstep(tau / 0.18) * (1 - Math.exp(-tau / 2));
           for (const k in start) {
@@ -352,6 +390,9 @@
           .filter((e) => t >= e.t && t - e.t < 0.46)
           .map((e) => ({ ...e, age: t - e.t }));
         if (c) {
+          const grip = drags.find(d => t > d.t - .05 && t < d.end + .05);
+          const handMix = grip ? smoothstep((t - grip.t + .05) / .1) *
+            smoothstep((grip.end + .05 - t) / .1) : 0;
           const lag = 0.048;
           const prev = sample(t - lag) ?? points[0];
           const older = sample(t - 2 * lag) ?? points[0];
@@ -361,9 +402,9 @@
             vx: inertia("x"),
             vy: inertia("y"),
             opacity: load ? visible(t) : opacity(t),
-            hand: !!load,
-            press: load
-              ? .6 * smoothstep((t - load.t) / .048)
+            hand: !!load, handMix, target: grip?.id,
+            press: grip
+              ? .6 * smoothstep((t - grip.t) / .048) * smoothstep((grip.end + .05 - t) / .1)
               : Math.max(
                   0,
                   ...rings.map((r) => smoothstep(r.age / .047) * (1 - smoothstep((r.age - .047) / .094))),
@@ -376,8 +417,10 @@
           cursor: c,
           rings: rings.filter(r => r.ring),
           washes: washes
-            .filter((w) => t >= w.t && t <= w.end)
-            .map((w) => ({ ...w, u: (t - w.t) / (w.end - w.t) })),
+            .filter(w => t >= w.t - (w.swap && w.reverse ? 1 / 60 : 0) &&
+              t <= w.end + (w.swap && !w.reverse ? 1 / 60 : 0))
+            .map(w => ({ ...w, swap: w.swap && Math.abs(t - (w.reverse ? w.t : w.end)) < 1e-7,
+              u: clamp((t - w.t) / (w.end - w.t)) })),
         });
       },
       peakCuts: [],
@@ -391,6 +434,7 @@
         return {
           duration,
           masterGain: tl.masterGain,
+          sfxEvents: tl.sfxEvents.slice(),
           events: events.map(({ point, follow, ...e }) => {
             const projectPan = (p, time) => pan(OilVideo.project(p, tl.camera(time), width, height).x);
             if (point) e.pan = projectPan(point, e.t);

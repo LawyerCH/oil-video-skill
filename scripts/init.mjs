@@ -57,7 +57,7 @@ await writeFile(
 <link rel="icon" href="data:,">
 <style>body{margin:0;background:#18191a;display:grid;justify-items:center}canvas{max-width:100vw;max-height:94vh}input{width:75vw;accent-color:${accent}}</style>
 <canvas></canvas><input aria-label="播放位置" type="range" min="0" value="0" step=".001">
-${["motion", "timeline", "camera", "cursors", "stage"].map((k) => '<script src="engine/' + k + '.js"></script>').join("\n")}
+${["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage"].map((k) => '<script src="engine/' + k + '.js"></script>').join("\n")}
 <script src="film.js"></script>
 <script>
 if(!new URLSearchParams(location.search).has('render')){
@@ -85,7 +85,9 @@ await writeFile(
 const ratio = new URLSearchParams(location.search).get("ratio") || "${ratio}"
 const [w, h] = OilVideo.ratios[ratio]
 const tl = OilVideo.timeline(Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60, w, h)
-const { ease } = OilVideo
+const { ease, velocityCurve, lerp, continuity } = OilVideo
+tl.loop = tl.duration >= 2
+tl.lookahead = .27
 const d = Math.min(w, h)
 
 // 首拍 0.9 秒，按下录制。切到全景再放大波形。
@@ -100,35 +102,73 @@ tl.scene(0, "recorder", { kind: "burst" })
 for (const [i, cue] of cues.entries()) {
   const t = i ? cue.start : 0
   const [x, y, zoom, yaw] = shots[i % shots.length]
+  if (i) tl.bridge("cue/" + i, t, { key: "recorder", pre: 12, post: 12 })
   tl.focus(t, { x: w * x, y: h * y, zoom, yaw })
   tl.beat(t, i === 4 ? "hold" : i % 2 ? "breath" : "burst")
-  if (cue.end - cue.start >= .5) tl.click(t + .32, w * x + d * .07, h * y + d * .04)
+  if (cue.end - cue.start >= .5) {
+    const contact = { x: w * x + d * .07, y: h * y + d * .04 }
+    if (!i) tl.cursor([{ t: 0, ...contact }])
+    tl.click(t + .32, contact.x, contact.y)
+  }
   else tl.sound("tone", cue.start)
+}
+
+if (tl.loop) {
+  tl.cursor([{ t: tl.duration - .08, x: w * shots[0][0] + d * .07, y: h * shots[0][1] + d * .04 }])
+  tl.bridge("loop", tl.duration - .4, { key: "recorder", pre: 22, post: 22 })
+}
+function layout(i) {
+  const { label } = cues[i]
+  const [x, y] = shots[i % shots.length]
+  const size = Math.min(d * .076, w * .42 / [...label].length)
+  return { x: w * x, y: h * y, size, width: Math.max(w * .26, size * [...label].length + d * .12),
+    split: [.38, .82, 1.38, .72, .18][i % 5] }
 }
 
 OilVideo.mount({
   tl, ratio, accent: "${accent}",
   draw(s, t, state, ctx, w, h) {
-    const i = Math.max(0, cues.findLastIndex(c => c.start <= t))
-    const { label, start, end } = cues[i]
-    const age = t - start
-    const u = ease.snap((age - .32) / .55)
-    // Hold cue edges for reading while keeping short subtitle cues continuous.
-    const v = end - start < .5 ? ease.smooth(age / (end - start))
-      : ease.smooth((age - .10) / (end - start - .32))
-    const [x, y] = shots[i % shots.length]
-    const side = i % 2 ? 1 : -1
-    const split = side > 0 ? .91 - .34 * v : .38 - .28 * v
-    s.box(side > 0 ? w * split : w * (split - 1), -h, w, 3 * h, s.ink, 0, { bleed: true })
-    const size = Math.min(d * .076, w * .42 / [...label].length)
-    const width = Math.max(w * .26, size * [...label].length + d * .12)
-    const cx = w * x, cy = h * y - d * .085 * u
-    s.box(cx - width / 2, cy - d * .098, width, d * .196, s.accent, d * .098, { material: true })
-    s.text(label, cx, cy, size, s.ink, "center")
+    let i = 0, next = 0, mix = 0
+    for (let j = 1; j < cues.length; j++) {
+      const span = Math.min(.28, (cues[j].start - cues[j-1].start) * .38, (cues[j].end - cues[j].start) * .38)
+      const start = cues[j].start - span
+      if (t < start) break
+      i = j - 1
+      next = j
+      mix = velocityCurve((t - start) / (2 * span))
+    }
+    if (tl.loop && t >= tl.duration - .8) {
+      i = cues.length - 1
+      next = 0
+      mix = velocityCurve((t - tl.duration + .8) / .72)
+    }
+    const a = layout(i), b = layout(next)
+    const cx = lerp(a.x, b.x, mix), cy = lerp(a.y, b.y, mix)
+    const width = Math.exp(lerp(Math.log(a.width), Math.log(b.width), mix))
+    const sway = Math.sin(2 * Math.PI * t / 1.44) * ease.smooth(t / .5) * ease.smooth((tl.duration - t) / .6)
+    const split = lerp(a.split, b.split, mix) + .065 * sway
+    s.box(w * (split - .84), -h, .84 * w, 3 * h, s.ink, 0, { bleed: true, key: "split" })
+    s.box(cx - width / 2, cy - d * .098, width, d * .196, s.accent, d * .098,
+      { material: true, key: "recorder", role: "button" })
+    function caption(index, alpha, offset) {
+      if (alpha <= 0) return
+      const { label } = cues[index]
+      const size = layout(index).size
+      ctx.save()
+      ctx.globalAlpha *= alpha
+      ctx.translate(0, offset * d * .06)
+      s.text(label, cx, cy, size, s.ink, "center", Infinity, 750, { key: "label/" + index })
+      ctx.restore()
+    }
+    caption(i, 1 - ease.smooth(mix / .55), -mix)
+    caption(next, ease.smooth((mix - .45) / .55), 1 - mix)
+    const phase = t / tl.duration
+    const v = ease.smooth(phase * 1.25) * (tl.loop ? ease.smooth((1 - phase) * 8) : 1)
+    const u = ease.smooth(t / .48) * (tl.loop ? ease.smooth((tl.duration - t) / .5) : 1)
     for (let j = 0; j < 37; j++) {
       const amplitude = .016 + u * (.095 + .07 * Math.sin(j * 4.14 + v * 15))
       s.box(w * (.20 + j * .016), h * .78 - d * amplitude / 2,
-        w * .008, d * amplitude, j / 37 < v ? s.accent : "#CCD0D7", 4)
+        w * .008, d * amplitude, continuity.color("#CCD0D7", s.accent, ease.smooth((v - j / 37) * 15)), 4)
     }
   }
 })

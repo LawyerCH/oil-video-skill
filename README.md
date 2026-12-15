@@ -7,6 +7,9 @@
 使用 Node 22.4+（建议 22.19+）、本机 Chrome、带 libx264 和 AAC 的 FFmpeg 与 ffprobe。macOS 自动使用标准安装位置，其他路径可设 CHROME_PATH。字体随系统变化，中文画面建议安装苹方或等宽度中文字体。
 
 ```sh
+# 旗舰的 WAV 保存在仓库外。首次准备允许联网时运行下一条 prepare。
+export OIL_VIDEO_SFX_CACHE=/tmp/oil-video-sfx-cache
+node scripts/sfx-prepare.mjs --pack essentials25 --cache "$OIL_VIDEO_SFX_CACHE"
 npm test
 node scripts/render.mjs examples/showcase-9x16 --sheet --ratio 9:16 --strict --loop --out /tmp/oil-product/grid.jpg
 node scripts/render.mjs examples/showcase-9x16 --export --ratio 9:16 --fps 60 --loop --poster --strict --out /tmp/oil-product/booth.mp4
@@ -36,7 +39,7 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 | examples/demo-cyan/ | HTML、film.js、七拍 SRT，共用仓库引擎 |
 | tests/ | node:test 覆盖数学、事件、音频、真实浏览器、故障退出和短片导出 |
 
-默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 probe.json，临时 WAV 在完成后清理。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。体检发现错误返回 1。分镜另采每秒最多 30 帧，导出逐帧检查，仍需目视审片。仅渲染可信工程。
+默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 probe.json，临时 WAV 在完成后清理。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。体检发现错误返回 1。非严格分镜另采每秒最多 30 帧。严格分镜与导出按输出时钟逐帧检查对象轨迹、曝光、遮罩与原比例亮色差。严格导出在原子替换前复核候选片的帧时间与解码像素，写入 continuity.ndjson、canvas.ndjson 与 sfx-cues.json，仍需目视审片。仅渲染可信工程。
 
 | --ratio | 像素 |
 | --- | --- |
@@ -49,4 +52,4 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 
 ## 开发约定
 
-使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。竖屏样片在概念操作流程中使用自有 Oil UI 画廊的标志和 TerraBrew 页面截图。更多约定见 [AGENTS.md](AGENTS.md)。
+使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。`continuity-v1.lock.json`、`sfx-v1.lock.json` 锁定共享引擎和 CC0 素材索引。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片在概念操作流程中使用自有 Oil UI 画廊的标志和 TerraBrew 页面截图。更多约定见 [AGENTS.md](AGENTS.md)。

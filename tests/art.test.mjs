@@ -46,7 +46,7 @@ test("art families fail closed and require 1.50 scale for editorial and prism", 
   }
 });
 
-test("burst uses rendered differences, peakCut measures within shots and rejects a stall or reversal", () => {
+test("burst uses rendered differences, peakCut includes the crossing and rejects a stall or reversal", () => {
   const frames = Array.from({ length: 120 }, (_, i) => new Uint8Array(5184).fill(i));
   const plan = { frames, duration: 10, family: "white", scale: [1, 2], beatPlan: [{ t: 0, kind: "burst" }] };
   assert.ok(audit(plan).fail.includes("burst"));
@@ -54,14 +54,15 @@ test("burst uses rendered differences, peakCut measures within shots and rejects
   assert.ok(!audit(plan).fail.includes("burst"));
   const check = x => audit({ ...plan, peakCuts: [{ at: .5, frame: 30,
     points: x.map(v => ({ x: v, y: 0 })) }] }).fail.includes("peakCut");
-  assert.equal(check([0, 4, 15, 600, 610]), false);
+  assert.equal(check([0, 4, 15, 600, 610]), true);
+  assert.equal(check([0, 4, 15, 26, 36]), false);
   assert.equal(check([0, 4, 15, 600, 590]), true);
   assert.equal(check([0, 4, 15, 600, 615]), true);
   assert.equal(check([0, 20, 25, 600, 605]), true);
   assert.equal(check([0, 0, 0, 600, 600]), true);
 });
 
-test("camera audit catches the isolated 4.70 s jump even in a burst, except at a declared cut", () => {
+test("camera audit catches the isolated 4.70 s jump even in a burst, including a declared cut", () => {
   const frames = Array.from({ length: 120 }, () => new Uint8Array(5184));
   const steps = Array(600).fill(0);
   steps.fill(4, 283);
@@ -72,7 +73,7 @@ test("camera audit catches the isolated 4.70 s jump even in a burst, except at a
   assert.ok(broken.fail.includes("cameraJump"));
   assert.equal(broken.cameraJumps[0].frame, 282);
   sample.camera.cuts = [282];
-  assert.deepEqual(audit(sample).cameraJumps, []);
+  assert.equal(audit(sample).cameraJumps[0].frame, 282);
   sample.camera.cuts = [];
   steps[281] = 2;
   steps[282] = 3;

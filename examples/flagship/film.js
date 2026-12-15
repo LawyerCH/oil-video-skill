@@ -9,6 +9,12 @@ tl.scene(0, "specimen", { kind: "hold" })
 for (const t of [.6, 2.6, 5.9, 8.3, 12]) tl.beat(t, "breath");
 for (const t of [1.9, 5.2, 7.5, 10.4]) tl.beat(t, "burst");
 tl.beat(13, "hold");
+tl.bridge("select", .7, { key: "line" })
+  .bridge("weight", 2.2, { key: "bold" })
+  .bridge("grab", 6.2, { key: "chip" })
+  .bridge("tint", 7.4, { key: "line" })
+  .bridge("wash", 10.82, { kind: "whip", pre: 20, post: 20 })
+  .bridge("restore", 12.5, { kind: "whip", pre: 28, post: 28 });
 
 const opening = { x: 880, y: 520, zoom: 1.12, pitch: 6, yaw: -10, roll: 1.5 };
 tl.focus(0, opening)
@@ -27,14 +33,14 @@ const rig = tl.camera;
 const progress = (t, a, b) => ease.smooth((t - a) / (b - a));
 tl.camera = (t) => {
   const p = rig(t);
-  const selection = ease.settle((t - .96) / .66) * (1 - progress(t, 1.8, 2.09));
+  const selection = ease.settle((t - .96) / .66) * (1 - OilVideo.velocityCurve((t - 1.8) / .5));
   const scan = ease.snap((t - 2.91) / 1.75) * (1 - progress(t, 5.25, 5.6));
   p.x += 258 * selection + 240 * scan;
   p.y += 72 * selection;
   p.yaw += 10 * scan;
-  if (t >= 6.2 && t < 8.7) {
+  if (t >= 6.05 && t < 8.95) {
     const chip = tl.at(t).drag("chip");
-    const u = 1 - progress(t, 8.36, 8.7);
+    const u = progress(t, 6.05, 6.24) * (1 - OilVideo.velocityCurve((t - 8.25) / .7));
     const x = t < 7.4 ? lerp(1480, 575, (1612 - chip.x) / 1220)
       : 575 + 306 * ease.snap(clamp((t - 7.4) / .5) ** 2.5);
     p.x = lerp(p.x, x, u);
@@ -43,7 +49,8 @@ tl.camera = (t) => {
   return p;
 };
 
-tl.selectText("line", { start: .7, end: 1.7 })
+tl.cursor([{ t: .48, x: 378, y: 381 }]).hideCursor(0, .48)
+  .selectText("line", { start: .7, end: 1.7, ease: .86 })
   .sound("slide", .7, { duration: 1, pan: -.45, endPan: .32 })
   .click(2.2, 1372, 740)
   .cursor([{ t: 2.7, x: 1372, y: 740 }, { t: 5.42, x: 1350, y: 650 }])
@@ -54,8 +61,8 @@ tl.selectText("line", { start: .7, end: 1.7 })
   .cursor([{ t: 8.45, x: 1130, y: 635 }, { t: 9.32, x: 1220, y: 656 }])
   .hideCursor(10, 14)
   .sound("sheen", 7.4, { duration: .5, pan: -.6, endPan: .6 })
-  .wash(10.4, 11.2, { color: blue, sound: "sheet" })
-  .wash(12, 13, { color: blue, reverse: true, sound: "sheet" });
+  .wash(10.48, 11.2, { color: blue, sound: "sheet", swap: true })
+  .wash(12, 13, { color: blue, reverse: true, sound: "sheet", swap: true });
 
 window.sheetTimes = [0, 1.16, 2, 2.2, 2.4, 3.65, 5.8, 6.55, 7.4, 7.6, 7.9, 9.4, 10.81, 11.5, 12.56, 13.9];
 
@@ -70,12 +77,15 @@ function specimen(s, t, state, c) {
   const left = 378;
   s.panel(290, 240, 1180, 560);
   s.line(343, 658, 1417, 658, hair, 1);
-  if (t >= .7 && t < 3.4) {
+  s.entity("line", "text", left, 304, 792 * stretch, 316, { contentKey: "specimen" });
+  if (t >= .48 && t < 3.4) {
     c.save();
     c.globalAlpha = .13 * (1 - progress(t, 3.07, 3.4));
     const width = u * 792 * stretch;
-    s.box(left, 304, u < .5 ? width : 660 * stretch, 154, blue, 3);
-    if (u >= .5) s.box(left, 466, width, 154, blue, 3);
+    const wrap = progress(u, .43, .57);
+    s.box(left, 304, lerp(width, 660 * stretch, wrap), 154, blue, 3);
+    s.box(left, 466, wrap * width, 154, blue, 3);
+    s.entity("selection", "selection", left, 304, 792 * stretch, 316, { host: "line", fraction: u });
     c.restore();
     selection.lock(left + width, 381 + 162 * u);
   }
@@ -104,8 +114,9 @@ function specimen(s, t, state, c) {
   c.save();
   c.translate(1325, 728);
   c.scale(push, push);
-  s.box(-92, -39, 184, 78, age < 0 ? hair : ink, 39);
-  s.text("加粗", 0, 0, 36, age < 0 ? ink : s.white, "center", 160, 600);
+  const enabled = progress(age, -.03, .14);
+  s.box(-92, -39, 184, 78, OilVideo.continuity.color(hair, ink, enabled), 39, { key: "bold", role: "button" });
+  s.text("加粗", 0, 0, 36, OilVideo.continuity.color(ink, s.white, enabled), "center", 160, 600);
   c.restore();
 
   s.panel(1592, 272, 136, 496);
@@ -119,17 +130,21 @@ function specimen(s, t, state, c) {
     c.restore();
   }
   const size = reset ? 1 : 1 - progress(t, 7.4, 7.58);
+  c.save();
+  c.globalAlpha *= reset ? 1 : 1 - progress(t, 4.83, 5.16) + progress(t, 5.38, 5.59);
   if (size) s.draggable((reset ? tl.at(0) : state).drag("chip"), () => {
     c.translate(48, 48);
     c.scale(size, size);
-    s.box(-48, -48, 96, 96, blue, 24);
+    s.box(-48, -48, 96, 96, blue, 24, { key: "chip", role: "swatch", fraction: size * size });
   });
+  c.restore();
 }
 
 function lockup(s, t, state, c) {
   if (t >= 12) return specimen(s, t, state, c);
-  s.box(-500, -500, 3000, 2100, blue);
-  s.text("Glyph", -82, 921, 220, s.white, "left", 1000, 800, "Arial", { bleed: true });
+  s.box(-500, -500, 3000, 2100, blue, 0, { backdrop: true });
+  c.globalAlpha *= progress(t, 11.2, 11.38) * (1 - progress(t, 11.81, 12));
+  s.text("Glyph", -82, 921, 220, s.white, "left", 1000, 800, "Arial", { bleed: true, key: "glyph" });
   s.text("试排台", 1810, 94, 28, s.white, "right");
 }
 

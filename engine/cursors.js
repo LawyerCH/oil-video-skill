@@ -13,6 +13,8 @@
       type = "arrow",
       opacity = 1,
       hand = false,
+      handMix = hand ? 1 : 0,
+      beamMix = type === "ibeam" ? 1 : 0,
       press = 0,
       rings = [],
       accent = "#00C4FF",
@@ -41,7 +43,9 @@
     }
     ctx.translate(x, y);
     ctx.globalAlpha *= opacity;
-    if (type === "ibeam") {
+    if (beamMix > 0) {
+      ctx.save();
+      ctx.globalAlpha *= beamMix;
       ctx.scale(size, size);
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -57,27 +61,37 @@
         ctx.stroke();
       }
       ctx.restore();
+    }
+    if (beamMix === 1) {
+      ctx.restore();
       return;
     }
     // Let the horizontal tangent own a whip and keep vertical motion bounded.
     const speed = Math.hypot(vx, vy);
-    const limit = (hand ? 18 : 10 + 20 * OilVideo.smoothstep((speed - 1100) / 2000)) * Math.PI / 180;
+    const limit = OilVideo.lerp(10 + 20 * OilVideo.smoothstep((speed - 1100) / 2000), 18, handMix) * Math.PI / 180;
     const horizontal = Math.tanh(vx / 1500);
     const vertical = Math.tanh(vy / 2400) * (1 - Math.abs(horizontal));
     ctx.rotate(-limit * horizontal - Math.min(.38, limit) * vertical);
     const s = size * (1 - 0.12 * press);
     ctx.scale(s, s);
-    ctx.shadowColor = "#0006";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 6;
-    const path = new Path2D(hand ? fist : pointer);
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 11;
-    ctx.strokeStyle = hand ? "#070809" : "white";
-    ctx.stroke(path);
-    ctx.shadowColor = "transparent";
-    ctx.fillStyle = hand ? "white" : "#070809";
-    ctx.fill(path);
+    // The arrow tip, knuckle grip and I-beam midpoint all use the same origin.
+    for (const [shape, alpha] of [[pointer, 1 - handMix], [fist, handMix]]) {
+      if (!alpha || beamMix === 1) continue;
+      ctx.save();
+      ctx.globalAlpha *= (1 - beamMix) * alpha;
+      ctx.shadowColor = "#0006";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 6;
+      const path = new Path2D(shape);
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 11;
+      ctx.strokeStyle = shape === fist ? "#070809" : "white";
+      ctx.stroke(path);
+      ctx.shadowColor = "transparent";
+      ctx.fillStyle = shape === fist ? "white" : "#070809";
+      ctx.fill(path);
+      ctx.restore();
+    }
     ctx.restore();
   }
   OilVideo.drawCursor = drawCursor;

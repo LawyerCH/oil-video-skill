@@ -1,0 +1,33 @@
+{
+  "fps": 60,
+  "frames": 21,
+  "k": 10,
+  "viewport": [1080, 1920],
+  "positive": [
+    { "name": "stationary", "speed": 0 },
+    { "name": "tracking", "speed": 20 },
+    { "name": "fast", "speed": 40 }
+  ],
+  "negative": [
+    ["reverse500", "motionDiscontinuity"],
+    ["width150", "motionDiscontinuity"],
+    ["swapY", "unbridgedCut"],
+    ["swapUV", "unbridgedCut"],
+    ["oneFrame", "objectPop"],
+    ["twoFrames", "objectPop"],
+    ["orphanSelection", "orphanVisual"],
+    ["fakeCarry", "orphanVisual"],
+    ["unregistered", "orphanVisual"],
+    ["wrongPTS", "timelineInvalid"],
+    ["missingLayer", "timelineInvalid"],
+    ["maskTop", "maskLeak"],
+    ["centerOnly", "maskLeak"],
+    ["missingCaret", "glyphPop"],
+    ["frozenCaret", "glyphPop"],
+    ["batchType", "glyphPop"],
+    ["contentSwap", "orphanVisual"],
+    ["singleHandle", "objectPop"],
+    ["seekDrift", "motionDiscontinuity"],
+    ["missingTrace", "maskLeak"]
+  ]
+}

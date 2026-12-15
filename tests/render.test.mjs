@@ -67,13 +67,13 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
       const flat =
         'HTMLCanvasElement.prototype.getContext=new Proxy(HTMLCanvasElement.prototype.getContext,{apply:(fn,obj,args)=>args[0]==="webgl2"?null:Reflect.apply(fn,obj,args)})';
       const scene = name === "apex" ? source.replace('"end": 0.2', '"end": 2') :
-        name === "layout" ? source.replace("const size = Math.min(", `
+        name === "layout" ? source.replace("const size = layout(index).size", `
         ctx.save()
         ctx.translate(w, h)
         s.box(0, 0, 100, 100, s.ink)
         ctx.restore()
         s.text("long label", w/2, h/2, 60, s.ink, "center", 40)
-        const size = Math.min(`) : source;
+        const size = layout(index).size`) : source;
       writeFileSync(
         file,
         (name === "fallback" ? flat + ";" : "") + scene + "\n" + patch,

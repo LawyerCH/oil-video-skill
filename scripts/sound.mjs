@@ -1,3 +1,4 @@
+export { sfx } from "./sfx-kit.mjs";
 import { biquad } from "./music.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -112,7 +113,7 @@ function master(mix, masterGain, loop) {
   for (let i = 0; i < mix.length; i++) mix[i] *= masterGain * trim;
 }
 
-export function synth(plan) {
+function mixPCM(plan) {
   validate(plan);
   const frames = Math.round(plan.duration * rate);
   if (frames < 1) throw Error("invalid sample count");
@@ -133,6 +134,15 @@ export function synth(plan) {
     }
   }
   master(mix, plan.masterGain ?? 1, plan.loop);
+  return mix;
+}
+
+export function synthPCM(plan) {
+  return Float32Array.from(mixPCM(plan));
+}
+
+export function synth(plan) {
+  const mix = mixPCM(plan), frames = mix.length / 2;
   const wav = Buffer.alloc(44 + frames * 4);
   wav.write("RIFF");
   wav.writeUInt32LE(wav.length - 8, 4);
