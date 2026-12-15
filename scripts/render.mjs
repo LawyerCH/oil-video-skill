@@ -81,7 +81,7 @@ const server = createServer(async (req, res) => {
   }
 });
 const errors = [],
-  report = { errors, fps, frames: [] };
+  report = { errors, warnings: [], fps, frames: [] };
 let browser, encoder;
 const json = (file, obj) =>
   writeFile(file, JSON.stringify(obj, null, 2) + "\n");
@@ -217,16 +217,19 @@ try {
   );
   for (let i = 0; i < 16; i++) {
     const t = times?.[i] ?? ((i + 0.5) * duration) / 16;
-    const range = await evaluate(`(()=>{
- draw(${t})
+    const { range, warnings } = await evaluate(`(()=>{
+ const issues=new Set()
+ draw(${t},issues)
  const a=document.querySelector('canvas'),ctx=contact.getContext('2d',{willReadFrequently:true}),h=contact.height/4,x=360*${i % 4},y=h*${i >> 2}
  if(a.width!==${width}||a.height!==${height})throw Error('canvas resized')
  ctx.drawImage(a,x,y,360,h)
  const d=ctx.getImageData(x,y,360,h).data
  let r=0
  for(let j=4;j<d.length;j+=4)r=Math.max(r,Math.abs(d[j]-d[0]),Math.abs(d[j+1]-d[1]),Math.abs(d[j+2]-d[2]))
- return r
+ const warnings=[...issues].slice(0,10)
+ return {range:r,warnings}
  })()`);
+    if (warnings.length) report.warnings.push({ t, warnings });
     report.frames.push({ t, range });
     if (range < 5) errors.push("blank frame at " + t);
   }

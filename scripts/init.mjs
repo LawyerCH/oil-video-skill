@@ -78,16 +78,28 @@ if(!new URLSearchParams(location.search).has('render')){
 );
 await writeFile(
   join(dir, "film.js"),
-  `const cues=${JSON.stringify(cues, null, 2)}
-const ratio=new URLSearchParams(location.search).get('ratio')||'${ratio}'
-const [w,h]=OilVideo.ratios[ratio]
-const tl=OilVideo.timeline(Math.max(...cues.map(c=>c.end)),w,h)
-for(const cue of cues)tl.sound('tone',cue.start)
-OilVideo.mount({tl,ratio,accent:'${accent}',draw(s,t){
- const cue=cues.find(c=>t>=c.start&&t<c.end)
- s.guide(w*.1,h*.4,w*.8,h*.2)
- s.text(cue?.label||'Oil Video',w/2,h/2,88,s.ink,'center',w*.74)
- s.box(w*.1,h*.6,w*.8*t/tl.duration,12,s.accent)
-}})
+  `const cues = ${JSON.stringify(cues, null, 2)}
+const ratio = new URLSearchParams(location.search).get("ratio") || "${ratio}"
+const [w, h] = OilVideo.ratios[ratio]
+const tl = OilVideo.timeline(Math.max(...cues.map(c => c.end)), w, h)
+
+// 在这里按秒登记焦点、路径、点击和声音。左上角 (0,0)，右下角 (w,h)。
+// tl.focus(0, { x: w / 2, y: h / 2, zoom: 1, roll: 0, pitch: 0, yaw: 0 })
+// tl.cursor([{ t: 0, x: w * .8, y: h * .7 }]).click(tl.duration / 2, w / 2, h / 2)
+for (const cue of cues) tl.sound("tone", cue.start)
+
+OilVideo.mount({
+  tl, ratio, accent: "${accent}",
+  draw(s, t, state, ctx) {
+    // 任意顺序采样。只画当前秒的状态，光标和点击反馈由引擎后绘。
+    const cue = cues.find(c => t >= c.start && t < c.end)
+    const label = cue?.label || "Oil Video"
+    const size = Math.max(42, Math.min(88, w * .74 / [...label].length))
+    s.guide(w * .1, h * .4, w * .8, h * .2)
+    // text(文字, 横坐标, 垂直中心, 字号, 颜色, 对齐, 最大宽度)
+    s.text(label, w / 2, h / 2, size, s.ink, "center", w * .74)
+    s.box(w * .1, h * .6, w * .8 * t / tl.duration, 12, s.accent)
+  }
+})
 `,
 );

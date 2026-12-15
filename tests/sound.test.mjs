@@ -43,3 +43,11 @@ test("invalid times and envelopes fail before allocating PCM", () => {
       validate({ duration: 1, events: [{ type: "tone", t: 0, ...e }] }),
     );
 });
+test("master gain reduces normalized audio for narration", () => {
+  const plan = { duration: 1, events: [{ t: 0, type: "click" }] };
+  const full = synth(plan);
+  const quiet = synth({ ...plan, masterGain: 0.25 });
+  for (let i = 44; i < full.length; i += 2)
+    assert.ok(Math.abs(quiet.readInt16LE(i) - full.readInt16LE(i) / 4) <= 1);
+  assert.throws(() => synth({ ...plan, masterGain: 2 }), /masterGain/);
+});

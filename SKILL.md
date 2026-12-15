@@ -5,37 +5,58 @@ description: 用 JS 时间轴、Canvas 和 WebGL 制作产品演示或 MG 动效
 
 # Oil Video 导演手册
 
-1. 在技能根目录执行 `node scripts/init.mjs shot --ratio 3:4 --accent '#00C4FF'`。有字幕就追加 `--srt file.srt`。目标目录须为空。
-2. 按需求或字幕合并成每拍 2–4 秒的表格。列出起止秒、唯一焦点、操作、停留结果。先定最后一帧。
-3. 只改 `shot/film.js`。沿用生成的画幅和 cues。给关键时间起名，绘制和事件共用变量。打开 index.html，空格播放，拖进度条审帧。
-4. 执行 `node scripts/render.mjs shot --sheet --out shot/grid.jpg`。看图并读 check.json，修到退出码为 0。逐格检查裁字、空白、焦点、光标落点与前后变化。短动作可用 window.sheetTimes 指定 16 个秒数。
-5. 执行 `node scripts/render.mjs shot --export --fps 60 --out shot/final.mp4`。核对 probe.json 时长、画幅和双声道，播放成片检查声画同步。
+在技能根目录运行，需要 Node 22.19+、Chrome（可设 CHROME_PATH）、ffmpeg 和 ffprobe。把 /tmp/shot 换成新的空目录。可追加 `--srt file.srt`。
 
-## API 速查
+```sh
+node scripts/init.mjs /tmp/shot --ratio 3:4 --accent '#00C4FF'
+# 编辑 /tmp/shot/film.js 后运行
+node scripts/render.mjs /tmp/shot --sheet --out /tmp/shot/grid.jpg
+node scripts/render.mjs /tmp/shot --export --fps 60 --out /tmp/shot/final.mp4
+```
 
-以下为可直接替换 film.js 的 3:4 单拍示例。时间用秒，角度用度，坐标为设计像素。
+1. 先定最后一帧。每拍约 2–4 秒，写下起止秒、焦点、操作、结果，结果停留至少半秒。
+2. 只改 film.js。保留生成的 cues、ratio、w、h、tl 和 mount 外壳。cues 是 {start,end,label} 数组，默认片长取最大 end。替换占位绘制与每条字幕的 tone。动作与音效共用时间常量。
+3. 打开 index.html 静音预览，空格播放，拖进度条审帧。看 grid.jpg 和 check.json。处理 errors 直到退出 0，逐条核对 warnings。再导出并检查 probe.json 画幅、时长与双声道，播放 MP4 检查声画同步。
+
+## 最小完整 film.js
+
+仅在无字幕时整段替换。按项目改默认比例和品牌色。脚本为普通浏览器 JS，无需 import。
 
 ```js
-const tl = OilVideo.timeline(3)
+const ratio = new URLSearchParams(location.search).get("ratio") || "3:4"
+const [w, h] = OilVideo.ratios[ratio]
+const tl = OilVideo.timeline(3, w, h)
 const hit = 1.6
-tl.focus(0, {roll:-4, yaw:10}).focus(.7, {zoom:1.24, roll:0})
-  .cursor([{t:.4,x:930,y:1190}]).click(hit,680,786)
-OilVideo.mount({tl, draw(s,t) {
-  s.guide(300,690,552,156)
-  s.box(300,690,552,156,s.accent)
-  s.text(t<hit?'生成':'已完成',576,768,72,s.ink,'center',480)
+tl.focus(0, {roll: -4, yaw: 10}).focus(.7, {zoom: 1.18, roll: 0, yaw: 0})
+  .cursor([{t: .4, x: w * .8, y: h * .74}]).click(hit, w * .66, h * .53)
+OilVideo.mount({tl, ratio, accent: "#00C4FF", draw(s, t, state, ctx, w, h) {
+  s.box(w * .27, h * .43, w * .46, h * .14, s.accent, 20)
+  s.text(t < hit ? "生成" : "已完成", w / 2, h / 2, 64, s.ink, "center", w * .3)
 }})
 ```
 
-- `timeline(seconds,w,h)` 默认 1152×1536。用 `OilVideo.mount({tl,ratio,accent,draw(s,t,state,ctx,w,h){…}})`。绘制必须支持任意顺序跳帧。不要在 draw 内追加事件。设置 state.hideCursor 可隐藏光标。
-- `tl.focus(t,{x,y,zoom,roll,pitch,yaw})` 按时间递增，省略字段沿用上次值。大动作自动生成滑音。
-- `tl.cursor([{t,x,y,cx,cy}])` 的控制点可省。`tl.click(t,x,y,{pan})` 自带落点、微震、圆环和双层拟音。`tl.drag(t0,t1,{x,y},{x,y})` 自带抓手、滑动和释放，被拖物体可跟随 state.cursor。
-- `tl.wash(t0,t1,{color})` 自动覆盖像素并配音，结束时切新画面。补音用 `tl.sound('key',t,{pan,gain,freq})`，可选 tone、sheet、sheen 等。pan 取 -1 到 1，事件起点须在片长内。
-- `s.panel(x,y,w,h,dark)`、`s.chrome(x,y,w,title,dark)`、`s.guide(x,y,w,h)`、`s.badge(label,x,y,size)`、`s.arrow(x,y,width)`、`s.check(x,y)`。
-- `s.codeCard(x,y,w,lines,count)` 和 `s.promptCard(x,y,w,lines,selection,copied)` 用小数行数推进。`s.flowNodes(x,y,w,labels,activeCount)`、`s.progressGrid(x,y,w,u)`、`s.pixelWash(u,w,h,color)` 中进度 u 取 0 到 1。
+## 坐标与时间
 
-## 视觉克制铁律
+- OilVideo.ratios 对应 3:4 1152×1536、16:9 1920×1080、9:16 1080×1920、1:1 1200×1200。左上角 (0,0)，向右 +x、向下 +y，单位设计像素。默认白底。用 w、h 比例定位。render 的 --ratio 会让上述骨架重新布局，固定尺寸的 timeline 则等比居中留白。
+- `OilVideo.timeline(seconds,w=1152,h=1536)` 返回 tl。片长和尺寸须为正。所有时间用秒。事件起点满足 0 ≤ t < tl.duration。以下登记方法均返回 tl。在 mount 前调用，禁止在 draw 内注册。
+- `OilVideo.mount({tl,ratio,accent,fps,draw})` 必传 tl、draw。ratio 默认 "3:4"，accent 默认 "#00C4FF"，fps 默认 60。渲染命令的 fps 优先。draw(s,t,state,ctx,w,h) 可被乱序、多次调用，ctx 是 Canvas 2D，变换用 save/restore 配对。禁止墙钟、随机数、累加状态。
+- `tl.focus(t,{x,y,zoom,roll,pitch,yaw})` 按时间顺序，省略字段继承。初始焦点 (w/2,h/2) 映到画面中心，zoom=1 且须大于 0，三个角度默认 0 度。roll 顺时针，pitch 上下倾，yaw 左右转。0 秒立即到位，其余从 t 开始弹簧运动，大动作自动配 glide。2D 降级无透视与景深。
+- `tl.cursor([{t,x,y,cx,cy}])` 允许末点恰好在片尾。首点前光标为空，末点后停留。cx、cy 是进入本点的可选二次曲线控制点。`tl.click(t,x,y,{pan})` 第四参可省，自动落点、微震、圆环和双层声音。pan 默认按 x 推算。
+- `tl.drag(t,end,{x,y},{x,y})` 自动抓手、滑动、释放。t < end < 片长。物体要自己画，拖动时用 state.cursor.x/y 减去起点得到位移，释放后明确保留或回弹。勿在中途插入无关路径点。state.cursor 为 null 或 {x,y,vx,hand,press}。引擎在内容之上画光标，设 state.hideCursor=true 可隐藏。
+- `tl.wash(t,end,{color})` 第三参可省，默认品牌色。t < end ≤ 片长。像素覆盖含结束时刻，之后自行切新场景。全屏覆盖时镜头回正居中。
+- `tl.sound(type,t,opts={})` 可用 key、click、bump、tone、grab、release、glide、sheet、sheen、slide。opts 支持 pan（默认 0，范围 -1 到 1）、endPan（默认同 pan）、duration（秒）、freq（Hz，均按音色默认）、gain（相对增益，默认 1）。尾音在片尾截断。旁白另混时可设 tl.masterGain=0.27（归一化后总增益，0 到 1，默认 1）。
+- 常用纯函数在 OilVideo 上，含 clamp(u)、lerp(a,b,u)、smoothstep(u)、velocityCurve(u)、springStep(已过秒数,频率参数=15,阻尼比=0.8)。弹簧可能超过 1。tl.camera(t)、tl.at(t)、tl.exportAudioPlan() 分别读取镜头、状态、声音计划。
 
-深墨 #070809、白、一个品牌色。边缘留 8% 安全区，文字设 maxWidth。每拍一个动作，结果停留至少半秒。近景允许切掉次要面板，保留操作目标。大幅推拉后安排静帧。参考 examples/demo-cyan。
+## 绘制速查
 
-基础版提供本地渲染、原语、拟音与抽帧体检。Pro 可扩展模板、配音、协作，目前均未提供。
+以下用位置参数，等号表示默认值。s.ink、s.white、s.accent 分别为深墨、白、品牌色。四周留 8%，特写允许裁去次要内容，逐格确认操作目标完整。
+
+- `s.box(x,y,w,h,color,r=0)` 左上角矩形，r 为圆角。`s.line(x1,y1,x2,y2,color,width=2)`。
+- `s.text(str,x,y,size=36,color=s.ink,align="left",maxWidth=Infinity,weight=750,font='Arial, "PingFang SC", sans-serif')`。y 是垂直中心，align 取 left、center、right。单行超宽会压扁，长句手动拆行。
+- `s.panel(x,y,w,h,dark=false)`、`s.chrome(x,y,w,title,dark=false)`（仅 86 高标题栏，w > 260）、`s.guide(x,y,w,h)`、`s.badge(str,x,y,size=52)`、`s.arrow(x,y,w,color=s.ink)` 向右、`s.check(x,y,color=s.ink)` 以中心定位。
+- `s.codeCard(x,y,w,lines,count)` 高 210+72×行数。`s.promptCard(x,y,w,lines,selection,copied)` 高 250+86×行数，复制按钮中心 (x+w-128,y+65)。lines 是字符串数组，count 和 selection 是从 0 到行数的小数，copied 是布尔值。
+- `s.flowNodes(x,y,w,labels,activeCount)` 从首行中心高度 y 开始，行距 135，labels 用短字符串数组。`s.progressGrid(x,y,w,u,cols=20,rows=4)`、`s.pixelWash(u,w,h,color=s.accent)` 的 u 从 0 到 1。
+
+## 体检边界
+
+默认等距抽 16 个区间中点。短动作可写 `window.sheetTimes = [...]`，必须恰好 16 个片长内的秒数。纯色帧会被判空。警告检查设计空间中常规矩形与文字的越界、文字压缩超过 20%，允许有意出血。不会检测镜头裁切、文字互挡、原生 ctx 自绘或未采样时刻。若改用 demo-video.mp4 或 demo-grid.jpg，附属文件也带 demo- 前缀。init 会复制引擎，旧工程不会自动更新。完整示例见 examples/demo-cyan。

@@ -1,6 +1,7 @@
 // Positions are authored in portrait design space, including cursor hotspots.
 const { timeline, mount, clamp, smoothstep, springStep, lerp } = OilVideo;
 const tl = timeline(20);
+tl.masterGain = 0.27; // Leave room for narration after peak normalization.
 const focus = (t, x, y, zoom, roll, pitch, yaw) =>
   tl.focus(t, { x, y, zoom, roll, pitch, yaw });
 const app = 2.4,
@@ -8,7 +9,10 @@ const app = 2.4,
   debug = 8,
   coding = 10.8,
   promptStart = 14.2,
-  wash = 17.4;
+  wash = 17.4,
+  covered = 18.1,
+  reveal = 18.34,
+  revealed = 18.73;
 const editor = coding + 0.82,
   grab = flow + 1.28,
   release = grab + 1.06,
@@ -25,16 +29,16 @@ focus(1.35, 576, 768, 1.22, 5, -9, 14);
 focus(app, 409, 825, 1.32, -7, 12, -18);
 focus(3.63, 576, 750, 1, 3, 3, 6);
 focus(flow, 576, 747, 1, -3, -5, -7);
-focus(grab - 0.02, 719, 819, 1.28, 8, -11, 17);
+focus(grab - 0.02, 751, 819, 1.23, 8, -11, 17);
 focus(debug, 576, 750, 1, -4, 7, -8);
 focus(fix, 576, 744, 1.03, -1, 1, 2);
 focus(coding, 576, 768, 1.16, 4, 7, 10);
 focus(editor, 576, 743, 1, -3, 5, -8);
 focus(13.06, 510, 860, 1.18, 5, -10, 12);
 focus(promptStart, 576, 751, 1, 3, 5, 6);
-focus(15.74, 776, 605, 1.63, -7, 13, -16);
+focus(15.74, 808, 690, 1.68, -5, 10, -12);
 focus(wash, 576, 768, 1, 0, 0, 0);
-focus(18.39, 576, 768, 1, -4, 2, -4);
+focus(revealed, 576, 768, 1, -4, 2, -4);
 const point = (t, x, y) => ({ t, x, y });
 tl.cursor([
   point(0.25, 1010, 1270),
@@ -55,7 +59,7 @@ tl.cursor([
   point(14.25, 1130, 1260),
   point(select, 165, 659),
   point(selected, 810, 919),
-  point(16.78, 942, 567),
+  point(16.65, 992, 667),
   point(17.51, 777, 873),
   point(18.6, 950, 1164),
   point(19.26, 792, 905),
@@ -65,9 +69,12 @@ tl.cursor([
   .click(run, 384, 985)
   .drag(grab, release, { x: 737, y: 874 }, { x: 877, y: 743 })
   .click(fix, 575, 819)
-  .click(copy, 942, 567)
-  .wash(wash, 18.19)
+  .click(copy, 986, 589)
+  .wash(wash, covered)
   .click(finish, 792, 905)
+  .sound("key", 0.24)
+  .sound("key", 0.37)
+  .sound("sheet", reveal)
   .sound("sheet", app)
   .sound("tone", ready + 0.18)
   .sound("sheet", flow)
@@ -182,7 +189,12 @@ mount({
     }
     if (t < 1.47) {
       const gap = 230 * (1 - pop(0));
+      c.save();
+      c.beginPath();
+      c.rect(200, 650, 190 + 620 * ramp(0.2, 0.39), 230);
+      c.clip();
       brand(768);
+      c.restore();
       guide(204 - gap, 672 - gap, 744 + 2 * gap, 192 + 2 * gap);
     } else if (t < app) number(false);
     else if (t < flow) {
@@ -233,14 +245,16 @@ mount({
         (t - 5.25) * 3.6,
       );
       const u = ramp(grab, release - grab);
-      const lift = 32 * Math.sin(Math.PI * u);
+      const grip = tl.at(Math.min(release, Math.max(grab, t))).cursor;
+      const settle = 1 - pop(release);
+      const lift = 6 * Math.sin(Math.PI * u);
       for (let i = 2; i >= 0; i--) {
         c.save();
         c.translate(
-          802 + i * 13 + (i ? 0 : lift * 0.6),
-          817 - i * 11 - (i ? 0 : lift),
+          802 + i * 13 + (i ? 0 : (grip.x - 737) * settle),
+          817 - i * 11 + (i ? 0 : (grip.y - 874) * settle),
         );
-        c.rotate(((i * 4 - 3 + (i ? 0 : lift * 0.22)) * Math.PI) / 180);
+        c.rotate(((i * 4 - 3 + (i ? 0 : lift)) * Math.PI) / 180);
         if (i) {
           box(-156, -215, 312, 430, i === 2 ? "#008fbb" : "#00aada", 15);
         } else {
@@ -291,7 +305,7 @@ mount({
       text("写代码", 444, 348, 82);
       s.codeCard(74, 431, 1004, lines, (t - typing) / interval);
       guide(74, 431, 1004, 714);
-    } else if (t < wash) {
+    } else if (t < covered) {
       badge("提示词", 92, 384);
       s.promptCard(
         92,
@@ -307,17 +321,10 @@ mount({
         t >= copy,
       );
       guide(92, 500, 968, 594);
-    } else if (t < 18.43) {
-      state.hideCursor = true;
-      if (t < wash + 0.75) {
-        box(-1800, -1800, 4800, 5200, w);
-        brand(768);
-        guide(204, 672, 744, 192);
-      } else {
-        state.washes = [];
-        box(-1800, -1800, 4800, 5200, a);
-        logo(480, 768, 192 * pop(18.12));
-      }
+    } else if (t < reveal) {
+      state.washes = [];
+      box(-160, -160, 1472, 1856, a);
+      logo(480, 768, 192 * pop(covered - 0.025));
     } else {
       brand(646);
       box(231, 834, 692, 133, t >= finish ? k : a);
@@ -330,6 +337,12 @@ mount({
       );
       arrow(736, 899, 131, t >= finish ? a : k);
     }
-    if (t > coding - 0.02 && t < promptStart) state.hideCursor = true;
+    if (t >= reveal && t < revealed) {
+      const u = ramp(reveal, revealed - reveal);
+      s.pixelWash(1 - u, 1152, 1536);
+      if (u < 0.5) logo(480 + 96 * u * 2, 768, 192 * (1 - 2 * u));
+    }
+    if ((t > coding - 0.02 && t < promptStart) || (t >= wash && t < revealed))
+      state.hideCursor = true;
   },
 });

@@ -2,6 +2,12 @@
   const { lerp, quadBezier, velocityCurve, springStep, recoil, clamp } =
     OilVideo;
   function timeline(duration, width = 1152, height = 1536) {
+    if (![duration, width, height].every((v) => Number.isFinite(v) && v > 0))
+      throw RangeError("invalid timeline duration or size");
+    function checkTime(t, end = false) {
+      if (!Number.isFinite(t) || t < 0 || (end ? t > duration : t >= duration))
+        throw RangeError("timeline time out of range: " + t);
+    }
     const start = {
       x: width / 2,
       y: height / 2,
@@ -36,11 +42,16 @@
       duration,
       width,
       height,
+      masterGain: 1,
       sound(type, t, opts = {}) {
         events.push({ pan: 0, ...opts, type, t });
         return tl;
       },
       focus(t, target) {
+        checkTime(t);
+        for (const [k, v] of Object.entries(target))
+          if (!Object.hasOwn(start, k) || !Number.isFinite(v))
+            throw RangeError("invalid focus field: " + k);
         const prev = focuses.at(-1)?.to ?? start,
           to = { ...prev, ...target };
         if (t < (focuses.at(-1)?.t ?? 0) || !(to.zoom > 0))
@@ -56,6 +67,11 @@
         return tl;
       },
       cursor(waypoints) {
+        for (const { t, x, y, cx = x, cy = y } of waypoints) {
+          checkTime(t, true);
+          if (![x, y, cx, cy].every(Number.isFinite))
+            throw RangeError("invalid cursor coordinates at " + t);
+        }
         points.push(...waypoints);
         points.sort((a, b) => a.t - b.t);
         return tl;
@@ -67,6 +83,7 @@
         return tl.sound("click", t, p).sound("bump", t, p);
       },
       drag(t, end, from, to) {
+        checkTime(end);
         if (!(end > t)) throw RangeError("invalid drag interval");
         drags.push({ t, end });
         tl.cursor([
@@ -83,6 +100,8 @@
           .sound("release", end, { pan: pan(to.x) });
       },
       wash(t, end, opts = {}) {
+        checkTime(t);
+        checkTime(end, true);
         if (!(end > t)) throw RangeError("invalid wash interval");
         washes.push({ ...opts, t, end });
         return tl.sound("sheen", t, { duration: end - t });
@@ -133,6 +152,7 @@
       exportAudioPlan() {
         return {
           duration,
+          masterGain: tl.masterGain,
           events: events.map((e) => ({ ...e })).sort((a, b) => a.t - b.t),
         };
       },

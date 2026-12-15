@@ -19,6 +19,8 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
   assert.match(source, /生成波形/);
   for (const [name, patch, reason, ratio] of [
     ["baseline", "", null, "3:4"],
+    ["layout", "", null, "1:1"],
+    ["wash", "tl.wash(0, .3)", /timeline time out of range/, "3:4"],
     [
       "blank",
       'window.draw=()=>{const c=document.querySelector("canvas");const gl=c.getContext("webgl2");if(gl){gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT)}else{const ctx=c.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,c.width,c.height)}}',
@@ -41,9 +43,16 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
     await t.test(name, () => {
       const flat =
         'HTMLCanvasElement.prototype.getContext=new Proxy(HTMLCanvasElement.prototype.getContext,{apply:(fn,obj,args)=>args[0]==="webgl2"?null:Reflect.apply(fn,obj,args)})';
+      const scene = name === "layout" ? source.replace("s.guide(", `
+        ctx.save()
+        ctx.translate(w, h)
+        s.box(0, 0, 100, 100, s.ink)
+        ctx.restore()
+        s.text("long label", w/2, h/2, 60, s.ink, "center", 40)
+        s.guide(`) : source;
       writeFileSync(
         file,
-        (name === "fallback" ? flat + ";" : "") + source + "\n" + patch,
+        (name === "fallback" ? flat + ";" : "") + scene + "\n" + patch,
       );
       const child = run(
         "scripts/render.mjs",
@@ -64,6 +73,11 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
       );
       assert.equal(child.status, reason ? 1 : 0, child.stdout + child.stderr);
       assert.equal(check.ok, !reason);
+      if (name === "layout") {
+        assert.match(JSON.stringify(check.warnings), /out of bounds/);
+        assert.match(JSON.stringify(check.warnings), /compressed text/);
+      }
+      if (name === "baseline") assert.deepEqual(check.warnings, []);
       if (name === "fallback") assert.equal(check.renderer, "2d");
       if (reason) assert.match(check.errors.join(" "), reason);
       else assert.equal(check.frames.length, 16);

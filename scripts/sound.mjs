@@ -14,7 +14,9 @@ const voices = {
   sheen: [0.68, 680, 0.19, 0.53, 920],
   slide: [0.4, 105, 0.18, 0.84, 120],
 };
-export function validate({ duration, events }) {
+export function validate({ duration, events, masterGain = 1 }) {
+  if (!Number.isFinite(masterGain) || masterGain < 0 || masterGain > 1)
+    throw Error("invalid masterGain");
   if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(events))
     throw Error("invalid audio plan");
   for (const e of events) {
@@ -69,7 +71,7 @@ export function synth(plan) {
     peak = Math.max(peak, Math.abs(v));
     sum += v * v;
   }
-  const gain = Math.min(
+  const gain = (plan.masterGain ?? 1) * Math.min(
     0.89 / Math.max(peak, 1e-8),
     0.085 / Math.max(Math.sqrt(sum / mix.length), 1e-8),
   );

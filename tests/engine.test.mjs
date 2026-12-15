@@ -77,3 +77,13 @@ test("drag, wash and custom sounds are sorted", () => {
     ["grab", "slide", "release", "sheen", "key"],
   );
 });
+test("silent visual events reject bad times, fields and coordinates", () => {
+  const tl = M.timeline(1);
+  assert.throws(() => tl.focus(1, { zoom: 1 }), /time out of range/);
+  assert.throws(() => tl.focus(0, { scale: 2 }), /focus field/);
+  assert.throws(() => tl.cursor([{ t: 0, x: 3 }]), /coordinates/);
+  assert.throws(() => tl.cursor([{ t: 2, x: 0, y: 0 }]), /time out of range/);
+  assert.throws(() => tl.wash(0, 1.1), /time out of range/);
+  tl.cursor([{ t: 1, x: 0, y: 0 }]).wash(0, 1);
+  assert.equal(tl.at(1).washes[0].u, 1);
+});

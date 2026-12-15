@@ -1,8 +1,24 @@
 (() => {
   const ink = "#070809",
     white = "#ffffff";
-  function stage(c, accent = "#00C4FF") {
+  function stage(c, accent = "#00C4FF", bounds) {
+    // Sheet-only checks in design coordinates, before the camera crops the plate.
+    const origin = bounds && c.getTransform().inverse();
+    function inspect(x, y, w, h, label) {
+      const m = origin.multiply(c.getTransform());
+      const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e;
+      const centerY = m.b * (x + w / 2) + m.d * (y + h / 2) + m.f;
+      const rx = (Math.abs(m.a * w) + Math.abs(m.c * h)) / 2;
+      const ry = (Math.abs(m.b * w) + Math.abs(m.d * h)) / 2;
+      if (
+        centerX - rx < -1 || centerY - ry < -1 ||
+        centerX + rx > bounds.width + 1 || centerY + ry > bounds.height + 1
+      )
+        bounds.warn("out of bounds: " + label);
+    }
     const box = (x, y, w, h, color, r = 0) => {
+      if (bounds && Math.abs(w) < bounds.width && Math.abs(h) < bounds.height)
+        inspect(x, y, w, h, "box " + Math.round(x) + "," + Math.round(y));
       c.fillStyle = color;
       c.beginPath();
       c.roundRect(x, y, w, h, r);
@@ -31,7 +47,15 @@
       c.textAlign = align;
       c.textBaseline = "middle";
       c.fillStyle = color;
-      c.fillText(str, x, y, Math.min(c.measureText(str).width + 0.1, maxWidth));
+      const natural = c.measureText(str).width;
+      const width = Math.min(natural + 0.1, maxWidth);
+      if (bounds) {
+        const label = String(str).slice(0, 36);
+        if (natural > maxWidth * 1.25) bounds.warn("compressed text: " + label);
+        const offset = align === "center" ? width / 2 : align === "right" ? width : 0;
+        inspect(x - offset, y - size / 2, width, size, label);
+      }
+      c.fillText(str, x, y, width);
     }
     function panel(x, y, w, h, dark = false) {
       c.save();
@@ -108,7 +132,7 @@
         c.lineWidth = 4;
         c.stroke();
         box(x, Y - 42, 244, 84, white, 13);
-        text(labels[i], x + 26, Y, 34);
+        text(labels[i], x + 26, Y, 34, ink, "left", 148);
         if (u > i) {
           box(x + 180, Y - 21, 42, 42, accent, 21);
           check(x + 201, Y);
@@ -162,13 +186,14 @@
     }
     function pixelWash(u, W, H, color = accent) {
       const d = Math.ceil(W / 20);
+      c.fillStyle = color;
       for (let i = -5; i < W / d + 5; i++)
         for (let j = -5; j < H / d + 5; j++) {
           if (
             u * 1.45 >
             (j * d) / H + (0.45 * ((i * 71 + j * 31 + 4096) % 97)) / 97
           )
-            box(i * d, j * d, d + 1, d + 1, color);
+            c.fillRect(i * d, j * d, d + 1, d + 1);
         }
     }
     return {
@@ -211,7 +236,7 @@
     };
     window.duration = tl.duration;
     window.exportAudioPlan = tl.exportAudioPlan;
-    window.draw = (t) =>
+    window.draw = (t, warnings) =>
       render(
         t,
         track,
@@ -219,7 +244,11 @@
           c.save();
           c.translate(dx, dy);
           c.scale(scale, scale);
-          const s = stage(c, accent);
+          const s = stage(c, accent, warnings && {
+            width: tl.width,
+            height: tl.height,
+            warn: (message) => warnings.add(message),
+          });
           draw(s, time, state, c, tl.width, tl.height);
           if (state.cursor && !state.hideCursor)
             OilVideo.drawCursor(c, {
