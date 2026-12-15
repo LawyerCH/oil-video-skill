@@ -67,7 +67,7 @@ test("one click controls cursor, stereo pair, camera and ring on random seeks", 
 test("drag, wash and custom sounds are sorted", () => {
   const tl = M.timeline(6)
     .sound("key", 5)
-    .drag(1, 2, { x: 0, y: 0 }, { x: 1152, y: 400 })
+    .drag("card", { start: 1, end: 2, from: { x: 0, y: 0 }, to: { x: 700, y: 400 }, anchor: { x: 30, y: 40 } })
     .wash(3, 4);
   assert.equal(tl.at(1.5).cursor.hand, true);
   assert.equal(tl.at(2).cursor.hand, false);

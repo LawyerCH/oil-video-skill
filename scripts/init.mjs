@@ -83,22 +83,28 @@ const ratio = new URLSearchParams(location.search).get("ratio") || "${ratio}"
 const [w, h] = OilVideo.ratios[ratio]
 const tl = OilVideo.timeline(Math.max(...cues.map(c => c.end)), w, h)
 
-// 在这里按秒登记焦点、路径、点击和声音。左上角 (0,0)，右下角 (w,h)。
-// tl.focus(0, { x: w / 2, y: h / 2, zoom: 1, roll: 0, pitch: 0, yaw: 0 })
-// tl.cursor([{ t: 0, x: w * .8, y: h * .7 }]).click(tl.duration / 2, w / 2, h / 2)
-for (const cue of cues) tl.sound("tone", cue.start)
+// 每个场景从 start 开始进入，时间单位为秒。字幕间隙保留上一镜。
+const views = {}
+for (const [i, cue] of cues.entries()) {
+  const name = "shot" + i
+  const length = Math.min(cue.end, cues[i + 1]?.start ?? tl.duration) - cue.start
+  tl.scene(i ? cue.start : 0, name, { duration: Math.min(.65, length * .5) })
+  tl.sound("tone", cue.start)
+  views[name] = (s, t, state, ctx, w, h) => {
+    const label = cue.label
+    const size = Math.max(42, Math.min(88, w * .74 / [...label].length))
+    s.guide(w * .1, h * .4, w * .8, h * .2)
+    s.enter(t, cue.start, () => {
+      s.text(label, w / 2, h / 2, size, s.ink, "center", w * .74)
+    })
+    s.box(w * .1, h * .6, w * .8 * t / tl.duration, 12, s.accent)
+  }
+}
 
 OilVideo.mount({
   tl, ratio, accent: "${accent}",
-  draw(s, t, state, ctx) {
-    // 任意顺序采样。只画当前秒的状态，光标和点击反馈由引擎后绘。
-    const cue = cues.find(c => t >= c.start && t < c.end)
-    const label = cue?.label || "Oil Video"
-    const size = Math.max(42, Math.min(88, w * .74 / [...label].length))
-    s.guide(w * .1, h * .4, w * .8, h * .2)
-    // text(文字, 横坐标, 垂直中心, 字号, 颜色, 对齐, 最大宽度)
-    s.text(label, w / 2, h / 2, size, s.ink, "center", w * .74)
-    s.box(w * .1, h * .6, w * .8 * t / tl.duration, 12, s.accent)
+  draw(s, t, state, ctx, w, h) {
+    s.scenes(state, views)
   }
 })
 `,

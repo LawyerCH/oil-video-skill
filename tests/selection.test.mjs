@@ -23,7 +23,7 @@ test("Chrome draws the demo I-beam at every measured selection edge", async (t) 
       };
     }
     observe("roundRect", (m, x, y, w, h) => {
-      if (h === 60) highlights.set(y + h / 2, x + w);
+      if (h === 60) highlights.push(m.transformPoint({ x: x + w, y: y + 30 }));
     });
     observe("fillText", (m, str, x, y) => {
       if (x === 134 && y >= 680) rows.push({ m, x, y });
@@ -32,24 +32,57 @@ test("Chrome draws the demo I-beam at every measured selection edge", async (t) 
       if (x === 0 && y === -26) stem = m.transformPoint({ x: 0, y: 0 });
     });
     const samples = [];
-    const times = Array.from({ length: 65 }, (_, i) => (879 + i) / 60);
-    times.push(selected, select);
-    for (const time of times) {
+    for (let i = Math.round(select * 60); i <= Math.round(selected * 60); i++) {
       stem = null;
       rows = [];
-      highlights = new Map();
-      draw(time);
-      const line = rows.findIndex(({ m, y }) =>
-        Math.abs(m.transformPoint({ y }).y - stem.y) < 0.5);
-      const { m, x, y } = rows[line];
-      const edge = m.transformPoint({ x: highlights.get(y) ?? x, y });
-      samples.push({ line, error: Math.hypot(edge.x - stem.x, edge.y - stem.y) });
+      highlights = [];
+      draw(i / 60);
+      const { m, x, y } = rows[0];
+      const edge = highlights.at(-1) ?? m.transformPoint({ x, y });
+      samples.push({ x: stem.x, y: stem.y, error: Math.hypot(edge.x - stem.x, edge.y - stem.y) });
     }
     return samples;
   })()`);
   assert.deepEqual(errors, []);
-  assert.deepEqual([...new Set(result.map((s) => s.line))], [0, 1, 2, 3]);
+  const steps = result.slice(1).map(({ x, y }, i) => Math.hypot(x - result[i].x, y - result[i].y));
+  t.diagnostic("60 fps step range " + Math.min(...steps) + " to " + Math.max(...steps));
+  assert.ok(Math.min(...steps) > 0.5 && Math.max(...steps) < 110);
+  assert.equal(result.at(-1).y - result[0].y, 3 * 86);
   const max = Math.max(...result.map((s) => s.error));
   t.diagnostic(result.length + " Chrome samples, maximum plate error " + max + " px");
-  assert.ok(max < 0.5);
+  assert.ok(max < 0.001);
+});
+
+test("Chrome keeps the rotated card under the hand and titles are opt-in", async (t) => {
+  const errors = [];
+  const browser = await launch(errors);
+  t.after(browser.close);
+  for (const name of ["motion", "timeline", "stage"])
+    await browser.evaluate(await readFile("engine/" + name + ".js", "utf8"));
+  const result = await browser.evaluate(`(() => {
+    const ctx = document.createElement("canvas").getContext("2d");
+    const s = OilVideo.stage(ctx);
+    const words = [];
+    ctx.fillText = (str) => words.push(str);
+    s.promptCard(0, 0, 900, ["正文"]);
+    s.promptCard(0, 0, 900, ["正文"], { title: "摘录" });
+    const anchor = { x: 105, y: 72 };
+    const tl = OilVideo.timeline(4).drag("a", {
+      start: 1, end: 2, anchor, from: { x: 0, y: 0 }, to: { x: 570, y: 900 },
+    });
+    let max = 0;
+    for (let frame = 60; frame <= 120; frame++) {
+      const state = tl.at(frame / 60);
+      s.draggable(state.drag("a"), () => {
+        const grip = ctx.getTransform().transformPoint(anchor);
+        max = Math.max(max, Math.hypot(grip.x - state.cursor.x, grip.y - state.cursor.y));
+      });
+    }
+    return { max, words, warnings: tl.audit() };
+  })()`);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.words, ["复制", "正文", "摘录", "复制", "正文"]);
+  t.diagnostic("maximum grip error " + result.max + " px");
+  assert.ok(result.max < 0.001);
 });

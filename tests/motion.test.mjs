@@ -27,13 +27,13 @@ function drawing() {
     moveTo(...args) { paths.push(args); },
     lineTo(...args) { paths.push(args); },
     translate(...args) { paths.push(args); },
-    save() {}, restore() {}, fillText() {}, beginPath() {},
+    rect() {}, clip() {}, save() {}, restore() {}, fillText() {}, beginPath() {},
     stroke() {}, fill() {}, scale() {}, quadraticCurveTo() {},
   };
   return { ctx, boxes, pixels, paths };
 }
 
-test("grapheme prefixes, wrapping, scaled text and transformed I-beam share one edge", () => {
+test("continuous pixels, wrapping, scaled text and transformed I-beam share one edge", () => {
   const tl = M.timeline(4).selectText("q", { start: 1, end: 3, fromLine: 1, toLine: 2 });
   const seen = new Set();
   for (let tick = 480; tick >= 0; tick--) {
@@ -49,20 +49,16 @@ test("grapheme prefixes, wrapping, scaled text and transformed I-beam share one 
     assert.equal(cursor.type, "ibeam");
     const y = (8 - cursor.x) / 2;
     const fill = (cursor.y - 10) / 2 - 42;
-    assert.ok(y === 266 || y === 352);
+    assert.ok(y >= 266 && y <= 352);
     const rects = boxes.filter((b) => b[3] === 60);
-    const box = rects.find((b) => b[1] === y - 30);
-    assert.ok(Math.abs(fill - (box?.[2] ?? 0)) < 1e-9);
-    assert.ok(rects.every((b) => b[1] === 236 || b[1] === 322));
-    if (y === 352) assert.equal(rects[0][2], 84);
-    const widths = y === 266 ? [0, 42, 84] : [0, 39, 48, 102, 141].map((x) => x * 120 / 141);
-    const index = widths.findIndex((w) => Math.abs(w - fill) < 1e-9);
-    assert.ok(index >= 0);
-    seen.add(y + "/" + index);
+    const box = rects.findLast((b) => Math.abs(b[1] - (y - 30)) < 1e-9);
+    assert.ok(Math.abs(fill - (box ? box[0] + box[2] - 42 : 0)) < 1e-9);
+    if (y > 266) assert.equal(rects[0][2], 84);
+    seen.add(y + "/" + fill);
     if (tick === 480) assert.equal(fill, 120);
     if (tick === 0) assert.equal(fill, 0);
   }
-  assert.equal(seen.size, 8);
+  assert.equal(seen.size, 481);
   assert.throws(() => tl.selectText("bad", { start: 1, end: 2, fromLine: -1 }));
 });
 
@@ -75,16 +71,20 @@ test("I-beam stem straddles hotspot without rotation or press displacement", () 
 
 test("lookahead, drift, explicit shutter and overlap are deterministic", () => {
   const tl = M.timeline(5).focus(1, { x: 800 })
-    .transition("a", 2, 3, { dx: 600, dy: 0 }).blur(4, 4.5);
+    .scene(0, "a").scene(2, "b", { duration: 1 }).blur(4, 4.5);
   assert.ok(Math.abs(tl.camera(1).x - 800) < 15);
   assert.notEqual(tl.camera(3).y, tl.camera(3.5).y);
-  assert.equal(tl.at(2.5).transition("a").u, 0.5);
-  assert.equal(tl.slideVelocity(2.5).x, -1125);
+  const { dx, dy, u } = tl.at(2.5).scene().slide;
+  assert.equal(dx, 1152);
+  assert.equal(dy, 0);
+  assert.ok(u > 0.5 && u < 1);
+  assert.ok(tl.slideVelocity(2.5).x < -1000);
+  assert.throws(() => tl.scene(2.9, "c"), /overlap/);
   assert.equal(tl.slideVelocity(3).x, 0);
   const order = [];
   const s = M.stage(drawing().ctx);
   for (const t of [1, 2.5, 3])
-    s.transition(tl.at(t).transition("a"), () => order.push(0), () => order.push(1));
+    s.scenes(tl.at(t), { a: () => order.push(0), b: () => order.push(1) });
   assert.deepEqual(order, [0, 0, 1, 1]);
   for (const t of [2.5, 4.25]) {
     const taps = M.shutter(t, tl.camera, 60, tl.blurring(t));
@@ -110,16 +110,39 @@ test("reverse wash complements forward cells and has closed endpoints", () => {
   assert.deepEqual(new Set([...a, ...b]), full);
 });
 
-test("drag follows the grip, then springs back independently of later moves", () => {
-  const tl = M.timeline(5).drag(1, 2, { x: 15, y: 20 }, { x: 180, y: 120 }, { id: "x" })
-    .click(2.1, 20, 30);
-  const mid = tl.at(1.6);
-  assert.equal(mid.dragOffset("x").x, mid.cursor.x - 15);
-  assert.equal(mid.dragOffset("x").y, mid.cursor.y - 20);
-  assert.equal(tl.at(2).dragOffset("x").rotation, 0.09);
-  assert.ok(tl.at(2.1).dragOffset("x").x > 20);
-  assert.ok(Math.abs(tl.at(4).dragOffset("x").x) < 1e-6);
-  assert.deepEqual(tl.at(0).dragOffset("x"), { x: 0, y: 0, rotation: 0 });
+test("drag keeps a common grip and lands independently of subsequent cursor motion", () => {
+  const tl = M.timeline(5).drag("x", {
+    start: 1, end: 2, from: { x: 15, y: 20 }, to: { x: 180, y: 120 },
+    anchor: { x: 26, y: 31 },
+  }).click(2.1, 20, 30);
+  assert.equal(tl.at(0).drag("x").x, 15);
+  for (let i = 60; i < 120; i++) {
+    const state = tl.at(i / 60), d = state.drag("x");
+    assert.ok(d.active && !d.landed);
+    assert.equal(d.x + d.anchor.x, state.cursor.x);
+    assert.equal(d.y + d.anchor.y, state.cursor.y);
+  }
+  for (const time of [4, 2, 2.1]) {
+    const d = tl.at(time).drag("x");
+    assert.ok(!d.active && d.landed);
+    assert.deepEqual([d.x, d.y, d.dx, d.dy], [180, 120, 165, 100]);
+  }
+  assert.throws(() => tl.click(1.5, 0, 0), /conflicting/);
+  assert.throws(() => tl.drag(1, 2), /absolute/);
+});
+
+test("entry fades, rises and scales before settling", () => {
+  const frame = (t) => {
+    const { ctx, paths } = drawing();
+    ctx.scale = (x) => paths.push(x);
+    let alpha = 0;
+    M.stage(ctx).enter(t, 1, () => { alpha = ctx.globalAlpha; });
+    return [alpha, paths[0]?.[1], paths[1]];
+  };
+  assert.equal(frame(1)[0], 0);
+  const [alpha, y, scale] = frame(1.08);
+  assert.ok(alpha > 0 && alpha < 1 && y > 768 && scale < 1);
+  assert.deepEqual(frame(5), [1, 768, 1]);
 });
 
 test("idle cursor fades and wakes for a button with a clear lower-right hit point", () => {

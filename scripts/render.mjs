@@ -204,6 +204,8 @@ try {
   } catch (e) {
     errors.push(e.message);
   }
+  const issues = await evaluate("window.auditTimeline?.(" + fps + ") ?? []");
+  if (issues.length) report.warnings.push({ warnings: issues });
   const times = await evaluate("window.sheetTimes??null");
   if (
     times &&
@@ -217,7 +219,7 @@ try {
   );
   for (let i = 0; i < 16; i++) {
     const t = times?.[i] ?? ((i + 0.5) * duration) / 16;
-    const { range, warnings } = await evaluate(`(()=>{
+    const { range, warnings, covered } = await evaluate(`(()=>{
  const issues=new Set()
  draw(${t},issues)
  const a=document.querySelector('canvas'),ctx=contact.getContext('2d',{willReadFrequently:true}),h=contact.height/4,x=360*${i % 4},y=h*${i >> 2}
@@ -227,11 +229,20 @@ try {
  let r=0
  for(let j=4;j<d.length;j+=4)r=Math.max(r,Math.abs(d[j]-d[0]),Math.abs(d[j+1]-d[1]),Math.abs(d[j+2]-d[2]))
  const warnings=[...issues].slice(0,10)
- return {range:r,warnings}
+ const color = window.washColor?.(${t})
+ let covered = false
+ if (color && r < 5) {
+   const swatch = document.createElement("canvas").getContext("2d")
+   swatch.fillStyle = color
+   swatch.fillRect(0,0,1,1)
+   const rgb = swatch.getImageData(0,0,1,1).data
+   covered = [0,1,2].every(i => Math.abs(rgb[i]-d[i]) < 5)
+ }
+ return {range:r,warnings,covered}
  })()`);
     if (warnings.length) report.warnings.push({ t, warnings });
     report.frames.push({ t, range });
-    if (range < 5) errors.push("blank frame at " + t);
+    if (range < 5 && !covered) errors.push("blank frame at " + t);
   }
   await writeFile(
     grid,

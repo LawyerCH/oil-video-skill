@@ -19,6 +19,10 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
   assert.match(source, /生成波形/);
   for (const [name, patch, reason, ratio] of [
     ["baseline", "", null, "3:4"],
+    ["grip", 'tl.drag("card",{start:.02,end:.1,from:{x:0,y:0},to:{x:20,y:80},anchor:{x:0,y:0}})', null, "3:4"],
+    ["apex", 'tl.wash(0,1).wash(1,2,{reverse:true});window.sheetTimes=Array(16).fill(1)', null, "3:4"],
+    ["cut", 'tl.scene(.08,"shot0",{duration:.01})', null, "3:4"],
+    ["overlap", 'tl.scene(.01,"next",{duration:.1}).scene(.08,"bad",{duration:.05})', /overlap/, "3:4"],
     ["layout", "", null, "1:1"],
     ["wash", "tl.wash(0, .3)", /timeline time out of range/, "3:4"],
     [
@@ -43,7 +47,8 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
     await t.test(name, () => {
       const flat =
         'HTMLCanvasElement.prototype.getContext=new Proxy(HTMLCanvasElement.prototype.getContext,{apply:(fn,obj,args)=>args[0]==="webgl2"?null:Reflect.apply(fn,obj,args)})';
-      const scene = name === "layout" ? source.replace("s.guide(", `
+      const scene = name === "apex" ? source.replace('"end": 0.2', '"end": 2') :
+        name === "layout" ? source.replace("s.guide(", `
         ctx.save()
         ctx.translate(w, h)
         s.box(0, 0, 100, 100, s.ink)
@@ -77,6 +82,9 @@ test("real Chrome sheet, fault injection, restoration and streaming export", asy
         assert.match(JSON.stringify(check.warnings), /out of bounds/);
         assert.match(JSON.stringify(check.warnings), /compressed text/);
       }
+      if (name === "cut") assert.match(JSON.stringify(check.warnings), /one frame/);
+      if (name === "grip") assert.match(JSON.stringify(check.warnings), /grip on or outside/);
+      if (name === "apex") assert.equal(check.frames[0].range, 0);
       if (name === "baseline") assert.deepEqual(check.warnings, []);
       if (name === "fallback") assert.equal(check.renderer, "2d");
       if (reason) assert.match(check.errors.join(" "), reason);

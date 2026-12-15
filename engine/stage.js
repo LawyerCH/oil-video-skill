@@ -1,12 +1,13 @@
 (() => {
   const ink = "#070809",
     white = "#ffffff";
-  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
   function stage(c, accent = "#00C4FF", bounds, width = 1152, height = 1536) {
     // Sheet-only checks in design coordinates, before the camera crops the plate.
+    let inspecting = true;
     const origin = c.getTransform().inverse();
     function inspect(x, y, w, h, label) {
+      if (!inspecting) return;
       const m = origin.multiply(c.getTransform());
       const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e;
       const centerY = m.b * (x + w / 2) + m.d * (y + h / 2) + m.f;
@@ -171,45 +172,41 @@
       text(label, x + w / 2, y + h / 2, size, ink, "center", w * 0.68);
       return buttonPoint(x, y, w, h);
     }
-    function promptCard(x, y, w, lines, options = {}, copied = false) {
-      const legacy = typeof options === "number";
-      const { selection, copied: done = copied } = options;
+    function promptCard(x, y, w, lines, { selection, title, copied = false } = {}) {
       panel(x, y, w, 250 + lines.length * 86);
-      text("✦   创作指令", x + 42, y + 65, 34);
+      if (title) text(title, x + 42, y + 65, 34, ink, "left", w - 280);
       const hit = button(x + w - 220, y + 26, 184, 78,
-        done ? "✓ 已复制" : "复制", done ? accent : ink + "0d", 32);
+        copied ? "✓ 已复制" : "复制", copied ? accent : ink + "0d", 32);
       const left = x + 42;
       const first = selection?.fromLine ?? 0;
       const last = selection?.toLine ?? lines.length - 1;
       if (selection && (first > last || last >= lines.length))
         throw RangeError("selection outside prompt");
       c.font = '750 42px Arial, "PingFang SC", sans-serif';
-      const rows = lines.map((str) => {
-        const natural = c.measureText(str).width;
-        const width = Math.min(w - 84, natural);
-        return { str, width, scale: natural ? width / natural : 1 };
-      });
-      let distance = (selection?.progress ?? 0) *
-        rows.slice(first, last + 1).reduce((sum, row) => sum + row.width, 0);
+      // Travel in fitted pixels. Reserve time for a faster return stroke
+      // between baselines and keep completed rows selected.
+      const widths = lines.map((str) => Math.min(w - 84, c.measureText(str).width));
+      const back = (i) => i < last ? Math.hypot(widths[i], 86) * 0.55 : 0;
+      let length = 0;
+      for (let i = first; i <= last; i++) length += widths[i] + back(i);
+      let distance = (selection?.progress ?? 0) * length;
       let edge;
-      rows.forEach(({ str, width, scale }, i) => {
+      lines.forEach((str, i) => {
         const Y = y + 180 + 86 * i;
-        let fill = legacy ? width * OilVideo.clamp(options - i) : 0;
         if (selection && i >= first && i <= last && !edge) {
-          if (distance >= width && i < last) {
-            fill = width;
-            distance -= width;
-          } else {
-            // Measure shaped prefixes in the same font and horizontal fit as fillText.
-            for (const { index, segment } of segmenter.segment(str)) {
-              const advance = c.measureText(str.slice(0, index + segment.length)).width * scale;
-              if (distance < (advance + fill) / 2) break;
-              fill = advance;
-            }
+          const width = widths[i];
+          const fill = Math.min(distance, width);
+          if (fill > 0) box(left, Y - 30, fill, 60, accent);
+          distance -= width;
+          if (distance <= 0 || i === last) {
             edge = { x: left + fill, y: Y };
-          }
+          } else if (distance < back(i)) {
+            const u = distance / back(i);
+            edge = { x: left + width * (1 - OilVideo.smoothstep(u)), y: Y + 86 * u };
+            // The active tip travels to the next line without deselecting text.
+            box(edge.x - 10, edge.y - 30, 10, 60, accent);
+          } else distance -= back(i);
         }
-        if (fill > 0) box(left, Y - 30, fill, 60, accent);
         text(str, left, Y, 42, ink, "left", w - 84);
       });
       if (edge) {
@@ -220,20 +217,42 @@
       arrow(x + w - 132, y + 180 + 86 * lines.length, 80);
       return hit;
     }
-    // Two layers travel on one eased track. Fade the outer tails only.
-    function transition({ u, dx = 0, dy = 960, shrink = 0.08 }, outgoing, incoming) {
-      function layer(draw, v) {
-        if (Math.abs(v) >= 1) return;
+    function draggable({ x, y, rotation, anchor }, draw) {
+      c.save();
+      c.translate(x + anchor.x, y + anchor.y);
+      c.rotate(rotation);
+      c.translate(-anchor.x, -anchor.y);
+      draw();
+      c.restore();
+    }
+    function enter(t, start, draw, { x = width / 2, y = height / 2, rise = 54 } = {}) {
+      if (t <= start) return;
+      const rest = 1 - OilVideo.springStep(t - start, 16, 0.72);
+      c.save();
+      c.globalAlpha *= OilVideo.smoothstep((t - start) / 0.19);
+      c.translate(x, y + rise * rest);
+      c.scale(1 - 0.045 * rest, 1 - 0.045 * rest);
+      c.translate(-x, -y);
+      draw();
+      c.restore();
+    }
+    function scenes(state, views) {
+      const draw = (name) => views[name](api, state.time, state, c, width, height);
+      const { name, previous, slide } = state.scene();
+      if (!slide) return draw(name);
+      function layer(key, v) {
         c.save();
-        const scale = 1 - shrink * Math.abs(v);
-        c.globalAlpha *= 1 - OilVideo.smoothstep((Math.abs(v) - 0.56) / 0.44);
-        c.translate(dx * v + width / 2 * (1 - scale), dy * v + height / 2 * (1 - scale));
-        c.scale(scale, scale);
-        draw();
+        c.translate(slide.dx * v, slide.dy * v);
+        c.beginPath();
+        c.rect(0, 0, width, height);
+        c.clip();
+        draw(key);
         c.restore();
       }
-      layer(outgoing, -u);
-      layer(incoming, 1 - u);
+      inspecting = false;
+      layer(previous, -slide.u);
+      layer(name, 1 - slide.u);
+      inspecting = true;
     }
     function pixelWash(u, W, H, color = accent, { reverse = false } = {}) {
       const d = Math.ceil(W / 20);
@@ -247,7 +266,7 @@
           if (filled !== reverse) c.fillRect(i * d, j * d, d + 1, d + 1);
         }
     }
-    return {
+    const api = {
       box,
       line,
       text,
@@ -262,12 +281,15 @@
       codeCard,
       promptCard,
       button,
-      transition,
+      draggable,
+      enter,
+      scenes,
       pixelWash,
       accent,
       ink,
       white,
     };
+    return api;
   }
   function mount({ tl, draw, accent, ratio = "3:4", fps = 60 }) {
     const params = new URLSearchParams(location.search);
@@ -290,6 +312,11 @@
         const p = tl.camera(time);
         return { ...p, x: p.x * scale + dx, y: p.y * scale + dy };
       },
+    };
+    window.auditTimeline = tl.audit;
+    window.washColor = (time) => {
+      const wash = tl.at(time).washes.find((w) => (w.reverse ? w.u : 1 - w.u) <= 0.02);
+      return wash && (wash.color ?? accent ?? "#00C4FF");
     };
     window.duration = tl.duration;
     window.exportAudioPlan = tl.exportAudioPlan;

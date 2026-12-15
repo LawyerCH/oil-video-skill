@@ -13,17 +13,15 @@ const intro = 1.62,
   coding = 10.8,
   promptStart = 14.2,
   wash = 17.4,
-  covered = 18.1,
-  reveal = 18.34,
   revealed = 18.73;
 const editor = coding + 0.82,
   grab = flow + 1.28,
   release = grab + 1.06,
   select = promptStart + 0.45,
-  selected = select + 1.04;
+  selected = select + 1.35;
 const run = 3.35,
   fix = 9.35,
-  copy = 16.22,
+  copy = 16.35,
   finish = 19.43;
 const ready = run + 1.01;
 focus(0, 576, 768, 1.18, -6, 8, -10);
@@ -39,23 +37,18 @@ focus(coding + 0.18, 576, 768, 1.16, 4, 7, 10);
 focus(editor + 0.2, 576, 743, 1, -3, 5, -8);
 focus(13.06, 510, 860, 1.18, 5, -10, 12);
 focus(promptStart + 0.18, 576, 751, 1, 3, 5, 6);
-focus(16.13, 788, 690, 1.57, -5, 10, -12);
+focus(16.26, 788, 690, 1.57, -5, 10, -12);
 focus(wash + 0.17, 576, 768, 1, 0, 0, 0);
 focus(revealed, 576, 768, 1, -4, 2, -4);
-// Each beat is the midpoint of a shared travelling pair.
-const cuts = [
-  [intro, 0.46, 0, 295],
-  [app, 0.68, 0, 720],
-  [flow, 0.72, 1070, 0],
-  [debug, 0.72, 1080, 0],
-  [coding, 0.62, 0, 700],
-  [editor, 0.56, 0, 686],
-  [promptStart, 0.72, 0, 908],
-];
-cuts.forEach(([beat, length, dx, dy], i) => {
-  tl.transition(i, beat - length / 2, beat + length / 2, { dx, dy });
-  if (i > 0) tl.hideCursor(beat - length * 0.29, beat + length * 0.29);
-});
+tl.scene(0, "title")
+  .scene(intro - 0.19, "zero", { duration: 0.46 })
+  .scene(app - 0.26, "application", { direction: "up" })
+  .scene(flow - 0.26, "synthesis")
+  .scene(debug - 0.26, "debugging")
+  .scene(coding - 0.26, "label", { duration: 0.56, direction: "up" })
+  .scene(editor - 0.24, "code", { direction: "up" })
+  .scene(promptStart - 0.26, "prompt", { direction: "up" })
+  .scene(wash, "ending", { wash: true, duration: revealed - wash });
 tl.hideCursor(coding - 0.23, select - 0.24)
   .hideCursor(wash - 0.06, revealed)
   .hideCursor(intro - 0.1, intro + 0.12)
@@ -89,11 +82,13 @@ tl.cursor([
   .click(1.36, 896, 849)
   .click(2.05, 775, 800)
   .click(run, runPoint.x, runPoint.y)
-  .drag(grab, release, { x: 737, y: 874 }, { x: 861, y: 773 }, { id: "wave" })
+  .drag("wave", {
+    start: grab, end: release,
+    from: { x: 646, y: 602 }, to: { x: 736, y: 501 },
+    anchor: { x: 91, y: 272 },
+  })
   .click(fix, 575, 819)
   .click(copy, copyPoint.x, copyPoint.y)
-  .wash(wash, covered)
-  .wash(reveal, revealed, { reverse: true })
   .click(finish, 792, 905)
   .sound("key", 0.24)
   .sound("key", 0.37)
@@ -132,7 +127,7 @@ lines.forEach((_, i) => {
 });
 window.sheetTimes = [
   1.06, 2.14, 3.44, 4.78, 6.29, 7.25, 8.93, 10.18, 11.34, 12.77, 13.78, 15.57,
-  16.54, 17.78, 18.22, 19.52,
+  16.54, 17.78, 18.53, 19.52,
 ];
 mount({
   tl,
@@ -221,22 +216,21 @@ mount({
     }
     function application() {
       frame("声纹工坊   /   新建作品", false);
-      if (t > run + 0.35) {
-        c.save();
-        c.globalAlpha *= ramp(run + 0.35, 0.18);
+      s.enter(t, run + 0.35, () => {
         text("0", 458, 260, 106);
         arrow(536, 260, 116, a);
         box(695, 201, 86, 115, a);
         text("1", 738, 262, 99, k, "center");
-        c.restore();
-      }
+      });
       box(128, 540, 443, 548, k + "09", 14);
       text("生成声纹卡", 169, 606, 51);
       ["导入录音", "提取频谱", "绘制波形"].forEach((str, i) => {
         const y = 712 + i * 78;
-        box(176, y - 19, 38, 38, a, 5);
-        check(195, y);
-        text(str, 222, y, 36);
+        s.enter(t, app + 0.08 + i * 0.11, () => {
+          box(176, y - 19, 38, 38, a, 5);
+          check(195, y);
+          text(str, 222, y, 36);
+        });
       });
       s.button(...runBox, t < run ? "运行应用" : t < ready ? "生成中…" : "✓ 已生成");
       const u = ramp(run, ready - run);
@@ -248,13 +242,7 @@ mount({
         text("等待预览", 810, 794, 31, k + "66", "center");
         c.restore();
       }
-      if (t >= ready) {
-        c.save();
-        c.translate(805, 800);
-        c.scale(pop(ready), pop(ready));
-        card(-156, -215);
-        c.restore();
-      }
+      s.enter(t, ready, () => card(649, 585), { x: 805, y: 800 });
     }
     function synthesis() {
       frame("音轨合成器");
@@ -271,38 +259,18 @@ mount({
         795 - 156 * Math.sin(tilt),
       );
       const u = ramp(grab, release - grab);
-      const offset = state.dragOffset("wave");
-      for (let i = 2; i >= 0; i--) {
+      for (let i = 2; i >= 1; i--) {
         c.save();
-        c.translate(
-          802 + i * 13 + (i ? 0 : offset.x),
-          817 - i * 11 + (i ? 0 : offset.y),
-        );
-        if (!i) {
-          c.translate(-65, 57);
-          c.rotate(offset.rotation);
-          c.translate(65, -57);
-        }
+        c.translate(802 + i * 13, 817 - i * 11);
         c.rotate(layerAngle(i));
-        if (i) {
-          box(-156, -215, 312, 430, i === 2 ? "#008fbb" : "#00aada", 15);
-        } else {
-          card(-156, -215, ramp(5.76, 0.67));
-          box(
-            -156,
-            -215,
-            312,
-            430,
-            "rgba(18,20,22," + 0.67 * (1 - u) + ")",
-            15,
-          );
-        }
+        box(-156, -215, 312, 430, i === 2 ? "#008fbb" : "#00aada", 15);
         c.restore();
       }
-      c.save();
-      c.globalAlpha *= ramp(grab, 0.14);
-      badge("拖动试听", 714, 1180, 48);
-      c.restore();
+      s.draggable(state.drag("wave"), () => {
+        card(0, 0, ramp(5.76, 0.67));
+        box(0, 0, 312, 430, "rgba(18,20,22," + 0.67 * (1 - u) + ")", 15);
+      });
+      s.enter(t, grab, () => badge("拖动试听", 714, 1180, 48));
     }
     function debugging() {
       frame("交互调试");
@@ -357,24 +325,11 @@ mount({
           "轻点播放，长按录制。",
           "保留声音的起伏。",
         ],
-        { selection: state.selection("prompt"), copied: t >= copy },
+        { title: "声纹卡描述", selection: state.selection("prompt"), copied: t >= copy },
       );
       guide(92, 500, 968, 594);
     }
-    const scenes = [title, () => number(false), application, synthesis,
-      debugging, () => number(true), code, prompt];
-    if (t < covered) {
-      const i = cuts.findIndex(([beat, length]) => t < beat + length / 2);
-      if (i < 0) prompt();
-      else s.transition(state.transition(i), scenes[i], scenes[i + 1]);
-    } else if (t < reveal) {
-      state.washes = [];
-      box(-160, -160, 1472, 1856, a);
-      const size = 192 * pop(covered) * (1 - ramp(reveal - 0.12, 0.12));
-      logo(576 - size / 2, 768, size);
-    } else {
-      c.save();
-      c.translate(0, 82 * (1 - ramp(reveal, 0.53)));
+    function ending() {
       brand(646);
       box(231, 834, 692, 133, t >= finish ? k : a);
       text(
@@ -385,7 +340,10 @@ mount({
         t >= finish ? w : k,
       );
       arrow(736, 899, 131, t >= finish ? a : k);
-      c.restore();
     }
+    s.scenes(state, {
+      title, zero: () => number(false), application, synthesis,
+      debugging, label: () => number(true), code, prompt, ending,
+    });
   },
 });

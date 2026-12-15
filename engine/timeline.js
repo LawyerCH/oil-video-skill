@@ -16,7 +16,12 @@
       pitch: 0,
       yaw: 0,
     };
-    const focuses = [],
+    // Stop the spring at its first peak, normalizing both endpoints.
+    const frequency = Math.PI / Math.sqrt(1 - 0.65 ** 2);
+    const travel = (u) => springStep(clamp(u), frequency, 0.65) /
+      springStep(1, frequency, 0.65);
+    const scenes = [],
+      focuses = [],
       points = [],
       clicks = [],
       drags = [],
@@ -24,7 +29,6 @@
       hidden = [],
       blurs = [],
       selections = new Map(),
-      transitions = new Map(),
       events = [];
     const pan = (x) => 2 * clamp(x / width) - 1;
     function sample(t) {
@@ -62,21 +66,31 @@
     }
     // Methods live on the prototype so sampled state remains comparable on seeks.
     const methods = {
-      dragOffset(id) {
-        const d = drags.findLast((d) => d.id === id && d.t <= this.time);
-        if (!d) return { x: 0, y: 0, rotation: 0 };
-        const point = sample(Math.min(this.time, d.end));
-        const rest = 1 - springStep(this.time - d.end, 18, 0.74);
-        const lift = velocityCurve((this.time - d.t) / Math.min(0.25, d.end - d.t));
+      drag(id) {
+        const d = drags.find((item) => item.id === id);
+        if (!d) throw RangeError("unknown drag " + id);
+        const { t, end, from, to, anchor, rotation } = d;
+        const landed = this.time >= end;
+        const active = !landed && this.time >= t;
+        const p = active ? this.cursor : null;
+        const x = p ? p.x - anchor.x : (landed ? to : from).x;
+        const y = p ? p.y - anchor.y : (landed ? to : from).y;
+        const lift = velocityCurve((this.time - t) / Math.min(0.25, end - t));
         return {
-          x: (point.x - d.from.x) * rest,
-          y: (point.y - d.from.y) * rest,
-          rotation: lift * rest * d.rotation,
+          x, y, dx: x - from.x, dy: y - from.y, active, landed,
+          anchor: { ...anchor },
+          rotation: rotation * lift * (1 - springStep(this.time - end, 18, 0.74)),
         };
       },
-      transition(id) {
-        const { t, end, ...options } = transitions.get(id);
-        return { ...options, u: velocityCurve((this.time - t) / (end - t)) };
+      scene() {
+        const i = scenes.findLastIndex((scene) => scene.start <= this.time);
+        if (i < 0) throw RangeError("missing first scene");
+        const { name, start, end, wash, dx, dy } = scenes[i];
+        if (this.time >= end) return { name };
+        const previous = scenes[i - 1].name;
+        if (wash) return { name: this.time < (start + end) / 2 ? previous : name };
+        const u = travel((this.time - start) / (end - start));
+        return { name, previous, slide: { dx, dy, u } };
       },
       selection(id) {
         const sel = selections.get(id);
@@ -90,7 +104,7 @@
           ...sel,
           progress: lerp(u, OilVideo.smoothstep(u), 0.38),
           lock: (x, y) => {
-            if (time < (prev?.t ?? start) || time >= (next?.t ?? end + 0.48)) return;
+            if (this.cursor?.hand || time < (prev?.t ?? start) || time >= (next?.t ?? end + 0.48)) return;
             const before = time < start;
             const target = before ? prev : next;
             const v = before ? (start - time) / (start - prev.t)
@@ -129,20 +143,50 @@
       },
       slideVelocity(time) {
         let x = 0, y = 0;
-        for (const { t, end, dx = 0, dy = 960 } of transitions.values()) {
-          if (time <= t || time >= end) continue;
+        for (const { start: t, end, dx, dy, wash } of scenes) {
+          if (wash || time <= t || time >= end) continue;
           const u = (time - t) / (end - t);
-          // Analytic derivative of velocityCurve. Both layers have the same velocity.
-          const rate = 30 * u ** 2 * (1 - u) ** 2 / (end - t);
+          const rate = (travel(u + 0.0001) - travel(u - 0.0001)) / (0.0002 * (end - t));
           x -= dx * rate;
           y -= dy * rate;
         }
         return { x, y };
       },
-      transition(id, t, end, options = {}) {
-        tl.blur(t, end);
-        transitions.set(id, { ...options, t, end });
+      scene(start, name, { duration: length = 0.65, direction = "left", wash = false } = {}) {
+        const prev = scenes.at(-1);
+        if (!name || (!prev && start !== 0) || (prev && (start <= prev.start || start < prev.end)))
+          throw RangeError("first scene must start at 0 and transitions cannot overlap");
+        const end = prev ? start + length : start;
+        let dx = 0, dy = 0;
+        if (prev) {
+          interval(start, end);
+          const mid = (start + end) / 2;
+          if (wash) {
+            tl.wash(start, mid).wash(mid, end, { reverse: true });
+          } else {
+            const delta = { left: [width, 0], right: [-width, 0], up: [0, height], down: [0, -height] };
+            if (!Object.hasOwn(delta, direction)) throw RangeError("invalid scene direction");
+            [dx, dy] = delta[direction];
+            tl.blur(start, end);
+          }
+          tl.hideCursor(start, end);
+        }
+        scenes.push({ start, end, name, wash, dx, dy });
         return tl;
+      },
+      audit(fps = 60) {
+        const issues = [];
+        for (const { start, end, name } of scenes.slice(1))
+          if ((end - start) * fps <= 1 + 1e-9)
+            issues.push("scene " + name + " transition lasts at most one frame");
+        for (const { id, from, to, anchor } of drags) {
+          for (const [key, p] of Object.entries({ from, to })) {
+            const x = p.x + anchor.x, y = p.y + anchor.y;
+            if (x <= 0 || y <= 0 || x >= width || y >= height)
+              issues.push("drag " + id + " " + key + " grip on or outside canvas");
+          }
+        }
+        return issues;
       },
       selectText(id, { start, end, fromLine = 0, toLine }) {
         interval(start, end);
@@ -178,6 +222,7 @@
       cursor(waypoints) {
         for (const { t, x, y, cx = x, cy = y } of waypoints) {
           checkTime(t, true);
+          if (drags.some((d) => t >= d.t && t <= d.end)) throw RangeError("conflicting drag path");
           if (![x, y, cx, cy].every(Number.isFinite))
             throw RangeError("invalid cursor coordinates at " + t);
         }
@@ -186,27 +231,27 @@
         return tl;
       },
       click(t, x, y, opts = {}) {
-        clicks.push({ t, x, y });
         tl.cursor([{ t, x, y }]);
+        clicks.push({ t, x, y });
         const p = { pan: opts.pan ?? pan(x) };
         return tl.sound("click", t, p).sound("bump", t, p);
       },
-      drag(t, end, from, to, { id, rotation = 0.09 } = {}) {
+      drag(id, { start: t, end, from, to, anchor, rotation = 0.09 }) {
+        if (!id || !from || !to || !anchor ||
+            ![from.x, from.y, to.x, to.y, anchor.x, anchor.y, rotation].every(Number.isFinite))
+          throw RangeError("drag needs id, absolute from/to and local anchor");
+        interval(t, end);
         checkTime(end);
-        if (!(end > t)) throw RangeError("invalid drag interval");
-        drags.push({ t, end, id, from, rotation });
-        tl.cursor([
-          { ...from, t },
-          { ...to, t: end },
-        ]);
-        return tl
-          .sound("grab", t, { pan: pan(from.x) })
-          .sound("slide", t, {
-            duration: end - t,
-            pan: pan(from.x),
-            endPan: pan(to.x),
-          })
-          .sound("release", end, { pan: pan(to.x) });
+        if (drags.some((d) => d.id === id || (t <= d.end && end >= d.t)) ||
+            points.some((p) => p.t >= t && p.t <= end))
+          throw RangeError("duplicate drag id or conflicting cursor path");
+        const a = { t, x: from.x + anchor.x, y: from.y + anchor.y };
+        const b = { t: end, x: to.x + anchor.x, y: to.y + anchor.y };
+        tl.cursor([a, b]);
+        drags.push({ id, t, end, from: { ...from }, to: { ...to }, anchor: { ...anchor }, rotation });
+        return tl.sound("grab", t, { pan: pan(a.x) })
+          .sound("slide", t, { duration: end - t, pan: pan(a.x), endPan: pan(b.x) })
+          .sound("release", end, { pan: pan(b.x) });
       },
       wash(t, end, opts = {}) {
         checkTime(t);
