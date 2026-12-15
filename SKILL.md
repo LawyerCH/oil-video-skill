@@ -65,8 +65,8 @@ OilVideo.mount({ tl, ratio, accent: "#00C4FF", draw(s, t, state, ctx, w, h) {
 - `tl.scene(start, name, {duration: .65, direction: "left"})` 首镜从 0 开始，后续 start 为转场起点。方向可选 left/right/up/down。自动全幅弹簧滑动、双镜同绘、隐藏光标和快门模糊。留够过渡时间，避免手写 if/else 硬切。
 - `{wash:true, duration:1}` 自动在品牌色全盖时换镜并揭开。自定义时用 `tl.wash(a,b,{color}).wash(b,c,{color,reverse:true})`，同色同一交界秒 b 换底图，镜头回正居中。
 - `s.enter(t,start,draw,{x,y,rise:54})` 默认绕画布中心微缩放、上滑回弹和淡入。列表用 start + i × 间隔。禁止用 `if (t < appear) return` 让元素硬闪现。
-- `tl.drag(id,{start,end,from,to,anchor,rotation})` 用不同 id，end 早于片尾。from/to 是物体左上角的绝对设计坐标，anchor 是物体内部的局部抓点。用 `s.draggable(state.drag(id),draw)` 从局部 (0,0) 开画。自动绕抓点旋转、配抓取滑动释放声、松手留在 to。状态含 x/y、dx/dy、rotation（弧度）、active、landed。操作期间不插入光标路径点。
-- `tl.selectText(id,{start,end,fromLine:0,toLine:2})` 行号从 0 起，含末行，省略范围选全部。交给 promptCard，I-beam 与高亮共享连续边缘，换行留回程时间。前后各放路径点。title 可省，选区保留至停止传 selection。
+- `tl.drag(id,{start,end,from,to,anchor,rotation})` 用不同 id，end 早于片尾。from/to 是物体左上角的绝对设计坐标，anchor 是物体内部的局部抓点，rotation 单位为弧度（如 -0.06 ≈ -3.4°）。用 `s.draggable(state.drag(id),draw)` 从局部 (0,0) 开画。自动绕抓点旋转、配抓取滑动释放声、松手留在 to。状态含 x/y、dx/dy、rotation（弧度）、active、landed。操作期间不插入光标路径点。
+- `tl.selectText(id,{start,end,fromLine:0,toLine:2})` 行号从 0 起，含末行，省略范围选全部。交给 promptCard，I-beam 从首行左端斜向右下连续拖选至末行右端，跨行时上方整行自动选中、活动行高亮边缘与光标横坐标同步。前后各放路径点。title 可省，选区保留至停止传 selection。
 
 ## 速查
 
@@ -76,7 +76,7 @@ OilVideo.mount({ tl, ratio, accent: "#00C4FF", draw(s, t, state, ctx, w, h) {
 - `tl.cursor([{t,x,y,cx,cy}])` 的 cx、cy 是可选曲线控制点。长停自动淡出。用 `tl.hideCursor(start,end)` 隐藏。取 `const p=OilVideo.buttonPoint(x,y,w,h)` 后 `tl.click(t,p.x,p.y)` 自动落点、微震、圆环和声音。
 - `tl.sound(type,t,{pan,endPan,duration,freq,gain})` 选项可省，声像 -1 到 1。支持 key、click、bump、tone、grab、release、glide、sheet、sheen、slide。tl.masterGain 默认 0.3，给旁白留余量。
 - `s.box(x,y,w,h,color,r=0)`、`s.line(x,y,X,Y,color,width=2)`、`s.text(str,x,y,size=36,color=s.ink,align="left",maxWidth=Infinity,weight=750,font)`。文本 y 为垂直中心，支持 center/right，长句手动拆行。
-- `s.panel(x,y,w,h,dark=false)`、`s.chrome(x,y,w,title,dark=false)`、`s.button(x,y,w,h,label,color=s.accent,size=42)`、`s.badge(str,x,y,size=52)`、`s.guide(x,y,w,h)`、`s.arrow(x,y,w,color)`、`s.check(x,y,color)`。
+- `s.panel(x,y,w,h,dark=false)`、`s.chrome(x,y,w,title,dark=false)`、`s.button(x,y,w,h,label,color=s.accent,size=42)`、`s.badge(str,x,y,size=52)`、`s.guide(x,y,w,h)`、`s.arrow(x,y,w,color)`（w 为箭头长度，非终点横坐标）、`s.check(x,y,color)`。
 - `s.promptCard(x,y,w,lines,{title,selection,copied})` 高 250+86×行数，复制按钮 (x+w-220,y+26,184,78)。`s.codeCard(x,y,w,lines,count)` 高 210+72×行数，count 可带小数。更多示例见 examples/demo-cyan。
 
 ## 验收

@@ -33,9 +33,10 @@ function drawing() {
   return { ctx, boxes, pixels, paths };
 }
 
-test("continuous pixels, wrapping, scaled text and transformed I-beam share one edge", () => {
+test("diagonal selection moves monotonically top-left to bottom-right and tracks active row edge", () => {
   const tl = M.timeline(4).selectText("q", { start: 1, end: 3, fromLine: 1, toLine: 2 });
   const seen = new Set();
+  let prevX = Infinity, prevY = Infinity;
   for (let tick = 480; tick >= 0; tick--) {
     const state = tl.at(1 + tick / 240);
     const { ctx, boxes } = drawing();
@@ -50,10 +51,15 @@ test("continuous pixels, wrapping, scaled text and transformed I-beam share one 
     const y = (8 - cursor.x) / 2;
     const fill = (cursor.y - 10) / 2 - 42;
     assert.ok(y >= 266 && y <= 352);
+    assert.ok(fill <= prevX + 1e-9 && y <= prevY + 1e-9);
+    prevX = fill;
+    prevY = y;
     const rects = boxes.filter((b) => b[3] === 60);
-    const box = rects.findLast((b) => Math.abs(b[1] - (y - 30)) < 1e-9);
-    assert.ok(Math.abs(fill - (box ? box[0] + box[2] - 42 : 0)) < 1e-9);
-    if (y > 266) assert.equal(rects[0][2], 84);
+    const activeY = y < 309 ? 266 : 352;
+    const activeBox = rects.find((b) => Math.abs(b[1] - (activeY - 30)) < 1e-9);
+    assert.ok(Math.abs(fill - (activeBox ? activeBox[0] + activeBox[2] - 42 : 0)) < 1e-9);
+    if (activeY === 352) assert.equal(rects[0][2], 84);
+    assert.ok(Math.abs(y - activeY) <= 43 + 1e-9);
     seen.add(y + "/" + fill);
     if (tick === 480) assert.equal(fill, 120);
     if (tick === 0) assert.equal(fill, 0);

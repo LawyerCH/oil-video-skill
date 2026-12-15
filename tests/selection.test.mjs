@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { launch } from "../scripts/chrome.mjs";
 
-test("Chrome draws the demo I-beam at every measured selection edge", async (t) => {
+test("Chrome drags the demo I-beam diagonally top-left to bottom-right aligned with the active selection edge", async (t) => {
   const errors = [];
   const browser = await launch(errors);
   t.after(browser.close);
@@ -23,7 +23,7 @@ test("Chrome draws the demo I-beam at every measured selection edge", async (t) 
       };
     }
     observe("roundRect", (m, x, y, w, h) => {
-      if (h === 60) highlights.push(m.transformPoint({ x: x + w, y: y + 30 }));
+      if (h === 60) highlights.push({ x, y, w, m, right: m.transformPoint({ x: x + w, y: y + 30 }) });
     });
     observe("fillText", (m, str, x, y) => {
       if (x === 134 && y >= 680) rows.push({ m, x, y });
@@ -38,19 +38,36 @@ test("Chrome draws the demo I-beam at every measured selection edge", async (t) 
       highlights = [];
       draw(i / 60);
       const { m, x, y } = rows[0];
-      const edge = highlights.at(-1) ?? m.transformPoint({ x, y });
-      samples.push({ x: stem.x, y: stem.y, error: Math.hypot(edge.x - stem.x, edge.y - stem.y) });
+      const inv = m.inverse();
+      const localStem = inv.transformPoint(stem);
+      const lastH = highlights.at(-1);
+      const edgeX = lastH ? lastH.x + lastH.w : x;
+      const edgeY = lastH ? lastH.y + 30 : y;
+      samples.push({
+        x: stem.x,
+        y: stem.y,
+        lx: localStem.x,
+        ly: localStem.y,
+        xError: Math.abs(edgeX - localStem.x),
+        yOffset: Math.abs(edgeY - localStem.y),
+      });
     }
     return samples;
   })()`);
   assert.deepEqual(errors, []);
   const steps = result.slice(1).map(({ x, y }, i) => Math.hypot(x - result[i].x, y - result[i].y));
   t.diagnostic("60 fps step range " + Math.min(...steps) + " to " + Math.max(...steps));
-  assert.ok(Math.min(...steps) > 0.5 && Math.max(...steps) < 110);
-  assert.equal(result.at(-1).y - result[0].y, 3 * 86);
-  const max = Math.max(...result.map((s) => s.error));
-  t.diagnostic(result.length + " Chrome samples, maximum plate error " + max + " px");
-  assert.ok(max < 0.001);
+  assert.ok(Math.min(...steps) > 0.5 && Math.max(...steps) < 30);
+  for (let i = 1; i < result.length; i++) {
+    assert.ok(result[i].lx > result[i - 1].lx, "I-beam must move monotonically right");
+    assert.ok(result[i].ly > result[i - 1].ly, "I-beam must move monotonically down");
+  }
+  assert.equal(Math.round(result.at(-1).ly - result[0].ly), 3 * 86);
+  const maxX = Math.max(...result.map((s) => s.xError));
+  const maxY = Math.max(...result.map((s) => s.yOffset));
+  t.diagnostic(result.length + " Chrome samples, max X error " + maxX + " px, max row Y offset " + maxY + " px");
+  assert.ok(maxX < 0.001);
+  assert.ok(maxY <= 43 + 0.001);
 });
 
 test("Chrome keeps the rotated card under the hand and titles are opt-in", async (t) => {

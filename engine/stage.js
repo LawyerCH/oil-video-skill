@@ -183,32 +183,35 @@
       if (selection && (first > last || last >= lines.length))
         throw RangeError("selection outside prompt");
       c.font = '750 42px Arial, "PingFang SC", sans-serif';
-      // Travel in fitted pixels. Reserve time for a faster return stroke
-      // between baselines and keep completed rows selected.
+      // Drag diagonally from the start of the first line to the end of the last line.
+      // Completed lines stay fully highlighted while the active line tracks the I-beam X.
       const widths = lines.map((str) => Math.min(w - 84, c.measureText(str).width));
-      const back = (i) => i < last ? Math.hypot(widths[i], 86) * 0.55 : 0;
-      let length = 0;
-      for (let i = first; i <= last; i++) length += widths[i] + back(i);
-      let distance = (selection?.progress ?? 0) * length;
       let edge;
-      lines.forEach((str, i) => {
-        const Y = y + 180 + 86 * i;
-        if (selection && i >= first && i <= last && !edge) {
-          const width = widths[i];
-          const fill = Math.min(distance, width);
-          if (fill > 0) box(left, Y - 30, fill, 60, accent);
-          distance -= width;
-          if (distance <= 0 || i === last) {
-            edge = { x: left + fill, y: Y };
-          } else if (distance < back(i)) {
-            const u = distance / back(i);
-            edge = { x: left + width * (1 - OilVideo.smoothstep(u)), y: Y + 86 * u };
-            // The active tip travels to the next line without deselecting text.
-            box(edge.x - 10, edge.y - 30, 10, 60, accent);
-          } else distance -= back(i);
-        }
-        text(str, left, Y, 42, ink, "left", w - 84);
-      });
+      if (selection) {
+        const p = OilVideo.clamp(selection.progress);
+        const startY = y + 180 + 86 * first;
+        const endY = y + 180 + 86 * last;
+        const cx = left + widths[last] * p;
+        const cy = startY + (endY - startY) * p;
+        const active = first === last
+          ? first
+          : Math.min(last, Math.max(first, Math.round(first + (last - first) * p)));
+        edge = { x: cx, y: cy };
+        lines.forEach((str, i) => {
+          const Y = y + 180 + 86 * i;
+          if (i >= first && i < active) {
+            if (widths[i] > 0) box(left, Y - 30, widths[i], 60, accent);
+          } else if (i === active) {
+            const fill = Math.min(widths[i], Math.max(0, cx - left));
+            if (fill > 0) box(left, Y - 30, fill, 60, accent);
+          }
+          text(str, left, Y, 42, ink, "left", w - 84);
+        });
+      } else {
+        lines.forEach((str, i) => {
+          text(str, left, y + 180 + 86 * i, 42, ink, "left", w - 84);
+        });
+      }
       if (edge) {
         const m = origin.multiply(c.getTransform());
         selection.lock(m.a * edge.x + m.c * edge.y + m.e,
