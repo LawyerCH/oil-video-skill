@@ -104,7 +104,7 @@ void main(){
         u.angle,
         ...[p.yaw, p.pitch, p.roll].map((x) => (x * Math.PI) / 180),
       );
-      g.uniform1f(u.zoom, p.zoom);
+      g.uniform1f(u.zoom, 1);
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     };
@@ -142,21 +142,25 @@ void main(){
     canvas.dataset.renderer = gl ? "webgl2" : "2d";
     return (t, tl, paint, fps = 60) => {
       const motion = tl.slideVelocity?.(t) ?? { x: 0, y: 0 };
-      const speed = Math.hypot(motion.x, motion.y) / fps;
+      const speed = Math.hypot(motion.x, motion.y) * tl.camera(t).zoom / fps;
       const offsets = shutter(t, tl.camera, fps, tl.blurring?.(t), gl ? speed : speed * 3);
       const step = offsets[3] ?? 0;
-      const travel = { x: motion.x * step, y: motion.y * step };
+
       offsets.forEach((dt, i) => {
         const time = Math.max(0, Math.min(tl.duration, t + dt)),
           p = tl.camera(time);
         ctx.save();
         ctx.fillStyle = "white";
         ctx.fillRect(0, 0, plate.width, plate.height);
-        ctx.translate(pad, pad);
+        // Centre the optical axis on the overscanned plate even for off-axis closeups.
+        ctx.translate(plate.width / 2, plate.height / 2);
+        ctx.scale(p.zoom, p.zoom);
+        ctx.translate(-p.x, -p.y);
         paint(ctx, time, tl.at(time));
         ctx.restore();
-        p.x += pad;
-        p.y += pad;
+        const travel = { x: motion.x * step * p.zoom, y: motion.y * step * p.zoom };
+        p.x = plate.width / 2;
+        p.y = plate.height / 2;
         if (gl) output(plate, p, i, travel);
         else {
           flat.save();
@@ -168,7 +172,6 @@ void main(){
           flat.globalAlpha = 1 / (i + 1);
           flat.translate(W / 2, H / 2);
           flat.rotate((p.roll * Math.PI) / 180);
-          flat.scale(p.zoom, p.zoom);
           flat.drawImage(plate, -p.x, -p.y);
           flat.restore();
         }

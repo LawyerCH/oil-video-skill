@@ -26,7 +26,7 @@ test("Chrome drags the demo I-beam diagonally top-left to bottom-right aligned w
       if (h === 60) highlights.push({ x, y, w, m, right: m.transformPoint({ x: x + w, y: y + 30 }) });
     });
     observe("fillText", (m, str, x, y) => {
-      if (x === 134 && y >= 680) rows.push({ m, x, y });
+      if (x === 134 && y === 680) rows.push({ m, x, y });
     });
     observe("moveTo", (m, x, y) => {
       if (x === 0 && y === -26) stem = m.transformPoint({ x: 0, y: 0 });
@@ -37,7 +37,8 @@ test("Chrome drags the demo I-beam diagonally top-left to bottom-right aligned w
       rows = [];
       highlights = [];
       draw(i / 60);
-      const { m, x, y } = rows[0];
+      // Match the stem and highlight from the final shutter tap.
+      const { m, x, y } = rows.at(-1);
       const inv = m.inverse();
       const localStem = inv.transformPoint(stem);
       const lastH = highlights.at(-1);
@@ -102,4 +103,80 @@ test("Chrome keeps the rotated card under the hand and titles are opt-in", async
   assert.deepEqual(result.words, ["复制", "正文", "摘录", "复制", "正文"]);
   t.diagnostic("maximum grip error " + result.max + " px");
   assert.ok(result.max < 0.001);
+});
+
+test("Chrome zooms the vector plate once, preserving hit tests, grip and design bounds", async (t) => {
+  const errors = [];
+  const browser = await launch(errors);
+  t.after(browser.close);
+  for (const name of ["motion", "timeline", "camera", "stage", "cursors"])
+    await browser.evaluate(await readFile("engine/" + name + ".js", "utf8"));
+  const samples = await browser.evaluate(`[true, false].map(flat => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const render = OilVideo.camera(canvas, 640, 480, flat);
+    const timeline = OilVideo.timeline(3, 640, 480)
+      .focus(0, { x: 200, y: 180, zoom: 2 })
+      .click(0.5, 200, 180)
+      .drag("card", { start: 1, end: 2, from: { x: 5, y: 20 },
+        to: { x: 410, y: 230 }, anchor: { x: 42, y: 20 } });
+    timeline.drift = 0;
+    const warnings = [], scales = [], results = { warnings, scales };
+    render(0.6, timeline, (ctx, time, state) => {
+      const base = ctx.getTransform();
+      const s = OilVideo.stage(ctx, undefined, {
+        width: 640, height: 480, warn: m => warnings.push(m)
+      }, 640, 480, state.rings);
+      results.zoom = base.a;
+      results.expected = timeline.camera(time).zoom;
+      ctx.save();
+      ctx.translate(200, 180);
+      ctx.rotate(0.65);
+      const rect = ctx.roundRect;
+      ctx.roundRect = function(...args) {
+        const m = this.getTransform();
+        scales.push(Math.hypot(m.a, m.b) / base.a);
+        return rect.apply(this, args);
+      };
+      s.button(-80, -30, 160, 60, "A");
+      s.button(-80, 40, 160, 60, "B");
+      ctx.roundRect = rect;
+      ctx.restore();
+      s.box(500, 300, 100, 100, "black");
+      s.box(630, 200, 20, 20, "black");
+      s.text("long compressed", 250, 240, 42, "black", "left", 32);
+    });
+    render(1.5, timeline, (ctx, time, state) => {
+      const base = ctx.getTransform();
+      const drag = state.drag("card");
+      const target = base.transformPoint(state.cursor);
+      OilVideo.stage(ctx).draggable(drag, () => {
+        const m = ctx.getTransform(), grip = m.transformPoint(drag.anchor);
+        results.error = Math.hypot(grip.x - target.x, grip.y - target.y);
+        results.lift = Math.hypot(m.a, m.b) / base.a;
+      });
+      ctx.fillStyle = "black";
+      ctx.fillRect(180, 160, 40, 40);
+    });
+    const read = document.createElement("canvas");
+    read.width = 640;
+    read.height = 480;
+    const ctx = read.getContext("2d");
+    ctx.drawImage(canvas, 0, 0);
+    results.span = [275, 285, 355, 365].map(x => ctx.getImageData(x, 240, 1, 1).data[0]);
+    ctx.rotate = angle => { results.angle = angle; };
+    OilVideo.drawCursor(ctx, { x: 0, y: 0, vy: 100000 });
+    return results;
+  })`);
+  assert.deepEqual(errors, []);
+  for (const r of samples) {
+    assert.ok(Math.abs(r.zoom - r.expected) < 0.001);
+    assert.deepEqual(r.span, [255, 0, 0, 255]);
+    assert.ok(Math.abs(r.scales[0] - 0.94) < 0.001);
+    assert.ok(Math.abs(r.scales[1] - 1) < 0.001);
+    assert.ok(r.error < 0.001 && Math.abs(r.lift - 1.03) < 0.001);
+    assert.deepEqual(r.warnings, ["out of bounds: box 630,200", "compressed text: long compressed"]);
+    assert.ok(r.angle < -0.35 && r.angle > -0.39);
+  }
 });

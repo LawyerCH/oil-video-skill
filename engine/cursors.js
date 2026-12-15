@@ -9,6 +9,7 @@
       x,
       y,
       vx = 0,
+      vy = 0,
       type = "arrow",
       opacity = 1,
       hand = false,
@@ -58,7 +59,7 @@
       ctx.restore();
       return;
     }
-    ctx.rotate(-0.23 * Math.tanh(vx / 1550));
+    ctx.rotate(-0.38 * Math.tanh((vx + 0.55 * vy) / 1550));
     const s = size * (1 - 0.19 * press);
     ctx.scale(s, s);
     ctx.shadowColor = "#0006";

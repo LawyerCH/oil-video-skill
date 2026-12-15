@@ -79,7 +79,7 @@ test("lookahead, drift, explicit shutter and overlap are deterministic", () => {
   const tl = M.timeline(5).focus(1, { x: 800 })
     .scene(0, "a").scene(2, "b", { duration: 1 }).blur(4, 4.5);
   assert.ok(Math.abs(tl.camera(1).x - 800) < 15);
-  assert.notEqual(tl.camera(3).y, tl.camera(3.5).y);
+  assert.ok(tl.camera(3).x < tl.camera(3.5).x);
   const { dx, dy, u } = tl.at(2.5).scene().slide;
   assert.equal(dx, 1152);
   assert.equal(dy, 0);
@@ -161,4 +161,82 @@ test("idle cursor fades and wakes for a button with a clear lower-right hit poin
   assert.equal(tl.at(1.5).hideCursor, true);
   assert.equal(tl.at(2.2).cursor.opacity, 0);
   assert.equal(tl.at(3).cursor.opacity, 1);
+});
+
+test("follow-through is bounded, directional and continuous at handoff", () => {
+  const tl = M.timeline(12).focus(1, { x: 820, y: 600, zoom: 1.4 }).focus(6, { x: 460 });
+  const a = tl.camera(1.6), b = tl.camera(4);
+  assert.ok(a.x > 820 && b.x > a.x && b.x < 900);
+  assert.ok(b.y < a.y && b.zoom > a.zoom);
+  assert.ok(tl.camera(9).x < 460);
+  const t = 6 - tl.lookahead, h = 1e-6;
+  const v = (s) => (tl.camera(s + h).x - tl.camera(s).x) / h;
+  assert.ok(Math.abs(v(t) - v(t - h)) < 0.1);
+  tl.drift = 0;
+  assert.equal(tl.camera(5).x, 820);
+});
+
+test("click approach peaks at impact and returns to the authored camera", () => {
+  const tl = M.timeline(3, 800, 600).click(1, 700, 100);
+  assert.deepEqual(tl.camera(0.7), tl.camera(1.5));
+  assert.equal(tl.camera(1).x, 451);
+  assert.equal(tl.camera(1).y, 266);
+  assert.equal(tl.camera(1).zoom, 1.07);
+  assert.ok(tl.camera(0.85).zoom > 1 && tl.camera(1.25).zoom < 1.07);
+});
+
+test("slide accelerates into a whip, then depth fades in place with one sound each", () => {
+  const tl = M.timeline(6).scene(0, "a").scene(1, "b", { duration: 1 })
+    .scene(3, "c", { direction: "in", duration: 1 }).scene(4, "d", { wash: true });
+  const u = (v) => tl.at(1 + v).scene().slide.u;
+  assert.ok(u(0.2) < 0.06 && u(0.5) - u(0.35) > 0.4 && u(0.8) > 0.95);
+  assert.ok(Math.abs(tl.slideVelocity(1.44).x) > 3000);
+  assert.deepEqual(tl.slideVelocity(3.2), { x: 0, y: 0 });
+  assert.deepEqual(tl.exportAudioPlan().events.map(e => e.type), ["sheet", "sheet", "sheen", "sheen"]);
+  const { ctx } = drawing();
+  const scales = [];
+  ctx.scale = x => scales.push(x);
+  M.stage(ctx).scenes(tl.at(3.1), { b() {}, c() {} });
+  assert.ok(scales[0] > 1 && scales[1] < 1);
+  assert.ok(tl.at(3.2).hideCursor);
+});
+
+test("vertical cursor has early travel and a decaying bounded tilt", () => {
+  const tl = M.timeline(2).cursor([{ t: 0, x: 10, y: 0 }, { t: 1, x: 10, y: 1000, cy: 500 }]);
+  assert.ok(tl.at(0.5).cursor.y > 640);
+  const c = tl.at(0.25).cursor;
+  assert.equal(c.vx, 0);
+  assert.ok(c.vy > 0 && tl.at(1.02).cursor.vy !== 0);
+  assert.equal(tl.at(1.1).cursor.vy, 0);
+});
+
+test("wash advances diagonally with irregular outliers and no 97-row repeat", () => {
+  const { ctx, pixels } = drawing();
+  M.stage(ctx).pixelWash(0.5, 200, 4000);
+  const set = new Set(pixels.map(([x, y]) => x + "," + y));
+  const filled = (i, j) => Number(set.has(i * 10 + "," + j * 10));
+  let horizontal = 0, vertical = 0, changed = 0, outliers = 0;
+  for (let i = 0; i < 20; i++) {
+    for (let j = 0; j < 400; j++) {
+      horizontal += filled(i, j) * (i < 10 ? 1 : -1);
+      vertical += filled(i, j) * (j < 200 ? 1 : -1);
+      if (j < 303) changed += Math.abs(filled(i, j) - filled(i, j + 97));
+      if (i > 16 && j > 320) outliers += filled(i, j);
+    }
+  }
+  assert.ok(horizontal > vertical && vertical > 500 && changed > 500 && outliers > 0);
+});
+
+test("key variations are repeatable and explicit pitches rise in semitones", () => {
+  const tl = M.timeline(4).sound("key", 0, { count: 3 })
+    .sound("key", 1, { freq: 440, count: 3, interval: 0.25, rise: 12 });
+  const { events } = tl.exportAudioPlan();
+  assert.deepEqual(tl.exportAudioPlan().events, events);
+  assert.notEqual(events[0].freq, events[1].freq);
+  assert.notEqual(events[0].gain, events[1].gain);
+  assert.deepEqual(events.slice(3).map(e => [e.t, e.freq]), [[1, 440], [1.25, 880], [1.5, 1760]]);
+  const keys = M.timeline(3).sound("key", 0, { count: 12, rise: 1 }).exportAudioPlan().events;
+  assert.ok(keys.slice(1).every((e, i) => e.freq > keys[i].freq));
+  assert.throws(() => tl.sound("key", 1, { count: Infinity }));
+  assert.throws(() => tl.sound("key", 3.9, { count: 3 }));
 });

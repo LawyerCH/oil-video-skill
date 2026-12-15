@@ -1,5 +1,5 @@
 (() => {
-  const { lerp, quadBezier, velocityCurve, springStep, recoil, clamp } =
+  const { lerp, quadBezier, velocityCurve, springStep, smoothstep, clamp } =
     OilVideo;
   function timeline(duration, width = 1152, height = 1536) {
     if (![duration, width, height].every((v) => Number.isFinite(v) && v > 0))
@@ -16,10 +16,8 @@
       pitch: 0,
       yaw: 0,
     };
-    // Stop the spring at its first peak, normalizing both endpoints.
-    const frequency = Math.PI / Math.sqrt(1 - 0.65 ** 2);
-    const travel = (u) => springStep(clamp(u), frequency, 0.65) /
-      springStep(1, frequency, 0.65);
+    const travel = OilVideo.bezier(0.67, 0, 0.18, 1);
+    const glide = OilVideo.bezier(0.28, 0, 0.24, 1);
     const scenes = [],
       focuses = [],
       points = [],
@@ -36,7 +34,7 @@
       if (!a || t < a.t) return null;
       for (const b of points.slice(1)) {
         if (t < b.t) {
-          const u = velocityCurve((t - a.t) / (b.t - a.t));
+          const u = glide((t - a.t) / (b.t - a.t));
           return {
             x: quadBezier(a.x, b.cx ?? lerp(a.x, b.x, 0.63), b.x, u),
             y: quadBezier(a.y, b.cy ?? lerp(a.y, b.y, 0.24), b.y, u),
@@ -79,6 +77,7 @@
         return {
           x, y, dx: x - from.x, dy: y - from.y, active, landed,
           anchor: { ...anchor },
+          lift: lift * (1 - smoothstep((this.time - end) / 0.2)),
           rotation: rotation * lift * (1 - springStep(this.time - end, 18, 0.74)),
         };
       },
@@ -89,7 +88,9 @@
         if (this.time >= end) return { name };
         const previous = scenes[i - 1].name;
         if (wash) return { name: this.time < (start + end) / 2 ? previous : name };
-        const u = travel((this.time - start) / (end - start));
+        const progress = (this.time - start) / (end - start);
+        if (!dx && !dy) return { name, previous, depth: progress };
+        const u = travel(progress);
         return { name, previous, slide: { dx, dy, u } };
       },
       selection(id) {
@@ -163,12 +164,13 @@
           const mid = (start + end) / 2;
           if (wash) {
             tl.wash(start, mid).wash(mid, end, { reverse: true });
-          } else {
+          } else if (direction !== "in") {
             const delta = { left: [width, 0], right: [-width, 0], up: [0, height], down: [0, -height] };
             if (!Object.hasOwn(delta, direction)) throw RangeError("invalid scene direction");
             [dx, dy] = delta[direction];
             tl.blur(start, end);
           }
+          if (!wash) tl.sound("sheet", start + length * 0.24);
           tl.hideCursor(start, end);
         }
         scenes.push({ start, end, name, wash, dx, dy });
@@ -197,7 +199,23 @@
         return tl;
       },
       sound(type, t, opts = {}) {
-        events.push({ pan: 0, ...opts, type, t });
+        const { count = 1, interval = 0.08, rise = 0, ...voice } = opts;
+        if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(interval) ||
+            interval <= 0 || !Number.isFinite(rise))
+          throw RangeError("invalid sound sequence");
+        if (count > 1) checkTime(t + (count - 1) * interval);
+        for (let i = 0; i < count; i++) {
+          const e = { pan: 0, ...voice, type, t: t + i * interval };
+          if (type === "key" && e.freq == null) {
+            const n = events.length + 1;
+            // Keep adjacent notes ordered even on a narrow pitch staircase.
+            const cents = rise ? Math.min(25, Math.abs(rise) * 40) : 280;
+            e.freq = 960 * 2 ** (cents * Math.sin(n * 2.4) / 1200);
+            e.gain = (e.gain ?? 1) * (1 + 0.12 * Math.cos(n * 1.7));
+          }
+          if (rise) e.freq = (e.freq ?? 740) * 2 ** (i * rise / 12);
+          events.push(e);
+        }
         return tl;
       },
       focus(t, target) {
@@ -263,24 +281,28 @@
       },
       camera(t) {
         const p = { ...start };
+        // Each new spring absorbs the previous follow-through without a velocity cut.
+        const tail = {};
         for (const { t: s, prev, to } of focuses) {
-          const lead = Math.min(tl.lookahead, s);
-          if (s > t + lead) break;
-          const u = s === 0 ? 1 : springStep(t - s + lead, 15, 0.83);
-          for (const k in start)
-            p[k] +=
-              u *
-              (k === "zoom" ? Math.log(to.zoom / prev.zoom) : to[k] - prev[k]);
+          const age = t - s + Math.min(tl.lookahead, s);
+          if (age < 0) break;
+          const u = s === 0 ? 1 : springStep(age, 15, 0.83);
+          const tau = Math.max(0, age - (s === 0 ? 0 : 0.23));
+          const push = tl.drift * 0.29 * smoothstep(tau / 0.15) * (1 - Math.exp(-tau / 1.5));
+          for (const k in start) {
+            const delta = k === "zoom" ? Math.log(to.zoom / prev.zoom) : to[k] - prev[k];
+            p[k] += u * delta;
+            tail[k] = (tail[k] ?? 0) * (1 - u) + push * delta;
+          }
         }
-        const breath = tl.drift * Math.min(1, focuses.length);
-        p.x += breath * 5 * Math.sin(1.77 * t);
-        p.y += breath * 7 * Math.sin(1.33 * t);
-        p.roll += breath * 0.38 * Math.sin(2.07 * t);
-        p.zoom = Math.exp(p.zoom - 1 + breath * 0.008 * Math.sin(1.52 * t));
+        for (const k in tail) p[k] += tail[k];
+        p.zoom = Math.exp(p.zoom - 1);
         for (const c of clicks) {
-          const r = recoil(t - c.t);
-          p.zoom *= 1 + 0.018 * r;
-          p.y += 4 * r;
+          const age = t - c.t;
+          const weight = 1 - smoothstep(Math.abs(age) / (age < 0 ? 0.3 : 0.5));
+          p.x = lerp(p.x, c.x, 0.17 * weight);
+          p.y = lerp(p.y, c.y, 0.17 * weight);
+          p.zoom *= 1 + 0.07 * weight;
         }
         return p;
       },
@@ -290,9 +312,15 @@
         const rings = clicks
           .filter((e) => t >= e.t && t - e.t < 0.46)
           .map((e) => ({ ...e, age: t - e.t }));
-        if (c)
+        if (c) {
+          const lag = 0.048;
+          const prev = sample(t - lag) ?? points[0];
+          const older = sample(t - 2 * lag) ?? points[0];
+          const inertia = (k) => ((c[k] - prev[k]) +
+            0.35 * (c[k] - 2 * prev[k] + older[k])) / lag;
           Object.assign(c, {
-            vx: (sample(t + 0.008).x - c.x) / 0.008,
+            vx: inertia("x"),
+            vy: inertia("y"),
             opacity: drag ? visible(t) : opacity(t),
             hand: drag,
             press: drag
@@ -302,6 +330,7 @@
                   ...rings.map((r) => Math.sin(Math.PI * clamp(r.age / 0.21))),
                 ),
           });
+        }
         return Object.assign(Object.create(methods), {
           time: t,
           hideCursor: hidden.some((range) => inside(t, range)),

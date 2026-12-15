@@ -2,9 +2,9 @@
   const ink = "#070809",
     white = "#ffffff";
   const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
-  function stage(c, accent = "#00C4FF", bounds, width = 1152, height = 1536) {
+  function stage(c, accent = "#00C4FF", bounds, width = 1152, height = 1536, rings = []) {
     // Sheet-only checks in design coordinates, before the camera crops the plate.
-    let inspecting = true;
+    let inspecting = true, entry = 1, shadow = 0;
     const origin = c.getTransform().inverse();
     function inspect(x, y, w, h, label) {
       if (!inspecting) return;
@@ -25,7 +25,16 @@
       c.fillStyle = color;
       c.beginPath();
       c.roundRect(x, y, w, h, r);
-      c.fill();
+      // Only the card background casts a shadow, never its contents.
+      if (shadow) {
+        c.save();
+        c.shadowColor = "rgba(7,8,9," + 0.36 * shadow + ")";
+        c.shadowOffsetY = 26 * shadow;
+        c.shadowBlur = 36 * shadow;
+        shadow = 0;
+        c.fill();
+        c.restore();
+      } else c.fill();
     };
     const line = (x, y, X, Y, color, width = 2) => {
       c.strokeStyle = color;
@@ -93,8 +102,14 @@
     }
     function badge(str, x, y, size = 52) {
       const w = [...str].length * size + 36;
+      c.save();
+      c.beginPath();
+      c.rect(x, y, w * OilVideo.smoothstep(entry * 1.4), size * 1.35);
+      c.clip();
       box(x, y, w, size * 1.35, accent);
+      c.globalAlpha *= OilVideo.smoothstep((entry - 0.24) / 0.76);
       text(str, x + w / 2, y + size * 0.72, size, ink, "center", w - 24, 900);
+      c.restore();
     }
     function arrow(x, y, w, color = ink) {
       line(x, y, x + w, y, color, 5);
@@ -131,14 +146,34 @@
           X,
           targetY,
         );
-        c.strokeStyle = u > i ? accent : "#ffffff45";
+        const progress = OilVideo.clamp(u - i);
+        c.strokeStyle = "#ffffff45";
         c.lineWidth = 4;
         c.stroke();
+        if (progress > 0) {
+          c.save();
+          const length = Math.hypot(w - 244, targetY - Y);
+          c.setLineDash([length * progress * 1.2, length * 2]);
+          c.strokeStyle = accent;
+          c.stroke();
+          if (progress < 1) {
+            c.setLineDash([18, length * 2]);
+            c.lineDashOffset = 18 - length * progress * 1.2;
+            c.strokeStyle = white;
+            c.stroke();
+          }
+          c.restore();
+        }
         box(x, Y - 42, 244, 84, white, 13);
         text(labels[i], x + 26, Y, 34, ink, "left", 148);
         if (u > i) {
-          box(x + 180, Y - 21, 42, 42, accent, 21);
-          check(x + 201, Y);
+          const pop = OilVideo.springStep(progress, 12, 0.62);
+          c.save();
+          c.translate(x + 201, Y);
+          c.scale(pop, pop);
+          box(-21, -21, 42, 42, accent, 21);
+          check(0, 0);
+          c.restore();
         }
       }
     }
@@ -165,11 +200,29 @@
           550,
           "Menlo,monospace",
         );
+        if (i === Math.floor(count))
+          box(x + 127 + Math.min(c.measureText(part).width, w - 154), Y - 21, 4, 42, white);
       });
     }
     function button(x, y, w, h, label, color = accent, size = 42) {
+      c.save();
+      if (rings.length) {
+        const local = origin.multiply(c.getTransform()).inverse();
+        for (const ring of rings) {
+          if (ring.age >= 0.2) continue;
+          const hit = local.transformPoint(ring);
+          if (hit.x >= x && hit.x <= x + w && hit.y >= y && hit.y <= y + h) {
+            const scale = 1 - 0.06 * Math.sin(Math.PI * ring.age / 0.2);
+            c.translate(x + w / 2, y + h / 2);
+            c.scale(scale, scale);
+            c.translate(-x - w / 2, -y - h / 2);
+            break;
+          }
+        }
+      }
       box(x, y, w, h, color, 15);
       text(label, x + w / 2, y + h / 2, size, ink, "center", w * 0.68);
+      c.restore();
       return buttonPoint(x, y, w, h);
     }
     function promptCard(x, y, w, lines, { selection, title, copied = false } = {}) {
@@ -220,12 +273,16 @@
       arrow(x + w - 132, y + 180 + 86 * lines.length, 80);
       return hit;
     }
-    function draggable({ x, y, rotation, anchor }, draw) {
+    function draggable({ x, y, rotation, anchor, lift = 0 }, draw) {
       c.save();
       c.translate(x + anchor.x, y + anchor.y);
       c.rotate(rotation);
+      c.scale(1 + 0.03 * lift, 1 + 0.03 * lift);
+      const saved = shadow;
+      shadow = lift;
       c.translate(-anchor.x, -anchor.y);
       draw();
+      shadow = saved;
       c.restore();
     }
     function enter(t, start, draw, { x = width / 2, y = height / 2, rise = 54 } = {}) {
@@ -236,12 +293,31 @@
       c.translate(x, y + rise * rest);
       c.scale(1 - 0.045 * rest, 1 - 0.045 * rest);
       c.translate(-x, -y);
+      const saved = entry;
+      entry = OilVideo.clamp((t - start) / 0.28);
       draw();
+      entry = saved;
       c.restore();
     }
     function scenes(state, views) {
       const draw = (name) => views[name](api, state.time, state, c, width, height);
-      const { name, previous, slide } = state.scene();
+      const { name, previous, slide, depth } = state.scene();
+      if (depth != null) {
+        const fade = OilVideo.smoothstep(depth / 0.4);
+        function plane(key, scale, opacity) {
+          if (!opacity) return;
+          c.save();
+          c.globalAlpha *= opacity;
+          c.translate(width / 2, height / 2);
+          c.scale(scale, scale);
+          c.translate(-width / 2, -height / 2);
+          draw(key);
+          c.restore();
+        }
+        plane(previous, 1 + 0.08 * fade, 1 - fade);
+        plane(name, 0.9 + 0.1 * OilVideo.springStep(depth, 12, 0.7), fade);
+        return;
+      }
       if (!slide) return draw(name);
       function layer(key, v) {
         c.save();
@@ -263,8 +339,11 @@
       const phase = OilVideo.clamp(u);
       for (let i = -5; i < W / d + 5; i++)
         for (let j = -5; j < H / d + 5; j++) {
-          const jitter = ((i * 71 + j * 31 + i * j * 17 + 65536) % 97) / 97;
-          const threshold = 0.69 * OilVideo.clamp((j + 0.5) * d / H) + 0.31 * jitter;
+          const hash = Math.sin(i * 43.371 + j * 77.719 + 1.53) * 38129.21;
+          const noise = hash - Math.floor(hash);
+          const x = OilVideo.clamp((i + 0.5) * d / W);
+          const y = OilVideo.clamp((j + 0.5) * d / H);
+          const threshold = noise < 0.05 ? noise * 20 : 0.45 * x + 0.25 * y + 0.3 * noise;
           const filled = phase === 1 || phase > threshold;
           if (filled !== reverse) c.fillRect(i * d, j * d, d + 1, d + 1);
         }
@@ -335,7 +414,7 @@
             width: tl.width,
             height: tl.height,
             warn: (message) => warnings.add(message),
-          }, tl.width, tl.height);
+          }, tl.width, tl.height, state.rings);
           draw(s, time, state, c, tl.width, tl.height);
           if (state.cursor && !state.hideCursor)
             OilVideo.drawCursor(c, {

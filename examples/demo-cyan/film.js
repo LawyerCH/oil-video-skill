@@ -29,24 +29,29 @@ focus(0.22, 576, 768, 1, -2, 2, 2);
 focus(1.35, 576, 768, 1.22, 5, -9, 14);
 focus(app + 0.36, 430, 819, 1.27, -7, 12, -18);
 focus(3.63, 576, 750, 1, 3, 3, 6);
+focus(ready, 658, 784, 1.09, -7, 9, -14);
 focus(flow + 0.23, 576, 747, 1, -3, -5, -7);
 focus(grab - 0.02, 751, 819, 1.23, 8, -11, 17);
+focus(release - 0.18, 789, 733, 1.26, -3, -4, 10);
 focus(debug + 0.13, 576, 750, 1, -4, 7, -8);
+focus(debug + 0.82, 484, 786, 1.13, 4, -5, 10);
 focus(fix, 576, 744, 1.03, -1, 1, 2);
+focus(fix + 0.65, 627, 804, 1.07, -8, 11, -15);
 focus(coding + 0.18, 576, 768, 1.16, 4, 7, 10);
 focus(editor + 0.2, 576, 743, 1, -3, 5, -8);
+focus(12.44, 473, 660, 1.16, 3, -4, 7);
 focus(13.06, 510, 860, 1.18, 5, -10, 12);
 focus(promptStart + 0.18, 576, 751, 1, 3, 5, 6);
+focus(select + 0.11, 435, 724, 1.18, -4, 8, -9);
+focus(select + 0.83, 501, 825, 1.24, 2, 4, 6);
 focus(16.26, 788, 690, 1.57, -5, 10, -12);
 focus(wash + 0.17, 576, 768, 1, 0, 0, 0);
 focus(revealed, 576, 768, 1, -4, 2, -4);
 tl.scene(0, "title")
-  .scene(intro - 0.19, "zero", { duration: 0.46 })
-  .scene(app - 0.26, "application", { direction: "up" })
+  .scene(app - 0.26, "application", { direction: "in" })
   .scene(flow - 0.26, "synthesis")
-  .scene(debug - 0.26, "debugging")
-  .scene(coding - 0.26, "label", { duration: 0.56, direction: "up" })
-  .scene(editor - 0.24, "code", { direction: "up" })
+  .scene(debug - 0.26, "debugging", { direction: "up" })
+  .scene(coding - 0.26, "code", { duration: 0.56, direction: "in" })
   .scene(promptStart - 0.26, "prompt", { direction: "up" })
   .scene(wash, "ending", { wash: true, duration: revealed - wash });
 tl.hideCursor(coding - 0.23, select - 0.24)
@@ -90,15 +95,12 @@ tl.cursor([
   .click(fix, 575, 819)
   .click(copy, copyPoint.x, copyPoint.y)
   .click(finish, 792, 905)
-  .sound("key", 0.24)
-  .sound("key", 0.37)
-  .sound("sheet", app)
+  .sound("key", 0.24, { count: 2, interval: 0.13 })
+  .sound("tone", app + 0.1, { count: 3, interval: 0.11, rise: 3, gain: 0.42 })
+  .sound("tone", flow + 0.28, { count: 3, interval: 1 / 3.6, rise: 2, gain: 0.48 })
+  .sound("key", wash, { count: 12, interval: 0.052, gain: 0.38, rise: 1 })
   .sound("tone", ready + 0.18)
-  .sound("sheet", flow)
-  .sound("sheet", debug)
   .sound("tone", fix + 0.12, { freq: 940 })
-  .sound("sheet", editor)
-  .sound("sheet", promptStart)
   .sound("slide", select, {
     duration: selected - select,
     pan: -0.6,
@@ -117,14 +119,7 @@ const lines = [
 ];
 const typing = editor + 0.16,
   interval = 0.29;
-lines.forEach((_, i) => {
-  for (let j = 0; j < 3; j++)
-    tl.sound("key", typing + i * interval + j * 0.078, {
-      pan: i * 0.12 - 0.4,
-      freq: 670 + ((i * 7 + j * 3) % 11) * 49,
-      gain: 0.64,
-    });
-});
+tl.sound("key", typing, { count: lines.length * 4, interval: interval / 4, gain: 0.58 });
 window.sheetTimes = [
   1.06, 2.14, 3.44, 4.78, 6.29, 7.25, 8.93, 10.18, 11.34, 12.77, 13.78, 15.57,
   16.54, 17.78, 18.53, 19.52,
@@ -205,7 +200,11 @@ mount({
       guide(92, 412, 968, 716);
     }
     function title() {
+      const change = ramp(intro - 0.18, 0.25);
       const gap = 230 * (1 - pop(0));
+      c.save();
+      c.globalAlpha *= 1 - change;
+      c.translate(0, -74 * change);
       c.save();
       c.beginPath();
       c.rect(200, 650, 190 + 620 * ramp(0.2, 0.39), 230);
@@ -213,6 +212,8 @@ mount({
       brand(768);
       c.restore();
       guide(204 - gap, 672 - gap, 744 + 2 * gap, 192 + 2 * gap);
+      c.restore();
+      s.enter(t, intro - 0.06, () => number(false));
     }
     function application() {
       frame("声纹工坊   /   新建作品", false);
@@ -232,7 +233,7 @@ mount({
           text(str, 222, y, 36);
         });
       });
-      s.button(...runBox, t < run ? "运行应用" : t < ready ? "生成中…" : "✓ 已生成");
+      s.button(...runBox, t < run + 0.075 ? "运行应用" : t < ready ? "生成中…" : "✓ 已生成");
       const u = ramp(run, ready - run);
       if (t < ready + 0.09) {
         c.save();
@@ -246,7 +247,10 @@ mount({
     }
     function synthesis() {
       frame("音轨合成器");
+      c.save();
+      c.globalAlpha *= 1 - ramp(grab - 0.32, 0.18);
       badge("多轨合成", 92, 300);
+      c.restore();
       // Fix the join to the left midpoint of the stationary back card.
       const layerAngle = (i) => ((i * 4 - 3) * Math.PI) / 180;
       const tilt = layerAngle(2);
@@ -274,7 +278,10 @@ mount({
     }
     function debugging() {
       frame("交互调试");
+      c.save();
+      c.globalAlpha *= 1 - ramp(fix + 0.37, 0.18);
       badge(t < fix ? "连线错误" : "已修复", 92, 301);
+      c.restore();
       const u = ramp(fix, 0.46);
       const arc = Math.sin(Math.PI * u);
       const fit = 1 - 0.38 * arc;
@@ -307,6 +314,17 @@ mount({
       if (t < fix) box(559, 802, 34, 34, a, 17);
     }
     function code() {
+      const change = ramp(editor - 0.24, 0.29);
+      c.save();
+      c.translate(576, 768 - 420 * change);
+      c.scale(1 - change * 0.4, 1 - change * 0.4);
+      c.translate(-576, -768);
+      c.globalAlpha *= 1 - change;
+      number(true);
+      c.restore();
+      s.enter(t, editor - 0.1, editorPanel);
+    }
+    function editorPanel() {
       box(286, 297, 132, 92, a);
       text("AI", 352, 347, 70, k, "center");
       text("写代码", 444, 348, 82);
@@ -342,8 +360,8 @@ mount({
       arrow(736, 899, 131, t >= finish ? a : k);
     }
     s.scenes(state, {
-      title, zero: () => number(false), application, synthesis,
-      debugging, label: () => number(true), code, prompt, ending,
+      title, application, synthesis,
+      debugging, code, prompt, ending,
     });
   },
 });
