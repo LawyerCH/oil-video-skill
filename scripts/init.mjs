@@ -113,7 +113,9 @@ OilVideo.mount({
     const { label, start, end } = cues[i]
     const age = t - start
     const u = ease.snap((age - .32) / .55)
-    const v = ease.smooth(age / (end - start))
+    // Hold cue edges for reading while keeping short subtitle cues continuous.
+    const v = end - start < .5 ? ease.smooth(age / (end - start))
+      : ease.smooth((age - .10) / (end - start - .32))
     const [x, y] = shots[i % shots.length]
     const side = i % 2 ? 1 : -1
     const split = side > 0 ? .91 - .34 * v : .38 - .28 * v

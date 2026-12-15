@@ -28,13 +28,13 @@
       blurs = [],
       selections = new Map(),
       events = [];
-    const pan = (x) => 2 * clamp(x / width) - 1;
+    const pan = (x) => .5 * (clamp(x / width) - .5);
     function sample(t) {
       let a = points[0];
       if (!a || t < a.t) return null;
       for (const b of points.slice(1)) {
         if (t < b.t) {
-          const u = glide((t - a.t) / (b.t - a.t));
+          const u = (b.curve ?? glide)((t - a.t) / (b.t - a.t));
           return {
             x: quadBezier(a.x, b.cx ?? lerp(a.x, b.x, 0.63), b.x, u),
             y: quadBezier(a.y, b.cy ?? lerp(a.y, b.y, 0.24), b.y, u),
@@ -80,7 +80,7 @@
           press: smoothstep((this.time - t + 0.05) / 0.05) *
             (1 - smoothstep((this.time - t) / Math.min(0.09, end - t))),
           lift: lift * (1 - smoothstep((this.time - end) / 0.2)),
-          rotation: rotation * lift * (1 - springStep(this.time - end, 18, 0.74)),
+          rotation: d.swing ? d.swing(this.time - t) : rotation * lift * (1 - springStep(this.time - end, 18, 0.74)),
         };
       },
       scene() {
@@ -270,11 +270,13 @@
       },
       click(t, x, y, opts = {}) {
         tl.cursor([{ t, x, y }]);
-        clicks.push({ t, x, y });
-        const p = { pan: opts.pan ?? pan(x) };
-        return tl.sound("click", t, p).sound("bump", t, p);
+        clicks.push({ t, x, y, ring: opts.ring ?? true });
+        const p = { pan: opts.pan ?? pan(x), gain: opts.gain ?? 1, point: opts.pan == null ? { x, y } : null };
+        tl.sound("click", t, p);
+        // The sub layer stays central unless the author requests a particular pan.
+        return opts.bump === false ? tl : tl.sound("bump", t, { pan: opts.pan ?? 0, gain: p.gain });
       },
-      drag(id, { start: t, end, from, to, anchor, rotation = 0.09 }) {
+      drag(id, { start: t, end, from, to, anchor, rotation = 0.09, inertia = false, control, curve, gain = 1 }) {
         if (!id || !from || !to || !anchor ||
             ![from.x, from.y, to.x, to.y, anchor.x, anchor.y, rotation].every(Number.isFinite))
           throw RangeError("drag needs id, absolute from/to and local anchor");
@@ -284,12 +286,14 @@
             points.some((p) => p.t >= t && p.t <= end))
           throw RangeError("duplicate drag id or conflicting cursor path");
         const a = { t, x: from.x + anchor.x, y: from.y + anchor.y };
-        const b = { t: end, x: to.x + anchor.x, y: to.y + anchor.y };
+        const b = { t: end, x: to.x + anchor.x, y: to.y + anchor.y,
+          cx: control?.x, cy: control?.y, curve };
         tl.cursor([a, b]);
-        drags.push({ id, t, end, from: { ...from }, to: { ...to }, anchor: { ...anchor }, rotation });
-        return tl.sound("grab", t, { pan: pan(a.x) })
-          .sound("slide", t, { duration: end - t, pan: pan(a.x), endPan: pan(b.x) })
-          .sound("release", end, { pan: pan(b.x) });
+        const swing = inertia ? OilVideo.pendulum(age => sample(t + age), end - t, rotation) : null;
+        drags.push({ id, t, end, swing, from: { ...from }, to: { ...to }, anchor: { ...anchor }, rotation });
+        return tl.sound("grab", t, { gain, point: a, pan: pan(a.x) })
+          .sound("slide", t, { gain, follow: id, duration: end - t, pan: pan(a.x), endPan: pan(b.x) })
+          .sound("release", end, { gain, point: b, pan: pan(b.x) });
       },
       wash(t, end, opts = {}) {
         checkTime(t);
@@ -297,7 +301,10 @@
         if (!(end > t)) throw RangeError("invalid wash interval");
         tl.blur(t, end);
         washes.push({ ...opts, t, end });
-        return tl.sound(opts.sound ?? "sheen", t, { duration: end - t });
+        const side = opts.reverse ? .19 : -.19;
+        return opts.sound === false ? tl : tl.sound(opts.sound ?? "sheen", t, {
+          duration: end - t, pan: side, endPan: -side,
+        });
       },
       camera(t) {
         const p = { ...start };
@@ -336,7 +343,7 @@
       },
       at(t) {
         const c = sample(t),
-          drag = drags.some((d) => t >= d.t && t < d.end);
+          load = drags.find((d) => t >= d.t && t < d.end);
         const rings = clicks
           .filter((e) => t >= e.t && t - e.t < 0.46)
           .map((e) => ({ ...e, age: t - e.t }));
@@ -349,13 +356,13 @@
           Object.assign(c, {
             vx: inertia("x"),
             vy: inertia("y"),
-            opacity: drag ? visible(t) : opacity(t),
-            hand: drag,
-            press: drag
-              ? 1
+            opacity: load ? visible(t) : opacity(t),
+            hand: !!load,
+            press: load
+              ? .6 * smoothstep((t - load.t) / .048)
               : Math.max(
                   0,
-                  ...rings.map((r) => Math.sin(Math.PI * clamp(r.age / 0.21))),
+                  ...rings.map((r) => smoothstep(r.age / .047) * (1 - smoothstep((r.age - .047) / .094))),
                 ),
           });
         }
@@ -363,17 +370,37 @@
           time: t,
           hideCursor: hidden.some((range) => inside(t, range)),
           cursor: c,
-          rings,
+          rings: rings.filter(r => r.ring),
           washes: washes
             .filter((w) => t >= w.t && t <= w.end)
             .map((w) => ({ ...w, u: (t - w.t) / (w.end - w.t) })),
         });
       },
+      peakCuts: [],
+      trackCut(cut, subject) {
+        if (typeof subject !== "function") throw Error("peakCut needs a tracked point");
+        checkTime(cut.at);
+        tl.peakCuts.push({ cut, subject });
+        return tl;
+      },
       exportAudioPlan() {
         return {
           duration,
           masterGain: tl.masterGain,
-          events: events.map((e) => ({ ...e })).sort((a, b) => a.t - b.t),
+          events: events.map(({ point, follow, ...e }) => {
+            const projectPan = (p, time) => pan(OilVideo.project(p, tl.camera(time), width, height).x);
+            if (point) e.pan = projectPan(point, e.t);
+            if (follow) {
+              const n = Math.ceil(e.duration * 40);
+              e.panPath = Array.from({ length: n + 1 }, (_, i) => {
+                const time = e.t + e.duration * i / n;
+                return projectPan(sample(time), time);
+              });
+              e.pan = e.panPath[0];
+              e.endPan = e.panPath.at(-1);
+            }
+            return e;
+          }).sort((a, b) => a.t - b.t),
         };
       },
     };

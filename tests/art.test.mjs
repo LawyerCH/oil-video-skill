@@ -34,3 +34,29 @@ test("loop restores an unrelated starting pose and beats sort by start", () => {
   assert.ok(tl.auditFraming() > .4);
   assert.deepEqual(tl.beatPlan.map(b => b.kind), ["burst", "breath", "hold"]);
 });
+
+test("art families fail closed and require 1.50 scale for editorial and prism", () => {
+  assert.throws(() => audit({ family: "nope" }), /unknown art family/);
+  assert.throws(() => audit({ family: "constructor" }), /unknown art family/);
+  const frames = Array.from({ length: 120 }, () => new Uint8Array(5184));
+  for (const family of ["editorial", "prism"]) {
+    const check = n => audit({ frames, scale: [1, n], duration: 10, family, beatPlan: [] });
+    assert.ok(check(1.49).fail.includes("flatScale"));
+    assert.ok(!check(1.50).fail.includes("flatScale"));
+  }
+});
+
+test("burst uses rendered differences, peakCut measures within shots and rejects a stall or reversal", () => {
+  const frames = Array.from({ length: 120 }, (_, i) => new Uint8Array(5184).fill(i));
+  const plan = { frames, duration: 10, family: "white", scale: [1, 2], beatPlan: [{ t: 0, kind: "burst" }] };
+  assert.ok(audit(plan).fail.includes("burst"));
+  frames[7].fill(92);
+  assert.ok(!audit(plan).fail.includes("burst"));
+  const check = x => audit({ ...plan, peakCuts: [{ at: .5, frame: 30,
+    points: x.map(v => ({ x: v, y: 0 })) }] }).fail.includes("peakCut");
+  assert.equal(check([0, 4, 15, 600, 610]), false);
+  assert.equal(check([0, 4, 15, 600, 590]), true);
+  assert.equal(check([0, 4, 15, 600, 615]), true);
+  assert.equal(check([0, 20, 25, 600, 605]), true);
+  assert.equal(check([0, 0, 0, 600, 600]), true);
+});

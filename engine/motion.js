@@ -103,3 +103,87 @@
   });
 })();
 // @core-end
+
+// Discrete cut: the last outgoing exposure is one frame before the first incoming one.
+(() => {
+  const { ease, clamp, lerp, smoothstep } = OilVideo;
+  function peakCut({ at, out, in: enter, prep = .03, fps = 60 }) {
+    const directions = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+    const vector = Array.isArray(out?.dir) ? out.dir : directions[out?.dir];
+    if (!Array.isArray(vector) || vector.length !== 2 || !vector.every(Number.isFinite) || !Math.hypot(...vector))
+      throw RangeError("invalid peakCut direction");
+    if (![at, fps, out.dur, out.dist, enter?.dur, enter?.dist].every(n => Number.isFinite(n) && n > 0)
+      || !Number.isInteger(fps) || !Number.isFinite(prep) || !(prep >= 0 && prep < 1))
+      throw RangeError("invalid peakCut timing or distance");
+    const speedOut = 6.25 * out.dist / out.dur;
+    const speedIn = 6.25 * enter.dist / enter.dur;
+    if (speedIn / speedOut < .8 || speedIn / speedOut > 1.25)
+      throw RangeError("peakCut speed ratio outside 0.8–1.25");
+    const cutFrame = Math.round(at * fps);
+    const start = (cutFrame - 1) / fps - out.dur;
+    const dir = vector.map(v => v / Math.hypot(...vector));
+    const outU = t => t < start ? -prep * smoothstep(1 + (t - start) * fps / 7)
+      : ease.slam((t - start) / out.dur) - prep * (1 - smoothstep((t - start) / out.dur));
+    const inU = t => ease.snap((t - cutFrame / fps) / enter.dur);
+    function offset(t) {
+      const d = t < cutFrame / fps ? out.dist * outU(t) : enter.dist * (inU(t) - 1);
+      return { x: dir[0] * d, y: dir[1] * d };
+    }
+    return { at: cutFrame / fps, outU, inU, offset, cutFrame, speedOut, speedIn };
+  }
+
+  // Pre-integrate the angular response without putting the grip on a spring.
+  function pendulum(path, duration, bias = 0) {
+    const hz = 240, w = 6 * Math.PI;
+    const angles = new Float64Array(Math.ceil((duration + .85) * hz) + 1);
+    let v = 0, a = 0, last = path(0).x, speed = 0;
+    for (let i = 1; i < angles.length; i++) {
+      const t = i / hz, loaded = t <= duration;
+      const x = loaded ? path(t).x : last;
+      const vx = (x - last) * hz;
+      const target = loaded ? bias * smoothstep(t / .22) + .29 * Math.tanh((vx - speed) * hz / 13000) : 0;
+      v += (w * w * (target - a) - 2 * w * (loaded ? .72 : .56) * v) / hz;
+      a += v / hz;
+      angles[i] = a;
+      last = x;
+      speed = vx;
+    }
+    return t => {
+      const k = Math.max(0, t * hz), i = Math.floor(k);
+      return lerp(angles[i] ?? 0, angles[i + 1] ?? 0, k - i);
+    };
+  }
+
+  function bubbles({ items, pop, hold = .35, drop = .26, seed = 1, fps = 60 }) {
+    if (!items?.length || ![pop, hold, drop, fps, seed].every(Number.isFinite)
+      || hold < 0 || drop <= 0 || fps <= 0) throw RangeError("invalid bubbles");
+    let delay = 0;
+    const stack = [...items].sort((a, b) => b.weight - a.weight).map((item, i) => {
+      const start = pop + delay / fps;
+      delay += [5, 3, 6, 4][i % 4];
+      const angle = (2.5 + .5 * Math.sin(seed * 37 + i)) * Math.PI / 180;
+      // Drop the nearest (heaviest) tier first, with no labels below it to cross.
+      return { ...item, start, angle: i % 2 ? angle : -angle, x: i % 2 ? .62 : .39, y: items.length - i - 1 };
+    });
+    const release = stack.at(-1).start + .2 + hold;
+    return t => stack.map((b, i) => {
+      const age = t - release - Math.min(i * 3, 5) / fps;
+      const u = ease.slam(age / (drop * (1 + i * .08)));
+      return { ...b, scale: ease.pop((t - b.start) / .2), rotation: b.angle * (1 + u * 4),
+        fall: -8 * smoothstep(1 + age / .11) + 1650 * u, opacity: 1 - smoothstep((u - .1) / .3) };
+    });
+  }
+  // Same optical centre and yaw/pitch/roll order as the plate vertex shader.
+  function project(point, camera, width, height, flat = false) {
+    const x = (point.x - camera.x) * camera.zoom, y = (point.y - camera.y) * camera.zoom;
+    const rad = Math.PI / 180;
+    const yaw = flat ? 0 : camera.yaw * rad, pitch = flat ? 0 : camera.pitch * rad;
+    const roll = camera.roll * rad;
+    const a = x * Math.cos(yaw), b = y * Math.cos(pitch) + x * Math.sin(yaw) * Math.sin(pitch);
+    const z = y * Math.sin(pitch) - x * Math.sin(yaw) * Math.cos(pitch);
+    const k = 1 / (1 + z / (1.38 * Math.max(width, height)));
+    return { x: width / 2 + k * (a * Math.cos(roll) - b * Math.sin(roll)),
+      y: height / 2 + k * (b * Math.cos(roll) + a * Math.sin(roll)) };
+  }
+  Object.assign(OilVideo, { peakCut, pendulum, bubbles, project });
+})();

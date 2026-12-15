@@ -1,45 +1,10 @@
+import { biquad } from "./music.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const rate = 48000;
-const tau = Math.PI * 2;
 const decay = (t, seconds) => Math.exp(-t / seconds);
 const arch = (u) => Math.sin(Math.PI * u) ** 2;
-
-// Transposed direct form II. Recompute only when the centre frequency moves.
-// The high shelf uses a fixed -4 dB asymptote and a maximally flat slope.
-function biquad(type, frequency, q = Math.SQRT1_2) {
-  let last, b0, b1, b2, a1, a2;
-  let z1 = 0, z2 = 0;
-  return (x, hz = frequency) => {
-    if (hz !== last) {
-      last = hz;
-      const k = Math.tan(Math.PI * Math.min(20000, Math.max(10, hz)) / rate);
-      const k2 = k * k;
-      const norm = 1 / (1 + k / q + k2);
-      a1 = 2 * (k2 - 1) * norm;
-      a2 = (1 - k / q + k2) * norm;
-      if (type === "band") {
-        b0 = k / q * norm;
-        b1 = 0;
-        b2 = -b0;
-      } else if (type === "shelf") {
-        const g = 10 ** (-4 / 20);
-        const slope = Math.sqrt(2 * g) * k;
-        b0 = (g + slope + k2) * norm;
-        b1 = 2 * (k2 - g) * norm;
-        b2 = (g - slope + k2) * norm;
-      } else {
-        b0 = b2 = type === "low" ? k2 * norm : norm;
-        b1 = type === "low" ? 2 * b0 : -2 * b0;
-      }
-    }
-    const y = x * b0 + z1;
-    z1 = x * b1 - a1 * y + z2;
-    z2 = x * b2 - a2 * y;
-    return y;
-  };
-}
 
 // Four overlapping noise bands, with more gain at the slower poles.
 function pink(seed) {
@@ -55,92 +20,19 @@ function pink(seed) {
   };
 }
 
-// Analytic phase of an exponentially settling pitch, in seconds.
-function strike(t, from, to, settle) {
-  return Math.sin(tau * (to * t + (from - to) * settle * -Math.expm1(-t / settle)));
-}
-
-// Each factory owns its filter history. t is elapsed time, u is event progress.
+// Defaults are seconds, Hz, target peak before panning, attack and decay in seconds.
+// The first three modes share one noise excitation. No periodic click or bell layer.
 const voices = {
-  key: [0.085, 850, (f) => {
-    const cap = biquad("band", 2350, 1.8);
-    const hollow = biquad("band", f * 0.66, 5);
-    const rim = biquad("band", f * 1.42, 6);
-    return (t, u, x) => {
-      const force = x * decay(t, 0.009);
-      return 1.1 * cap(x) * decay(t, 0.0025)
-        + 2.9 * hollow(force) + 1.9 * rim(force)
-        + 0.19 * strike(t, f * 0.84, f * 0.61, 0.003) * decay(t, 0.012);
-    };
-  }],
-  click: [0.064, 105, (f) => {
-    const contact = biquad("band", 3450, 3.2);
-    return (t, u, x) => 3.4 * contact(x) * decay(t, 0.0016)
-      + 0.32 * strike(t, 2 * f, f, 0.006) * decay(t, 0.022);
-  }],
-  bump: [0.19, 56, (f) => (t) =>
-    (1 - decay(t, 0.0018)) * decay(t, 0.036)
-    * (0.41 * strike(t, 2.14 * f, f, 0.013) + 0.05 * Math.sin(tau * 42 * t))],
-  tone: [0.65, 740, (f) => {
-    const warm = biquad("low", 3400);
-    const width = biquad("low", 3400);
-    return (t, u, x, stereo) => {
-      const p = tau * f * t;
-      const attack = arch(0.5 * Math.min(1, t / 0.006));
-      const body = 0.225 * attack * decay(t, 0.12);
-      const upper = 0.6 * Math.sin(2.006 * p) + 0.33 * Math.sin(3.91 * p)
-        + 0.16 * Math.sin(5.18 * p);
-      stereo.side = width(body * 0.11 * (Math.sin(1.003 * p) - Math.sin(0.997 * p)));
-      return warm(body * (0.68 * Math.sin(p) + 0.52 * Math.sin(0.5 * p))
-        + attack * 0.225 * upper * decay(t, 0.035));
-    };
-  }],
-  grab: [0.15, 230, (f) => {
-    const felt = biquad("band", 720, 1.1);
-    return (t, u, x) => (1 - decay(t, 0.003)) * decay(t, 0.024)
-      * (0.29 * strike(t, f * 0.72, f, 0.019) + 0.42 * felt(x));
-  }],
-  release: [0.12, 185, (f) => {
-    const face = biquad("band", 960, 2.3);
-    const desk = biquad("band", 460, 2.7);
-    return (t, u, x) => {
-      const s = Math.max(0, t - 0.016);
-      return (1.55 * face(x) + 0.17 * strike(t, 2 * f, f, 0.005)) * decay(t, 0.008)
-        + (0.98 * desk(x) + 0.16 * strike(s, f, 0.7 * f, 0.01))
-          * (1 - decay(s, 0.001)) * decay(s, 0.018);
-    };
-  }],
-  glide: [0.42, 140, (f) => {
-    const wind = biquad("band", f, 1.25);
-    const soft = biquad("low", 750);
-    return (t, u, x) => arch(u) * (0.39 * soft(wind(x, f + 200 * arch(u) + 40 * u))
-      + 0.014 * Math.sin(tau * f * 0.56 * t));
-  }],
-  sheet: [0.32, 220, (f) => {
-    const page = biquad("band", f, 1.05);
-    const edge = biquad("band", 1200, 2);
-    const soft = biquad("low", 2450);
-    return (t, u, x) => {
-      const sweep = arch(u ** 1.35);
-      const flick = Math.exp(-(((u - 0.64) / 0.105) ** 2));
-      return soft(0.61 * sweep * page(x, f + 420 * sweep)
-        + 0.26 * flick * edge(x, 2100 - 1300 * u));
-    };
-  }],
-  sheen: [0.68, 460, (f) => {
-    const silk = biquad("band", 900, 1.5);
-    const soft = biquad("low", 2900);
-    return (t, u, x) => {
-      const p = tau * f * t;
-      const shimmer = Math.sin(p) + 0.52 * Math.sin(1.502 * p) + 0.26 * Math.sin(2.01 * p);
-      return arch(u) * soft(0.29 * silk(x, 900 + 1350 * u) + 0.022 * arch(u) * shimmer);
-    };
-  }],
-  slide: [0.4, 480, (f) => {
-    const touch = biquad("band", f, 3);
-    const soft = biquad("low", 1100);
-    return (t, u, x) => 0.32 * arch(u) * soft(touch(x, f + 210 * arch(u)));
-  }],
+  key:     [.092, 290, .27, .004, .018, 2200],
+  click:   [.094, 325, .33, .004, .017, 2300],
+  grab:    [.142, 265, .28, .006, .027, 2100],
+  release: [.154, 196, .35, .006, .032, 1720],
+  bump:    [.182, 125, .31, .007, .043, 1250],
+  tone:    [.240, 335, .23, .010, .059, 1900],
+  glide:   [.420, 310, .18, .060, 0, 2250],
+  sheet:   [.320, 515, .20, .060, 0, 2650],
+  sheen:   [.680, 470, .15, .060, 0, 2300],
+  slide:   [.400, 405, .13, .012, 0, 1980],
 };
 export function validate({ duration, events, masterGain = 1 }) {
   if (!Number.isFinite(masterGain) || masterGain < 0 || masterGain > 1)
@@ -153,81 +45,94 @@ export function validate({ duration, events, masterGain = 1 }) {
     if (!Object.hasOwn(voices, e.type)) throw Error("unknown sound: " + e.type);
     for (const k of ["pan", "endPan", "duration", "gain", "freq"])
       if (k in e && !Number.isFinite(e[k])) throw Error("invalid " + k);
-    if (e.duration <= 0 || Math.abs(e.pan) > 1 || Math.abs(e.endPan) > 1)
+    if (e.panPath && (!Array.isArray(e.panPath) || e.panPath.length < 2 ||
+      !e.panPath.every(v => Number.isFinite(v) && Math.abs(v) <= 1))) throw Error("invalid panPath");
+    if (e.freq > 24000) throw Error("non-finite audio frequency");
+    if (e.freq <= 0 || e.duration <= 0 || Math.abs(e.pan) > 1 || Math.abs(e.endPan) > 1)
       throw Error("invalid envelope");
   }
 }
 
-// Staggered prime delays (7–28 ms). Feed a little of the opposite return
-// back through the damped taps. No long diffuse reverb tail.
-function room() {
-  const taps = [347, 503, 727, 1013, 1361].map((length, i) => ({
-    line: new Float64Array(length),
-    index: 0,
-    damp: biquad("low", 4100 - 450 * i),
-    weight: [0.64, 0.53, -0.4, 0.31, -0.23][i],
-  }));
-  let left = 0, right = 0;
-  return (mix, i) => {
-    const l = mix[i] + right * 0.09;
-    const r = mix[i + 1] + left * 0.09;
-    left = right = 0;
-    for (let j = 0; j < taps.length; j++) {
-      const tap = taps[j];
-      const reflected = tap.damp(tap.line[tap.index]) * tap.weight;
-      if (j % 2) left += reflected;
-      else right += reflected;
-      tap.line[tap.index] = j % 2 ? r : l;
-      tap.index = (tap.index + 1) % tap.line.length;
-    }
-    mix[i] += left * 0.11;
-    mix[i + 1] += right * 0.11;
-  };
+function voice(e, start, n) {
+  const [, base, peak, attack, tail, cutoff] = voices[e.type];
+  const seed = start + 871 + e.type.charCodeAt(0);
+  const noise = pink(seed);
+  // Historical key sequences use a nominal 960 Hz. Preserve their pitch contour.
+  const pitch = e.type === "key" && e.freq ? e.freq * 290 / 960 : e.freq ?? base;
+  const f = Math.max(80, Math.min(640, pitch * (1 + .034 * Math.sin(seed))));
+  const body = biquad("band", f, 1.2);
+  const rim = biquad("band", f * 1.53, 1.15);
+  const face = biquad("band", f * 2.34, 1.05);
+  const clean = biquad("high", e.type === "bump" ? 48 : 85);
+  const lp1 = biquad("low", cutoff, .5412), lp2 = biquad("low", cutoff, 1.3066);
+  const wave = new Float32Array(n);
+  let max = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, u = i / n;
+    const force = noise();
+    const envelope = tail ? decay(t, tail) : arch(u);
+    const bodyHz = tail ? f : f * (.73 + .56 * envelope);
+    const v = body(force, bodyHz) * (tail ? 1 : .65) + .29 * rim(force)
+      + (tail ? .20 : .49) * face(force);
+    const attackRamp = arch(.5 * Math.min(1, t / attack, (n - i - 1) / 480));
+    const y = lp2(lp1(clean(v))) * envelope * attackRamp;
+    wave[i] = y;
+    max = Math.max(max, Math.abs(y));
+  }
+  const trim = peak * (1 + .055 * Math.sin(seed * 13)) / Math.max(1e-6, max);
+  return { wave, trim };
 }
 
-function master(mix, masterGain) {
-  const reflect = room();
-  const clean = [0, 1].map(() => {
-    const high = biquad("high", 35);
-    const shelf = biquad("shelf", 9000);
-    return (x) => shelf(high(x));
-  });
+// Feed-forward cross-channel reflections. Pre-roll filters from the previous cycle.
+function master(mix, masterGain, loop) {
+  const frames = mix.length / 2;
+  const wet = new Float32Array(mix.length);
+  for (let ch = 0; ch < 2; ch++) {
+    const hp = biquad("high", 220), lp = biquad("low", 3400);
+    const high = biquad("high", 35), low = biquad("low", 7000);
+    for (let j = loop ? -9600 : 0; j < frames; j++) {
+      const i = ((j % frames + frames) % frames) * 2 + ch;
+      const x = low(high(mix[i])), reflection = lp(hp(x));
+      if (j < 0) continue;
+      mix[i] = x;
+      wet[i] = reflection;
+    }
+  }
   let peak = 0, sum = 0;
   for (let i = 0; i < mix.length; i++) {
-    if (i % 2 === 0) reflect(mix, i);
-    const v = clean[i % 2](mix[i]);
-    if (!Number.isFinite(v)) throw Error("non-finite audio sample");
-    mix[i] = v;
-    peak = Math.max(peak, Math.abs(v));
-    sum += v * v;
+    for (const [delay, gain] of [[13, .097], [23, .064], [37, .039]]) {
+      const j = (i ^ 1) - delay * 96 - (i % 2) * 34;
+      if (j >= 0 || loop) mix[i] += gain * wet[(j % mix.length + mix.length) % mix.length];
+    }
+    if (!Number.isFinite(mix[i])) throw Error("non-finite audio sample");
+    peak = Math.max(peak, Math.abs(mix[i]));
+    sum += mix[i] ** 2;
   }
-  const trim = Math.min(1.08, 1.4 / peak, 0.085 / Math.sqrt(sum / mix.length));
-  for (let i = 0; i < mix.length; i++)
-    mix[i] = masterGain * 0.89 * Math.tanh(mix[i] * trim / 0.89);
+  const trim = Math.min(1, .86 / peak, .085 / Math.sqrt(sum / mix.length));
+  for (let i = 0; i < mix.length; i++) mix[i] *= masterGain * trim;
 }
 
 export function synth(plan) {
   validate(plan);
   const frames = Math.round(plan.duration * rate);
+  if (frames < 1) throw Error("invalid sample count");
   const mix = new Float64Array(frames * 2);
-  for (const [index, e] of plan.events.entries()) {
-    const [length, frequency, create] = voices[e.type];
-    const voice = create(e.freq ?? frequency);
-    const noise = pink(Math.imul(index + 1, 2654435761));
-    const stereo = { side: 0 };
-    const n = (e.duration ?? length) * rate;
+  for (const e of plan.events) {
     const start = Math.round(e.t * rate);
-    const pan = e.pan ?? 0;
-    for (let i = 0; i < n && i + start < frames; i++) {
-      const u = i / n;
-      const angle = (1 + pan + ((e.endPan ?? pan) - pan) * u) * Math.PI / 4;
-      const mid = voice(i / rate, u, noise(), stereo);
-      const level = (e.gain ?? 1) * Math.min(1, i / 12, (n - i) / 240);
-      mix[(i + start) * 2] += level * (mid + stereo.side) * Math.cos(angle);
-      mix[(i + start) * 2 + 1] += level * (mid - stereo.side) * Math.sin(angle);
+    const n = Math.round((e.duration ?? voices[e.type][0]) * rate);
+    const { wave, trim } = voice(e, start, n);
+    const pan = e.pan ?? 0, path = e.panPath ?? [pan, e.endPan ?? pan];
+    for (let i = 0; i < n && (plan.loop || i + start < frames); i++) {
+      const u = i / n * (path.length - 1), k = Math.floor(u);
+      const position = path[k] + (path[k + 1] - path[k]) * (u - k);
+      const angle = (1 + position) * Math.PI / 4;
+      const level = (e.gain ?? 1) * trim * wave[i];
+      const j = ((i + start) % frames) * 2;
+      mix[j] += level * Math.cos(angle);
+      mix[j + 1] += level * Math.sin(angle);
     }
   }
-  master(mix, plan.masterGain ?? 1);
+  master(mix, plan.masterGain ?? 1, plan.loop);
   const wav = Buffer.alloc(44 + frames * 4);
   wav.write("RIFF");
   wav.writeUInt32LE(wav.length - 8, 4);

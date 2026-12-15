@@ -1,10 +1,11 @@
+import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
 import { audit } from "./art.mjs";
 import { launch } from "./chrome.mjs";
 import { validate, synth } from "./sound.mjs";
 import { createServer } from "node:http";
-import { readFile, writeFile, mkdir, realpath, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, realpath, stat, rename, rm, mkdtemp } from "node:fs/promises";
 import { resolve, dirname, extname, join, sep, basename } from "node:path";
-import { spawn, spawnSync, execFileSync } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { parseArgs } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -14,14 +15,21 @@ const {
   values: options,
   positionals: [dir],
 } = parseArgs({
-  args: process.argv.slice(2).map((arg, i, args) =>
-    arg === "--poster" && !Number.isFinite(Number(args[i + 1])) ? "--poster=0" : arg),
+  args: process.argv.slice(2).flatMap((arg, i, args) => {
+    if (arg === "--poster" && !Number.isFinite(Number(args[i + 1]))) return ["--poster=0"];
+    if (arg === "--bgm-gain" && Number(args[i + 1]) < 0) return [arg + "=" + args[i + 1]];
+    if (args[i - 1] === "--bgm-gain" && Number(arg) < 0) return [];
+    return [arg];
+  }),
   allowPositionals: true,
   options: {
     poster: { type: "string" },
     loop: { type: "boolean" },
     strict: { type: "boolean" },
     audio: { type: "string" },
+    bgm: { type: "string" },
+    "bgm-bpm": { type: "string" },
+    "bgm-gain": { type: "string" },
     duck: { type: "boolean" },
     sheet: { type: "boolean" },
     export: { type: "boolean" },
@@ -39,7 +47,7 @@ if (
   (options.ratio && !Object.hasOwn(OilVideo.ratios, options.ratio))
 )
   throw Error(
-    "render.mjs project --sheet | --export [--audio file [--duck]] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--fps 60] [--out path]",
+    "render.mjs project --sheet | --export [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--fps 60] [--out path]",
   );
 const out = resolve(options.out || (options.sheet ? "grid.jpg" : "final.mp4"));
 const prefix =
@@ -90,37 +98,17 @@ const server = createServer(async (req, res) => {
 });
 const errors = [],
   report = { errors, warnings: [], fps, frames: [], loop: null, poster: null, art: null };
-let browser, encoder;
+let browser, encoder, staging, candidate;
 const json = (file, obj) =>
   writeFile(file, JSON.stringify(obj, null, 2) + "\n");
 async function encode(evalJS, plan) {
-  const audio = sibling("mix.wav");
-  const effects = sibling("effects.wav");
-  await writeFile(effects, synth(plan));
-  const input = ["-i", effects];
-  let graph = "[0:a]anull";
-  if (options.audio) {
-    input.push("-i", resolve(options.audio));
-    const pre = "[1:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=" + plan.duration;
-    graph = pre + (options.duck
-      ? ",asplit=2[main][key];[0:a][key]sidechaincompress=threshold=0.016:ratio=8:attack=12:release=260[bed];[bed][main]"
-      : "[main];[0:a][main]") + "amix=inputs=2:duration=longest:normalize=0";
-  }
-  if (options.loop || options.audio) graph += ",loudnorm=I=-20:TP=-3:LRA=11,aresample=48000";
-  if (options.loop) graph += ",afade=in:d=0.02,afade=out:st=" +
-    Math.max(0, plan.duration - .25) + ":d=" + Math.min(.25, plan.duration);
-  execFileSync("ffmpeg", ["-v", "error", "-y", ...input, "-filter_complex", graph,
-    "-ar", "48000", "-ac", "2", "-t", String(plan.duration), audio]);
-  // Short effects separated by silence can shift the loudness gate after normalization.
-  const correction = [];
-  if (options.loop || options.audio) {
-    const { stderr } = spawnSync("ffmpeg", ["-hide_banner", "-i", audio, "-af",
-      "ebur128=peak=true:framelog=verbose", "-f", "null", "-"], { encoding: "utf8" });
-    const integrated = Number(stderr.match(/I:\s+([-\d.]+) LUFS/)?.[1]);
-    const peak = Number(stderr.match(/Peak:\s+([-\d.]+) dBFS/)?.[1]);
-    const gain = Math.min(-20 - integrated, -3 - peak);
-    if (Number.isFinite(gain)) correction.push("-af", "volume=" + gain + "dB");
-  }
+  // A failed mix, encoder or strict audit must leave any previous movie intact.
+  staging = await mkdtemp(join(dirname(out), ".oil-render-"));
+  candidate = join(staging, "candidate.mp4");
+  const audio = join(staging, "mix.wav");
+  const effects = join(staging, "effects.wav");
+  await writeFile(effects, synth({ ...plan, loop: !!options.loop }));
+  report.audio = mixAudio({ plan, options, effects, out: audio });
   const apple = process.platform === "darwin" &&
     execFileSync("ffmpeg", ["-hide_banner", "-encoders"], { encoding: "utf8" }).includes("aac_at ");
   // Drop the encoder padding packet and trim the last packet to the movie timebase.
@@ -159,14 +147,13 @@ async function encode(evalJS, plan) {
     "bt709",
     "-color_trc",
     "bt709",
-    ...correction,
     "-c:a",
     ...codec,
     "-b:a",
     "160k",
     "-movflags",
     "+faststart",
-    out,
+    candidate,
   ];
   encoder = spawn("ffmpeg", args, { stdio: ["pipe", "ignore", "inherit"] });
   encoder.stdin.on("error", (e) => errors.push(e.message));
@@ -193,10 +180,14 @@ async function encode(evalJS, plan) {
       "stream=codec_name,profile,width,height,pix_fmt,color_space,color_transfer,color_primaries,r_frame_rate,nb_frames,duration,sample_rate,channels,bit_rate",
       "-of",
       "json",
-      out,
+      candidate,
     ]),
   );
-  console.log(probe);
+  const level = report.audio.encoded = measureAudio(candidate);
+  if (level.truePeak != null && level.truePeak > -2) errors.push("AAC true peak exceeds -2 dBTP");
+  if (report.audio.config && plan.duration >= .4 && report.audio.normalization.second &&
+    Math.abs(level.lufs + 20) > .5) errors.push("AAC outside -20 ±0.5 LUFS");
+  console.log(probe, level);
   await json(sibling("probe.json"), probe);
 }
 const frames = [], scale = [], seen = new Set();
@@ -279,7 +270,7 @@ try {
   }
   const meta = await evaluate(`Promise.all([document.fonts.ready, window.assetsReady]).then(()=>{
  const canvas=document.querySelector('canvas')
- return {beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
+ return {peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
  })`);
   const { width, height, duration, plan } = meta;
   Object.assign(report, {
@@ -301,6 +292,9 @@ try {
   if (duration !== plan.duration) errors.push("duration mismatch");
   try {
     validate(plan);
+    plan.beatPlan = meta.beatPlan;
+    report.bgm = resolveMusic(plan, options);
+    report.foley = plan.events;
   } catch (e) {
     errors.push(e.message);
   }
@@ -361,8 +355,8 @@ try {
     const [jpg, webp] = await evaluate(`(()=>{
       draw(${t});
       const src=document.querySelector("canvas"), small=document.createElement("canvas");
-      small.width=960;small.height=Math.round(960*src.height/src.width);
-      const c=small.getContext("2d");c.imageSmoothingQuality="high";c.drawImage(src,0,0,960,small.height);
+      const k=960/Math.max(src.width,src.height);small.width=Math.round(src.width*k);small.height=Math.round(src.height*k);
+      const c=small.getContext("2d");c.imageSmoothingQuality="high";c.drawImage(src,0,0,small.width,small.height);
       return [src.toDataURL("image/jpeg",.92),small.toDataURL("image/webp",.93)].map(s=>s.split(",")[1]);
     })()`);
     report.poster = "poster.jpg";
@@ -371,9 +365,9 @@ try {
   }
   if (options.export && !errors.length) await encode(evaluate, plan);
   if (options.sheet && !errors.length)
-    for (let i = 0; i < duration * 12; i++) await sample(evaluate, i / 12, false);
+    for (let i = 0; i < duration * Math.min(30, fps); i++) await sample(evaluate, i / Math.min(30, fps), false);
   if (frames.length) {
-    report.art = audit({ frames, scale, duration, family: "white", beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
+    report.art = audit({ frames, scale, duration, family: "white", fps, peakCuts: meta.peakCuts, beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
     for (const rule of report.art.fail) errors.push("art." + rule);
     for (const [rule, reason] of Object.entries(report.art.waived)) report.warnings.push("art." + rule + " " + reason);
   }
@@ -385,6 +379,13 @@ try {
   if (encoder && encoder.exitCode === null) encoder.kill();
   await browser?.close();
   report.ok = !errors.length && !(options.strict && report.warnings.length);
+  if (staging) {
+    try {
+      if (report.ok) await rename(candidate, out);
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  }
   await json(sibling("check.json"), report);
   console.log({ grid, ok: report.ok, errors, renderer: report.renderer });
   if (!report.ok) process.exitCode = 1;

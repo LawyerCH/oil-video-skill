@@ -23,7 +23,28 @@ function mask(frame, bg) {
   };
 }
 
-export function audit({ frames, beatPlan, scale, duration, family, artWaiver = {} }) {
+const NEED = { white: 1.5, desk: 1.5, aurora: 2.2, swiss: 8, editorial: 1.5, prism: 1.5 };
+
+// Compare consecutive projected positions within each shot. Never differentiate through the cut.
+function measureCut({ at, frame, points }, fps) {
+  if (!Array.isArray(points) || points.length < 4 ||
+    !points.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y)))
+    throw Error("invalid peakCut points");
+  const steps = points.slice(1).map(({ x, y }, i) => {
+    const dx = x - points[i].x, dy = y - points[i].y;
+    return { dx, dy, speed: Math.hypot(dx, dy) * fps };
+  });
+  const a = steps.at(-3), b = steps.at(-1);
+  const peak = Math.max(...steps.slice(0, -2).map(s => s.speed));
+  const ratio = b.speed / a.speed;
+  const angle = Math.acos(Math.min(1, Math.max(-1,
+    (a.dx * b.dx + a.dy * b.dy) * fps ** 2 / (a.speed * b.speed)))) * 180 / Math.PI;
+  return { at, frame, out: a.speed, in: b.speed, peak, ratio, angle,
+    pass: a.speed >= 270 && a.speed >= .9 * peak && ratio >= .8 && ratio <= 1.25 && angle < 30 };
+}
+
+export function audit({ frames, beatPlan, scale, duration, family, artWaiver = {}, peakCuts = [], fps = 60 }) {
+  if (!Object.hasOwn(NEED, family)) throw new Error("unknown art family: " + family);
   const fail = [], waived = {};
   const starts = beatPlan.map(b => b.t);
   const beats = starts.map((t, i) => (starts[i + 1] ?? duration) - t);
@@ -42,7 +63,15 @@ export function audit({ frames, beatPlan, scale, duration, family, artWaiver = {
   const centered = starts.filter((t, i) => masks[Math.min(frames.length - 1,
     Math.round((t + beats[i] / 2) * frames.length / duration))]?.center).length / Math.max(1, beats.length);
   const bleed = masks.filter(m => m.bleed).length / frames.length;
-  const need = { white: 1.5, desk: 1.5, aurora: 2.2, swiss: 8 }[family];
+  const need = NEED[family];
+  const burst = beatPlan.flatMap(({ t, kind }, i) => {
+    if (kind !== "burst") return [];
+    const start = Math.max(0, Math.ceil(t * frames.length / duration) - 1);
+    const end = Math.ceil((t + beats[i]) * frames.length / duration) - 1;
+    const peak = Math.max(0, ...energy.slice(start, end));
+    return [{ t, peak, ratio: peak / median }];
+  });
+  const peakCut = peakCuts.map(c => measureCut(c, fps));
   function check(rule, bad) {
     if (!bad || duration < 8) return;
     if (typeof artWaiver[rule] === "string" && artWaiver[rule].trim()) waived[rule] = artWaiver[rule];
@@ -57,6 +86,8 @@ export function audit({ frames, beatPlan, scale, duration, family, artWaiver = {
   // A high-contrast logotype on white can carry a sparse opening (promo-v2).
   const minimum = family === "white" && sigma >= 24 ? .017 : .12;
   check("weakOpen", masks[0].coverage < minimum || sigma < 18);
-  return { beats, motion: { ratio: p95 / median, hold }, scale: spread(scale), centered, cells, bleed,
+  check("burst", burst.some(b => b.ratio < 5));
+  check("peakCut", peakCut.some(c => !c.pass));
+  return { beats, burst, peakCut, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
     open: { coverage: masks[0].coverage, sigma, bg }, fail, waived };
 }

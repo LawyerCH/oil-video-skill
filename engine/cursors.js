@@ -59,8 +59,13 @@
       ctx.restore();
       return;
     }
-    ctx.rotate(-0.38 * Math.tanh((vx + 0.55 * vy) / 1550));
-    const s = size * (1 - 0.19 * press);
+    // Let the horizontal tangent own a whip and keep vertical motion bounded.
+    const speed = Math.hypot(vx, vy);
+    const limit = (hand ? 18 : 10 + 20 * OilVideo.smoothstep((speed - 1100) / 2000)) * Math.PI / 180;
+    const horizontal = Math.tanh(vx / 1500);
+    const vertical = Math.tanh(vy / 2400) * (1 - Math.abs(horizontal));
+    ctx.rotate(-limit * horizontal - Math.min(.38, limit) * vertical);
+    const s = size * (1 - 0.12 * press);
     ctx.scale(s, s);
     ctx.shadowColor = "#0006";
     ctx.shadowBlur = 10;

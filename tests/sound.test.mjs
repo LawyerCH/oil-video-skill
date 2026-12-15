@@ -126,3 +126,15 @@ test("silence and zero master gain produce exact digital silence", () => {
     assert.ok(wav.subarray(44).every((byte) => byte === 0));
   }
 });
+
+test("equal-power pan keeps contact energy stable, reflections wrap only in loop mode", () => {
+  const power = pan => samples("click", { pan }).reduce((a, x) => a + energy(x), 0);
+  const center = power(0);
+  for (const pan of [-1, -.5, .5, 1]) assert.ok(Math.abs(power(pan) / center - 1) < .035);
+  const [left, right] = samples("bump", { pan: .45 });
+  assert.ok(energy(right) > 2 * energy(left));
+  const tail = { duration: .4, events: [{ type: "release", t: .39 }] };
+  assert.ok(synth(tail).subarray(44, 2044).every(v => v === 0));
+  assert.ok(synth({ ...tail, loop: true }).subarray(44, 2044).some(v => v !== 0));
+  assert.throws(() => validate({ duration: 1, events: [{ t: 0, type: "slide", panPath: [0, NaN] }] }), /panPath/);
+});

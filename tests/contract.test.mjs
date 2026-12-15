@@ -98,4 +98,66 @@ test("five beat init passes strict sheet", t => {
   assert.deepEqual(report.art.beats.map(v => Math.round(v * 10)), [9, 28, 11, 32, 20]);
   assert.deepEqual(report.art.fail, []);
   assert.deepEqual(report.warnings, []);
+  const portrait = render(source, ["--sheet", "--strict", "--ratio", "9:16"]);
+  assert.deepEqual(portrait.art.fail, []);
+  assert.ok(portrait.art.motion.ratio >= 5);
+});
+
+for (const [name, ratio, size] of [
+  ["showcase-9x16", "9:16", [1080, 1920]],
+  ["flagship", "16:9", [1920, 1080]],
+]) {
+  test(name + " passes strict " + ratio + " loop sheet", t => {
+    const dir = mkdtempSync(join(tmpdir(), "oil-contract-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const child = spawnSync(process.execPath, ["scripts/render.mjs", "examples/" + name, "--sheet",
+      "--ratio", ratio, "--strict", "--loop", "--out", join(dir, "grid.jpg")], { encoding: "utf8" });
+    const report = JSON.parse(read(join(dir, "check.json")));
+    assert.equal(child.status, 0, child.stdout + child.stderr + JSON.stringify(report.warnings));
+    assert.deepEqual(report.size, size);
+    assert.ok(report.loop.mad <= 3);
+    assert.deepEqual(report.art.fail, []);
+    assert.deepEqual(report.art.waived, {});
+    if (name === "showcase-9x16") {
+      assert.equal(report.bgm.preset, "clean-pluck");
+      assert.equal(report.art.peakCut.length, 3);
+    }
+  });
+}
+
+test("portrait contact, drops, cuts, selection and wash reproduce on reverse seeks", async t => {
+  const errors = [];
+  const browser = await launch(errors);
+  t.after(browser.close);
+  await browser.evaluate('document.body.innerHTML="<canvas></canvas>"');
+  for (const name of ["motion", "timeline", "camera", "cursors", "stage"])
+    await browser.evaluate(read("engine/" + name + ".js"));
+  const dir = "examples/showcase-9x16/";
+  let source = read(dir + "film.js");
+  for (const name of ["oil-logo.png", "terrabrew.webp"]) {
+    const path = "assets/" + name;
+    source = source.replace(path, "data:image/" + name.split(".").at(-1) + ";base64," +
+      readFileSync(dir + path).toString("base64"));
+  }
+  await browser.evaluate(source);
+  const ok = await browser.evaluate(`assetsReady.then(() => {
+    const canvas = document.querySelector('canvas'), dst = document.createElement('canvas');
+    dst.width = canvas.width;
+    dst.height = canvas.height;
+    const c = dst.getContext('2d', {willReadFrequently: true});
+    function sample(t) {
+      draw(t);
+      c.drawImage(canvas, 0, 0);
+      return c.getImageData(0, 0, dst.width, dst.height).data;
+    }
+    const times = [0, .34, .9, 4.2, 5.21, 6.3, 7.95, 8.15, 10.95, 13.43];
+    const frames = times.map(sample);
+    return times.reverse().every(t => {
+      const a = sample(t), b = frames.pop();
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    });
+  })`);
+  assert.deepEqual(errors, []);
+  assert.equal(ok, true);
 });

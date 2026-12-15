@@ -419,7 +419,40 @@
           if (filled !== reverse) c.fillRect(i * d, j * d, d + 1, d + 1);
         }
     }
+    function image(asset, x, y, w, h, { crop, radius = 0 } = {}) {
+      if (!asset.complete || !asset.naturalWidth) return;
+      if (bounds) inspect(x, y, w, h, "image");
+      c.save();
+      c.beginPath();
+      c.roundRect(x, y, w, h, radius);
+      c.clip();
+      c.drawImage(asset, ...(crop ?? [0, 0, asset.naturalWidth, asset.naturalHeight]), x, y, w, h);
+      c.restore();
+    }
+    function bubbles(items, x, y, width, gap = 115) {
+      for (const item of items) {
+        if (item.scale <= .01 || item.opacity <= 0) continue;
+        const size = item.weight * 44;
+        const w = size * [...item.text].length + 134;
+        c.save();
+        c.translate(x + item.x * width, y + item.y * gap + item.fall);
+        c.rotate(item.rotation);
+        const scale = .78 + .22 * item.scale;
+        c.scale(scale, scale);
+        c.globalAlpha *= item.opacity * OilVideo.smoothstep(item.scale * 3);
+        c.translate(0, 24 * (1 - item.scale));
+        const h = size + 52;
+        box(-w / 2, -h / 2, w, h, white, h / 2, { material: true });
+        box(-w / 2 + 20, -26, 52, 52, item.color, 26);
+        box(-w / 2 + 38, -14, 16, 16, white, 8);
+        box(-w / 2 + 31, 5, 30, 12, white, [12, 12, 2, 2]);
+        text(item.text, -w / 2 + 94, 1, size, ink, "left", w - 120, 600);
+        c.restore();
+      }
+    }
     const api = {
+      image,
+      bubbles,
       box,
       line,
       text,
@@ -447,7 +480,7 @@
     };
     return api;
   }
-  function mount({ tl, draw, accent, ratio = "16:9", fps = 60, assets = [] }) {
+  function mount({ tl, draw, accent, ratio = "16:9", fps = 60, assets = [], bgm, bpm }) {
     const params = new URLSearchParams(location.search);
     const [W, H] = OilVideo.ratios[params.get("ratio") || ratio];
     const canvas = document.querySelector("canvas");
@@ -485,7 +518,18 @@
       return wash && (wash.color ?? accent ?? "#00C4FF");
     };
     window.duration = tl.duration;
-    window.exportAudioPlan = tl.exportAudioPlan;
+    window.exportAudioPlan = () => ({ ...tl.exportAudioPlan(), bgm, bpm });
+    window.trackPeakCuts = (rate) => tl.peakCuts.map(({ cut, subject }) => {
+      const frame = Math.ceil(cut.at * rate - 1e-8);
+      const history = Math.max(1, Math.ceil(.12 * rate));
+      const points = Array.from({ length: history + 3 }, (_, i) => {
+        const t = (frame - history - 1 + i) / rate;
+        const p = subject(t);
+        return OilVideo.project({ x: p.x * scale + dx, y: p.y * scale + dy },
+          track.camera(t), W, H, !canvas.dataset.renderer.startsWith("webgl"));
+      });
+      return { at: cut.at, frame, points };
+    });
     window.draw = (t, warnings) =>
       render(
         t,

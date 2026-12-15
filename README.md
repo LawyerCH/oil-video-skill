@@ -1,6 +1,6 @@
 # Oil Video
 
-用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。内置 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
+用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。内置 9:16 的「一句话，重做界面」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
 
 ## 快速验证
 
@@ -8,6 +8,8 @@
 
 ```sh
 npm test
+node scripts/render.mjs examples/showcase-9x16 --sheet --ratio 9:16 --strict --loop --out /tmp/oil-product/grid.jpg
+node scripts/render.mjs examples/showcase-9x16 --export --ratio 9:16 --fps 60 --loop --poster --strict --out /tmp/oil-product/booth.mp4
 node scripts/render.mjs examples/flagship --export --loop --poster --strict --out /tmp/oil-video-mvp/booth.mp4
 node scripts/render.mjs examples/demo-cyan --sheet --out /tmp/oil-video-mvp/demo-grid.jpg
 node scripts/render.mjs examples/demo-cyan --export --fps 60 --out /tmp/oil-video-mvp/demo-video.mp4
@@ -21,18 +23,20 @@ node scripts/render.mjs shot --sheet --out shot/grid.jpg
 node scripts/render.mjs shot --export --out shot/final.mp4
 ```
 
-默认 16:9 五拍工程。可加 `--srt file.srt` 导入字幕时码，改写动作后复核节奏。导出可用 `--audio voice.wav --duck` 混音、`--poster [秒数]` 输出 JPEG 与 WebP，`--loop` 检查循环并淡化首尾，`--strict` 将警告计入失败。
+默认 16:9 五拍工程。可加 `--srt file.srt` 导入字幕时码，改写动作后复核节奏。导出可用 `--audio voice.wav --duck` 混音、`--poster [秒数]` 输出 JPEG 与 WebP，`--loop` 检查画面循环并保留合成音尾，`--strict` 将警告计入失败。
+
+配乐默认关闭。可传 `--bgm clean-pluck`、`editorial-groove`、`kinetic-beat`、`aurora-pulse` 或本地音乐文件，用 `--bgm-gain -3` 微调。样片自带配乐时用 `--bgm none` 关闭。导出混音和真峰复测写入 check.json。
 
 双击 index.html 可静音预览，空格切换播放，拖动进度条定位。编辑 film.js 时参阅 [导演手册](SKILL.md)。页面公开 draw(t)、duration、assetsReady、beatPlan、scaleTrack(t)、loop 和 exportAudioPlan()。命令行合成并封装声音，单独试听可用 `node scripts/sound.mjs plan.json mix.wav`。
 
 | 目录 | 职责 |
 | --- | --- |
 | engine/ | IIFE 挂载 OilVideo。motion、timeline、camera、cursors、stage 分别负责运动、事件、投影、光标与绘制 |
-| scripts/ | init 生成工程，chrome 启动隔离 CDP，sound 合成 WAV，render 服务本地文件并流式编码 |
+| scripts/ | init 生成工程，chrome 启动隔离 CDP，sound 合成拟音，music 编排配乐与三轨混音，render 服务本地文件并流式编码 |
 | examples/demo-cyan/ | HTML、film.js、七拍 SRT，共用仓库引擎 |
 | tests/ | node:test 覆盖数学、事件、音频、真实浏览器、故障退出和短片导出 |
 
-默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 mix.wav 和 probe.json。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。体检发现错误返回 1。分镜另采每秒 12 帧，导出逐帧检查，仍需目视审片。仅渲染可信工程。
+默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 probe.json，临时 WAV 在完成后清理。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。体检发现错误返回 1。分镜另采每秒最多 30 帧，导出逐帧检查，仍需目视审片。仅渲染可信工程。
 
 | --ratio | 像素 |
 | --- | --- |
@@ -45,4 +49,4 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 
 ## 开发约定
 
-使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和示范画面均独立编写，未引入参考工程源码或图片。更多约定见 [AGENTS.md](AGENTS.md)。
+使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。竖屏样片在概念操作流程中使用自有 Oil UI 画廊的标志和 TerraBrew 页面截图。更多约定见 [AGENTS.md](AGENTS.md)。

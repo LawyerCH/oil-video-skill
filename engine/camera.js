@@ -146,7 +146,9 @@ void main(){
     return (t, tl, paint, fps = 60) => {
       const motion = tl.slideVelocity?.(t) ?? { x: 0, y: 0 };
       const speed = Math.hypot(motion.x, motion.y) * tl.camera(t).zoom / fps;
-      const offsets = shutter(t, tl.camera, fps, tl.blurring?.(t), gl ? speed : speed * 3);
+      const sameShot = (dt) => !tl.peakCuts?.some(({ cut }) => (t < cut.at) !== (t + dt < cut.at));
+      const offsets = shutter(t, tl.camera, fps, tl.blurring?.(t), gl ? speed : speed * 3)
+        .map(dt => sameShot(dt) ? dt : 0);
       const step = offsets[3] ?? 0;
 
       offsets.forEach((dt, i) => {

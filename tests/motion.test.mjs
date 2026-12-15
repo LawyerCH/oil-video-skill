@@ -315,3 +315,49 @@ test("partial link follows the same cubic in either seek direction", () => {
   assert.deepEqual(paths[3], [80, 10, 40, 90, 0, 90]);
   assert.deepEqual(paths[1], paths[5]);
 });
+
+test("peakCut quantizes the cut, preps backwards and carries velocity into the next exposure", () => {
+  const out = { dur: 16 / 60, dist: 180, dir: [0, 1] };
+  const config = { at: 1, out, in: { dur: .4, dist: 242 }, prep: .03 };
+  const cut = M.peakCut(config);
+  assert.equal(cut.cutFrame, 60);
+  assert.ok(cut.outU(.72) < 0);
+  assert.ok(Math.abs(cut.outU(59 / 60) - 1) < 1e-6);
+  assert.equal(cut.inU(1), 0);
+  assert.ok(cut.inU(1.4) > .99999);
+  const rate = i => cut.offset((i + 1) / 60).y - cut.offset(i / 60).y;
+  assert.ok(rate(58) > rate(57) && rate(60) > rate(61));
+  assert.ok(rate(60) / rate(58) > .8 && rate(60) / rate(58) < 1.25);
+  assert.throws(() => M.peakCut({ ...config, in: { dur: 1, dist: 20 } }), /speed/);
+  assert.throws(() => M.peakCut({ ...config, out: { ...out, dir: [0, 0] } }), /direction/);
+});
+
+test("240 Hz drag reverses under load, retains its hotspot and projects the stereo track", () => {
+  const tl = M.timeline(3, 1080, 1920).focus(0, { x: 350, y: 1060, zoom: 1.62, yaw: -12, pitch: 6 });
+  tl.drag("swatch", { start: .3, end: 1.8, from: { x: 262, y: 464 }, to: { x: 262, y: 1000 },
+    anchor: { x: 20, y: 32 }, inertia: true, control: { x: 810, y: 576 }, curve: M.smoothstep, rotation: 0 });
+  const grab = t => tl.at(t).drag("swatch");
+  const angles = Array.from({ length: 90 }, (_, i) => grab(.3 + i / 60).rotation);
+  assert.ok(Math.max(...angles) > .01 && Math.min(...angles) < -.01);
+  for (const i of [80, 7, 89, 20, 0, 36]) {
+    const t = .3 + i / 60, d = grab(t), c = tl.at(t).cursor;
+    assert.equal(d.rotation, angles[i]);
+    assert.ok(Math.hypot(d.x + d.anchor.x - c.x, d.y + d.anchor.y - c.y) < 1e-7);
+  }
+  const { panPath } = tl.exportAudioPlan().events.find(e => e.type === "slide");
+  assert.ok(panPath[0] < 0 && panPath[30] > 0 && panPath.at(-1) < 0);
+  const fixed = M.pendulum(() => ({ x: 0, y: 0 }), 1);
+  assert.equal(fixed(.85), 0);
+});
+
+test("pain bubbles are seeded and the heavier bubble drops first", () => {
+  const motion = M.bubbles({ items: [{ weight: .8 }, { weight: 1.1 }], pop: 0, hold: .35 });
+  const ref = motion(.78);
+  assert.ok(ref[0].fall > ref[1].fall);
+  for (let f = 0; f < 60; f++) {
+    const [bottom, top] = motion(f / 60);
+    assert.ok(bottom.y * 145 + bottom.fall - top.y * 145 - top.fall > 125);
+  }
+  motion(1.4);
+  assert.deepEqual(motion(.78), ref);
+});
