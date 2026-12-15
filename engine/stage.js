@@ -519,6 +519,27 @@
     };
     window.duration = tl.duration;
     window.exportAudioPlan = () => ({ ...tl.exportAudioPlan(), bgm, bpm });
+    // Probe the actual rig at output cadence, even for a subsampled contact sheet.
+    window.cameraTrack = rate => {
+      const short = Math.min(W, H), flat = !canvas.dataset.renderer.startsWith("webgl");
+      const cuts = tl.sceneCuts().map(t => Math.ceil(t * rate - 1e-8));
+      const steps = [0];
+      let previous = track.camera(0);
+      for (let i = 1; i < Math.round(tl.duration * rate); i++) {
+        const next = track.camera(i / rate);
+        const span = .32 * short / previous.zoom;
+        let max = 0;
+        for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const point = { x: previous.x + u * span, y: previous.y + v * span };
+          const a = OilVideo.project(point, previous, W, H, flat);
+          const b = OilVideo.project(point, next, W, H, flat);
+          max = Math.max(max, Math.hypot(b.x - a.x, b.y - a.y));
+        }
+        steps.push(Math.round(max * 1000) / 1000);
+        previous = next;
+      }
+      return { short, steps, cuts };
+    };
     window.trackPeakCuts = (rate) => tl.peakCuts.map(({ cut, subject }) => {
       const frame = Math.ceil(cut.at * rate - 1e-8);
       const history = Math.max(1, Math.ceil(.12 * rate));

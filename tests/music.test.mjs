@@ -134,3 +134,17 @@ test("CLI renders a real three-track mix and measures AAC after encoding", t => 
   assert.ok(audio.normalization.second && audio.encoded.truePeak <= -2);
   assert.ok(Math.abs(audio.encoded.lufs + 20) <= .5);
 });
+
+test("clean-pluck bridges breath into the next accent without a silent gap or early attack", () => {
+  const score = compileScore({ ...plan, duration: 4, beatPlan: [
+    { t: 0, kind: "breath" }, { t: 1.95, kind: "burst", accent: 2.22 },
+  ] });
+  const tone = score.events.find(e => e.track === "sustain");
+  const accent = Math.round(2.22 * 48000);
+  assert.ok(tone.sample < 1.95 * 48000 && tone.sample + tone.length > accent);
+  assert.ok(!score.events.some(e => e.sample >= 1.95 * 48000 && e.sample < accent));
+  const { pcm } = renderMusic(score);
+  const tail = pcm.slice(1.95 * 96000, 2.20 * 96000);
+  const rms = Math.sqrt(tail.reduce((sum, v) => sum + v * v, 0) / tail.length);
+  assert.ok(rms > .001 && rms < .02, String(rms));
+});

@@ -43,7 +43,24 @@ function measureCut({ at, frame, points }, fps) {
     pass: a.speed >= 270 && a.speed >= .9 * peak && ratio >= .8 && ratio <= 1.25 && angle < 30 };
 }
 
-export function audit({ frames, beatPlan, scale, duration, family, artWaiver = {}, peakCuts = [], fps = 60 }) {
+// Camera displacement in screen pixels. A scene or peak cut exempts only its own step.
+// Ignore sub-pixel settling and sustained acceleration, including a genuine whip.
+export function cameraJumps({ short, steps, cuts = [] }, peakCuts = []) {
+  if (!(short > 0) || !steps.every(d => Number.isFinite(d) && d >= 0))
+    throw Error("invalid camera track");
+  const hardCuts = new Set([...cuts, ...peakCuts.map(c => c.frame)]);
+  const jumps = [];
+  for (let i = 1; i < steps.length; i++) {
+    if (hardCuts.has(i) || steps[i] < .01 * short) continue;
+    const neighbor = j => hardCuts.has(j) ? 0 : steps[j] ?? 0;
+    const before = neighbor(i - 1), after = neighbor(i + 1);
+    if (steps[i] > 2.5 * Math.max(before, after))
+      jumps.push({ frame: i, before, displacement: steps[i], after });
+  }
+  return jumps;
+}
+
+export function audit({ frames, beatPlan, scale, duration, family, camera, artWaiver = {}, peakCuts = [], fps = 60 }) {
   if (!Object.hasOwn(NEED, family)) throw new Error("unknown art family: " + family);
   const fail = [], waived = {};
   const starts = beatPlan.map(b => b.t);
@@ -72,6 +89,7 @@ export function audit({ frames, beatPlan, scale, duration, family, artWaiver = {
     return [{ t, peak, ratio: peak / median }];
   });
   const peakCut = peakCuts.map(c => measureCut(c, fps));
+  const jumps = camera ? cameraJumps(camera, peakCuts) : [];
   function check(rule, bad) {
     if (!bad || duration < 8) return;
     if (typeof artWaiver[rule] === "string" && artWaiver[rule].trim()) waived[rule] = artWaiver[rule];
@@ -88,6 +106,7 @@ export function audit({ frames, beatPlan, scale, duration, family, artWaiver = {
   check("weakOpen", masks[0].coverage < minimum || sigma < 18);
   check("burst", burst.some(b => b.ratio < 5));
   check("peakCut", peakCut.some(c => !c.pass));
-  return { beats, burst, peakCut, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
+  if (jumps.length) fail.push("cameraJump");
+  return { beats, burst, peakCut, cameraJumps: jumps, cameraSteps: camera?.steps, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
     open: { coverage: masks[0].coverage, sigma, bg }, fail, waived };
 }

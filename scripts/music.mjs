@@ -118,6 +118,11 @@ export function compileScore(plan, config = resolveMusic(plan)) {
       note("kick", b.accent, 36, .31, .26, 0, true);
       note("keys", b.accent, chordAt(b.start)[3], .092, unit * 1.4, .14, true);
     }
+    // Bridge the quiet tail of a breath through the next accent with a soft common tone.
+    if (preset === "clean-pluck" && b.kind === "breath" && b.end - b.start >= unit) {
+      const start = b.end - unit;
+      note("sustain", start, chordAt(start)[1], .0125, unit + .38);
+    }
     if (b.kind === "hold") {
       chordAt(b.start).slice(1).forEach((key, i) => note("keys", b.start, key, .063, b.end - b.start + .2, (i - 1) * .24));
     }
@@ -131,7 +136,8 @@ export function compileScore(plan, config = resolveMusic(plan)) {
     const [bass, ...keys] = chordAt(t);
     const space = pulses.some(a => a > t && a - t <= unit * .5);
     const tail = loop && t >= duration - Math.max(0, remainder);
-    if (step === 0 || (groove && step === 10)) {
+    const reserved = preset === "clean-pluck" && burst && space;
+    if (!reserved && (step === 0 || (groove && step === 10))) {
       keys.forEach((key, i) => note("keys", t + .009 * i, key, .087,
         (pad ? 4.1 : groove ? 1.42 : 2.9) * unit, (i - 1) * .31));
     }
@@ -163,7 +169,8 @@ function play(bus, e, score) {
   const right = Math.sin((1 + pan) * Math.PI / 4) * gain;
   const freq = midi(e.pitch), pad = score.preset === "aurora-pulse";
   const keys = track === "keys", bass = track === "bass", sand = track === "sand";
-  const attack = keys ? (pad ? .055 : .033) : track === "pluck" ? .012 : .005;
+  const sustain = track === "sustain";
+  const attack = sustain ? .20 : keys ? (pad ? .055 : .033) : track === "pluck" ? .012 : .005;
   const lp = biquad("low", sand ? 7200 : bass ? 670 : 2380 + 620 * score.energy);
   const bp = biquad("band", sand ? 4500 : 550, .8);
   let seed = score.seed ^ start ^ (e.pitch << 14) ^ track.charCodeAt(0);
@@ -184,7 +191,7 @@ function play(bus, e, score) {
       const body = Math.sin(p + (bass ? 0 : .052 * bell * Math.sin(2 * p)));
       const overtones = .16 * Math.sin(2 * p) + .05 * Math.sin(3 * p);
       y = (body + (bass ? 1.9 : bell) * overtones) *
-        Math.exp(-t / (keys ? (pad ? 1.55 : .76) : bass ? .42 : pad ? .45 : .166));
+        Math.exp(-t / (sustain ? 5 : keys ? (pad ? 1.55 : .76) : bass ? .42 : pad ? .45 : .166));
     }
     const wave = lp(y) * fade(t / attack) * fade((length - i - 1) / rate / release);
     bus[j] += left * wave;

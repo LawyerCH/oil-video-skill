@@ -60,3 +60,21 @@ test("burst uses rendered differences, peakCut measures within shots and rejects
   assert.equal(check([0, 20, 25, 600, 605]), true);
   assert.equal(check([0, 0, 0, 600, 600]), true);
 });
+
+test("camera audit catches the isolated 4.70 s jump even in a burst, except at a declared cut", () => {
+  const frames = Array.from({ length: 120 }, () => new Uint8Array(5184));
+  const steps = Array(600).fill(0);
+  steps.fill(4, 283);
+  steps[282] = 24;
+  const sample = { frames, duration: 10, family: "white", scale: [1, 2],
+    camera: { short: 1080, steps }, beatPlan: [{ t: 4, kind: "burst" }] };
+  const broken = audit(sample);
+  assert.ok(broken.fail.includes("cameraJump"));
+  assert.equal(broken.cameraJumps[0].frame, 282);
+  sample.camera.cuts = [282];
+  assert.deepEqual(audit(sample).cameraJumps, []);
+  sample.camera.cuts = [];
+  steps[281] = 2;
+  steps[282] = 3;
+  assert.deepEqual(audit(sample).cameraJumps, []);
+});

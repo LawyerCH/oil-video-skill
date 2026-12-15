@@ -121,11 +121,12 @@ for (const [name, ratio, size] of [
     if (name === "showcase-9x16") {
       assert.equal(report.bgm.preset, "clean-pluck");
       assert.equal(report.art.peakCut.length, 3);
+      assert.deepEqual(report.art.cameraJumps, []);
     }
   });
 }
 
-test("portrait contact, drops, cuts, selection and wash reproduce on reverse seeks", async t => {
+async function portrait(t) {
   const errors = [];
   const browser = await launch(errors);
   t.after(browser.close);
@@ -139,7 +140,18 @@ test("portrait contact, drops, cuts, selection and wash reproduce on reverse see
     source = source.replace(path, "data:image/" + name.split(".").at(-1) + ";base64," +
       readFileSync(dir + path).toString("base64"));
   }
-  await browser.evaluate(source);
+  await browser.evaluate(source.replace("  mount({", "  window.rig = tl; mount({"));
+  await browser.evaluate("assetsReady.then(() => true)");
+  return { browser, errors };
+}
+
+test("portrait contact, drops, cuts, selection and wash reproduce on reverse seeks", async t => {
+  const { browser, errors } = await portrait(t);
+  const deltas = await browser.evaluate(`[2.9, 4.55, 4.7, 7.5, 10.35, 10.6, 12.5, 13.08].map(t => {
+    const a = rig.camera(t - 1e-7), b = rig.camera(t + 1e-7);
+    return Math.max(...Object.keys(a).map(k => Math.abs(a[k] - b[k])));
+  })`);
+  assert.ok(deltas.every(delta => delta < .0001), JSON.stringify(deltas));
   const ok = await browser.evaluate(`assetsReady.then(() => {
     const canvas = document.querySelector('canvas'), dst = document.createElement('canvas');
     dst.width = canvas.width;
@@ -160,4 +172,53 @@ test("portrait contact, drops, cuts, selection and wash reproduce on reverse see
   })`);
   assert.deepEqual(errors, []);
   assert.equal(ok, true);
+});
+
+test("portrait keeps coral exposed, export legible and the close-up inside the safe area", async t => {
+  const { browser, errors } = await portrait(t);
+  const metrics = await browser.evaluate(`(() => {
+    const src = document.querySelector("canvas"), dst = document.createElement("canvas");
+    dst.width = src.width;
+    dst.height = src.height;
+    const c = dst.getContext("2d", { willReadFrequently: true });
+    function pixels(t, x = 0, y = 0, w = dst.width, h = dst.height) {
+      draw(t);
+      c.drawImage(src, 0, 0);
+      return c.getImageData(x, y, w, h).data;
+    }
+    function coral(t) {
+      const a = pixels(t);
+      let count = 0;
+      for (let i = 0; i < a.length; i += 4)
+        if (a[i] >= 250 && Math.abs(a[i + 1] - 90) <= 5 && Math.abs(a[i + 2] - 54) <= 5) count++;
+      return count;
+    }
+    const cursor = OilVideo.drawCursor;
+    const exposure = [4.4, 5.11, 5.89].map(t => {
+      const actual = coral(t);
+      OilVideo.drawCursor = () => {};
+      try { return actual / coral(t); } finally { OilVideo.drawCursor = cursor; }
+    });
+    // Scan the dark ink on the two sides of the expected gutter.
+    const gaps = [477, 492].map(frame => {
+      const ink = pixels(frame / 60, 500, 320, 400, 210);
+      let left = -1, right = 400;
+      for (let i = 0; i < ink.length; i += 4) {
+        if (Math.max(ink[i], ink[i + 1], ink[i + 2]) >= 145) continue;
+        const x = (i / 4) % 400;
+        if (x < 180) left = Math.max(left, x);
+        else right = Math.min(right, x);
+      }
+      return left < 0 || right === 400 ? 0 : right - left - 1;
+    });
+    const area = pixels(393 / 60, 72, 180, 864, 1340);
+    let blank = 0;
+    for (let i = 0; i < area.length; i += 4)
+      if (Math.min(area[i], area[i + 1], area[i + 2]) >= 200) blank++;
+    return { exposure, gaps, white: blank / (area.length / 4) };
+  })()`);
+  assert.deepEqual(errors, []);
+  assert.ok(metrics.exposure.every(v => v >= .6 && v < 1), JSON.stringify(metrics));
+  assert.ok(metrics.gaps.every(v => v >= 40), JSON.stringify(metrics));
+  assert.ok(metrics.white <= .25, JSON.stringify(metrics));
 });

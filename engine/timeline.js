@@ -133,12 +133,16 @@
       drift: 1,
       loop: false,
       beatPlan: [],
-      beat(t, kind = "breath") {
+      sceneCuts: () => scenes.filter(s => s.cut).map(s => s.start),
+      beat(t, kind = "breath", accent) {
         checkTime(t);
         if (!["burst", "breath", "hold"].includes(kind)) throw RangeError("invalid beat");
-        const beat = tl.beatPlan.find((b) => b.t === t);
-        if (beat) beat.kind = kind;
-        else tl.beatPlan.push({ t, kind });
+        if (accent != null) checkTime(accent);
+        const beat = { t, kind };
+        if (accent != null) beat.accent = accent;
+        const index = tl.beatPlan.findIndex(b => b.t === t);
+        if (index < 0) tl.beatPlan.push(beat);
+        else tl.beatPlan[index] = beat;
         tl.beatPlan.sort((a, b) => a.t - b.t);
         return tl;
       },

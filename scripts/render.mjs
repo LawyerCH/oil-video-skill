@@ -270,7 +270,7 @@ try {
   }
   const meta = await evaluate(`Promise.all([document.fonts.ready, window.assetsReady]).then(()=>{
  const canvas=document.querySelector('canvas')
- return {peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
+ return {camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
  })`);
   const { width, height, duration, plan } = meta;
   Object.assign(report, {
@@ -367,7 +367,7 @@ try {
   if (options.sheet && !errors.length)
     for (let i = 0; i < duration * Math.min(30, fps); i++) await sample(evaluate, i / Math.min(30, fps), false);
   if (frames.length) {
-    report.art = audit({ frames, scale, duration, family: "white", fps, peakCuts: meta.peakCuts, beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
+    report.art = audit({ frames, scale, duration, family: "white", fps, camera: meta.camera, peakCuts: meta.peakCuts, beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
     for (const rule of report.art.fail) errors.push("art." + rule);
     for (const [rule, reason] of Object.entries(report.art.waived)) report.warnings.push("art." + rule + " " + reason);
   }
