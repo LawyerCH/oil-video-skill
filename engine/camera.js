@@ -23,16 +23,20 @@ precision highp float;
 uniform sampler2D plate;
 uniform vec2 size;
 uniform float weight;
+uniform vec2 travel;
 in float depth;
 in vec2 uv;
 out vec4 pixel;
 void main(){
  vec3 rgb=texture(plate,uv).rgb;
  float radius=min(3.8,abs(depth)*.009);
- if(radius>.35){
+ if(radius>.35 || length(travel)>.5){
  for(int i=0;i<8;i++){
  float a=float(i)*2.4;
- rgb+=texture(plate,uv+vec2(cos(a),sin(a))*sqrt(float(i+1)/8.)*radius/size).rgb;
+ // Fill gaps between temporal samples along the slide, in plate pixels.
+ vec2 offset=vec2(cos(a),sin(a))*sqrt(float(i+1)/8.)*radius;
+ float position=float(i/2+1)*(i%2==0 ? 1. : -1.)/9.;
+ rgb+=texture(plate,uv+(offset+position*travel)/size).rgb;
  }
  rgb/=9.;
  }
@@ -56,7 +60,7 @@ void main(){
       throw Error(g.getProgramInfoLog(program));
     g.useProgram(program);
     const u = Object.fromEntries(
-      ["projection", "angle", "focus", "zoom", "size", "weight"].map((k) => [
+      ["projection", "angle", "focus", "zoom", "size", "weight", "travel"].map((k) => [
         k,
         g.getUniformLocation(program, k),
       ]),
@@ -86,13 +90,14 @@ void main(){
     for (const wrap of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T])
       g.texParameteri(g.TEXTURE_2D, wrap, g.CLAMP_TO_EDGE);
     g.enable(g.BLEND);
-    return (src, p, i) => {
+    return (src, p, i, travel) => {
       if (!i) {
         g.clearColor(1, 1, 1, 1);
         g.clear(g.COLOR_BUFFER_BIT);
       }
       g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
       g.uniform1f(u.weight, 1 / (1 + i));
+      g.uniform2f(u.travel, travel.x, travel.y);
       g.uniform2f(u.size, src.width, src.height);
       g.uniform2f(u.focus, p.x, p.y);
       g.uniform3f(
@@ -104,7 +109,7 @@ void main(){
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     };
   }
-  function shutter(t, sample, fps) {
+  function shutter(t, sample, fps, active = false, slideSpeed = 0) {
     const p = sample(t),
       q = sample(t + 1 / fps);
     const speed = Math.hypot(
@@ -115,7 +120,10 @@ void main(){
       4 * (q.yaw - p.yaw),
       4 * (q.pitch - p.pitch),
     );
-    return speed > 5 ? [-0.004, 0, 0.004] : [0];
+    // Five taps centred on the frame. Shorten exposure on extreme pans.
+    if (!active && speed <= 5) return [0];
+    const step = Math.min(0.12, 1.6 / speed, 5 / slideSpeed) / fps;
+    return [-2 * step, -step, 0, step, 2 * step];
   }
   function camera(canvas, W, H, force2D = false) {
     const plate = document.createElement("canvas");
@@ -133,7 +141,11 @@ void main(){
     const flat = gl ? null : canvas.getContext("2d");
     canvas.dataset.renderer = gl ? "webgl2" : "2d";
     return (t, tl, paint, fps = 60) => {
-      const offsets = shutter(t, tl.camera, fps);
+      const motion = tl.slideVelocity?.(t) ?? { x: 0, y: 0 };
+      const speed = Math.hypot(motion.x, motion.y) / fps;
+      const offsets = shutter(t, tl.camera, fps, tl.blurring?.(t), gl ? speed : speed * 3);
+      const step = offsets[3] ?? 0;
+      const travel = { x: motion.x * step, y: motion.y * step };
       offsets.forEach((dt, i) => {
         const time = Math.max(0, Math.min(tl.duration, t + dt)),
           p = tl.camera(time);
@@ -145,7 +157,7 @@ void main(){
         ctx.restore();
         p.x += pad;
         p.y += pad;
-        if (gl) output(plate, p, i);
+        if (gl) output(plate, p, i, travel);
         else {
           flat.save();
           flat.scale(canvas.width / W, canvas.height / H);

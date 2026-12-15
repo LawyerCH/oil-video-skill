@@ -1,9 +1,11 @@
 (() => {
   const ink = "#070809",
     white = "#ffffff";
-  function stage(c, accent = "#00C4FF", bounds) {
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
+  function stage(c, accent = "#00C4FF", bounds, width = 1152, height = 1536) {
     // Sheet-only checks in design coordinates, before the camera crops the plate.
-    const origin = bounds && c.getTransform().inverse();
+    const origin = c.getTransform().inverse();
     function inspect(x, y, w, h, label) {
       const m = origin.multiply(c.getTransform());
       const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e;
@@ -113,7 +115,7 @@
           3,
         );
     }
-    function flowNodes(x, y, w, labels, u) {
+    function flowNodes(x, y, w, labels, u, targetY = y + (labels.length - 1) * 67.5) {
       const n = labels.length;
       for (let i = 0; i < n; i++) {
         const Y = y + 135 * i,
@@ -124,9 +126,9 @@
           x + w * 0.67,
           Y,
           x + w * 0.55,
-          y + (n - 1) * 67.5,
+          targetY,
           X,
-          y + (n - 1) * 67.5,
+          targetY,
         );
         c.strokeStyle = u > i ? accent : "#ffffff45";
         c.lineWidth = 4;
@@ -164,36 +166,85 @@
         );
       });
     }
-    function promptCard(x, y, w, lines, selection, copied) {
+    function button(x, y, w, h, label, color = accent, size = 42) {
+      box(x, y, w, h, color, 15);
+      text(label, x + w / 2, y + h / 2, size, ink, "center", w * 0.68);
+      return buttonPoint(x, y, w, h);
+    }
+    function promptCard(x, y, w, lines, options = {}, copied = false) {
+      const legacy = typeof options === "number";
+      const { selection, copied: done = copied } = options;
       panel(x, y, w, 250 + lines.length * 86);
       text("✦   创作指令", x + 42, y + 65, 34);
-      box(x + w - 220, y + 26, 184, 78, copied ? accent : ink + "0d", 16);
-      text(
-        copied ? "✓ 已复制" : "复制",
-        x + w - 128,
-        y + 66,
-        34,
-        ink,
-        "center",
-      );
-      lines.forEach((s, i) => {
-        const Y = y + 180 + 86 * i;
-        const width = Math.min(w - 80, s.length * 42 + 12);
-        box(x + 36, Y - 30, width * OilVideo.clamp(selection - i), 60, accent);
-        text(s, x + 42, Y, 42, ink, "left", w - 84);
+      const hit = button(x + w - 220, y + 26, 184, 78,
+        done ? "✓ 已复制" : "复制", done ? accent : ink + "0d", 32);
+      const left = x + 42;
+      const first = selection?.fromLine ?? 0;
+      const last = selection?.toLine ?? lines.length - 1;
+      if (selection && (first > last || last >= lines.length))
+        throw RangeError("selection outside prompt");
+      c.font = '750 42px Arial, "PingFang SC", sans-serif';
+      const rows = lines.map((str) => {
+        const natural = c.measureText(str).width;
+        const width = Math.min(w - 84, natural);
+        return { str, width, scale: natural ? width / natural : 1 };
       });
+      let distance = (selection?.progress ?? 0) *
+        rows.slice(first, last + 1).reduce((sum, row) => sum + row.width, 0);
+      let edge;
+      rows.forEach(({ str, width, scale }, i) => {
+        const Y = y + 180 + 86 * i;
+        let fill = legacy ? width * OilVideo.clamp(options - i) : 0;
+        if (selection && i >= first && i <= last && !edge) {
+          if (distance >= width && i < last) {
+            fill = width;
+            distance -= width;
+          } else {
+            // Measure shaped prefixes in the same font and horizontal fit as fillText.
+            for (const { index, segment } of segmenter.segment(str)) {
+              const advance = c.measureText(str.slice(0, index + segment.length)).width * scale;
+              if (distance < (advance + fill) / 2) break;
+              fill = advance;
+            }
+            edge = { x: left + fill, y: Y };
+          }
+        }
+        if (fill > 0) box(left, Y - 30, fill, 60, accent);
+        text(str, left, Y, 42, ink, "left", w - 84);
+      });
+      if (edge) {
+        const m = origin.multiply(c.getTransform());
+        selection.lock(m.a * edge.x + m.c * edge.y + m.e,
+          m.b * edge.x + m.d * edge.y + m.f);
+      }
       arrow(x + w - 132, y + 180 + 86 * lines.length, 80);
+      return hit;
     }
-    function pixelWash(u, W, H, color = accent) {
+    // Two layers travel on one eased track. Fade the outer tails only.
+    function transition({ u, dx = 0, dy = 960, shrink = 0.08 }, outgoing, incoming) {
+      function layer(draw, v) {
+        if (Math.abs(v) >= 1) return;
+        c.save();
+        const scale = 1 - shrink * Math.abs(v);
+        c.globalAlpha *= 1 - OilVideo.smoothstep((Math.abs(v) - 0.56) / 0.44);
+        c.translate(dx * v + width / 2 * (1 - scale), dy * v + height / 2 * (1 - scale));
+        c.scale(scale, scale);
+        draw();
+        c.restore();
+      }
+      layer(outgoing, -u);
+      layer(incoming, 1 - u);
+    }
+    function pixelWash(u, W, H, color = accent, { reverse = false } = {}) {
       const d = Math.ceil(W / 20);
       c.fillStyle = color;
+      const phase = OilVideo.clamp(u);
       for (let i = -5; i < W / d + 5; i++)
         for (let j = -5; j < H / d + 5; j++) {
-          if (
-            u * 1.45 >
-            (j * d) / H + (0.45 * ((i * 71 + j * 31 + 4096) % 97)) / 97
-          )
-            c.fillRect(i * d, j * d, d + 1, d + 1);
+          const jitter = ((i * 71 + j * 31 + i * j * 17 + 65536) % 97) / 97;
+          const threshold = 0.69 * OilVideo.clamp((j + 0.5) * d / H) + 0.31 * jitter;
+          const filled = phase === 1 || phase > threshold;
+          if (filled !== reverse) c.fillRect(i * d, j * d, d + 1, d + 1);
         }
     }
     return {
@@ -210,6 +261,8 @@
       flowNodes,
       codeCard,
       promptCard,
+      button,
+      transition,
       pixelWash,
       accent,
       ink,
@@ -229,6 +282,10 @@
       dy = (H - tl.height * scale) / 2;
     const track = {
       ...tl,
+      slideVelocity(time) {
+        const v = tl.slideVelocity(time);
+        return { x: v.x * scale, y: v.y * scale };
+      },
       camera(time) {
         const p = tl.camera(time);
         return { ...p, x: p.x * scale + dx, y: p.y * scale + dy };
@@ -248,7 +305,7 @@
             width: tl.width,
             height: tl.height,
             warn: (message) => warnings.add(message),
-          });
+          }, tl.width, tl.height);
           draw(s, time, state, c, tl.width, tl.height);
           if (state.cursor && !state.hideCursor)
             OilVideo.drawCursor(c, {
@@ -258,7 +315,7 @@
             });
           c.restore();
           for (const wash of state.washes)
-            s.pixelWash(wash.u, W, H, wash.color);
+            s.pixelWash(wash.u, W, H, wash.color, wash);
         },
         Number(params.get("fps")) || fps,
       );
@@ -267,6 +324,7 @@
   Object.assign((globalThis.OilVideo ??= {}), {
     stage,
     mount,
+    buttonPoint,
     ratios: {
       "3:4": [1152, 1536],
       "16:9": [1920, 1080],

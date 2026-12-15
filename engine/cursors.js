@@ -9,6 +9,8 @@
       x,
       y,
       vx = 0,
+      type = "arrow",
+      opacity = 1,
       hand = false,
       press = 0,
       rings = [],
@@ -37,6 +39,25 @@
       ctx.restore();
     }
     ctx.translate(x, y);
+    ctx.globalAlpha *= opacity;
+    if (type === "ibeam") {
+      ctx.scale(size, size);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(0, 26);
+      for (const d of [-1, 1]) {
+        ctx.moveTo(-8, d * 28);
+        ctx.quadraticCurveTo(0, d * 24, 8, d * 28);
+      }
+      for (const [width, color] of [[6, "white"], [2.6, "#070809"]]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
     ctx.rotate(-0.23 * Math.tanh(vx / 1550));
     const s = size * (1 - 0.19 * press);
     ctx.scale(s, s);
