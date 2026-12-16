@@ -4,7 +4,7 @@ import { resolve, join } from "node:path";
 import "../engine/stage.js";
 import { aurora, shared, cyan, optics, repo } from "./engines.mjs";
 const {
-  values: { ratio, accent, srt, style },
+  values: { ratio, accent, srt, style, ink, background, darkSurface, onAccent },
   positionals: [target],
 } = parseArgs({
   allowPositionals: true,
@@ -12,13 +12,17 @@ const {
     style: { type: "string", default: "cyan" },
     ratio: { type: "string", default: "16:9" },
     accent: { type: "string", default: "#00C4FF" },
+    ink: { type: "string" },
+    background: { type: "string" },
+    darkSurface: { type: "string" },
+    onAccent: { type: "string" },
     srt: { type: "string" },
   },
 });
 if (
   !target || !["cyan", "aurora"].includes(style) ||
   !Object.hasOwn(OilVideo.ratios, ratio) ||
-  !/^#[\da-f]{6}$/i.test(accent)
+  [accent, ink, background, darkSurface, onAccent].some(v => v != null && !/^#[\da-f]{6}$/i.test(v))
 )
   throw Error(
     'init.mjs target [--style cyan|aurora] [--ratio 16:9] [--accent "#00C4FF"] [--srt path]',
@@ -141,6 +145,7 @@ function layout(i) {
 
 OilVideo.mount({
   tl, ratio, accent: "${accent}",
+  ...${JSON.stringify({ ink, background, darkSurface, onAccent })},
   draw(s, t, state, ctx, w, h) {
     let i = 0, next = 0, mix = 0
     for (let j = 1; j < cues.length; j++) {
@@ -172,7 +177,7 @@ OilVideo.mount({
       ctx.save()
       ctx.globalAlpha *= alpha
       ctx.translate(0, offset * d * .06)
-      s.text(label, cx, cy, size, s.ink, "center", Infinity, 580, { key: "label/" + index })
+      s.text(label, cx, cy, size, s.onAccent, "center", Infinity, 580, { key: "label/" + index })
       ctx.restore()
     }
     caption(i, 1 - ease.smooth(mix / .55), -mix)

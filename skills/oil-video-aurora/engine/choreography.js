@@ -383,6 +383,46 @@
     s.layer({scale:k,y:dy},()=>paint(key));
   };
 
+  // The wave is centred on the beat. Its position and velocity agree on
+  // both sides, even when the new subject has a different local clock.
+  O.lightSequence = (beats, fps = 60) => {
+    if (!Array.isArray(beats) || !beats.length || !Number.isSafeInteger(fps) || fps < 1) throw RangeError("invalid light sequence");
+    return { scenes: beats.map(({ frames, key, title, plate, draw, ...shot }, i) => {
+      const duration = frames / fps;
+      if (!Number.isSafeInteger(frames) || frames < 1 || [title, plate, draw].filter(Boolean).length !== 1 ||
+          (draw && typeof draw !== "function") || (!draw && !named(key)) ||
+          (shot.wash != null && (!Number.isFinite(shot.wash) || shot.wash <= 0)))
+        throw RangeError("invalid light beat " + i);
+      const paint = draw ?? (s => (title ? O.opticalBeat : O.opticalStage)(s, {
+        ...(title ?? plate), key, duration,
+      }));
+      function span(j) {
+        if (!j || j >= beats.length || beats[j].relay) return 0;
+        return Math.min(beats[j].wash ?? .32, beats[j].frames / fps / 2, beats[j-1].frames / fps / 2);
+      }
+      const enter = span(i), exit = span(i + 1);
+      return { ...shot, duration, transition: "continuous", world: "aurora", still: shot.still ?? !shot.camera,
+        draw(s, t, u) {
+          const before = enter && t < enter, after = exit && duration - t < exit;
+          if (!before && !after) return paint(s, t, u);
+          const phase = O.clamp(.5 + .5 * (before ? t / enter : (t - duration) / exit));
+          const power = Math.sin(Math.PI * phase) ** 2;
+          s.layer({ alpha: 1 - power, y: (before ? 1 : -1) * power * .118 * s.d,
+            scale: 1 + (before ? -.09 : .12) * power }, () => paint(s, t, u));
+          const x = s.w * (1.65 * phase - .325);
+          const color = beats[before ? i : i+1].light ?? s.colors[0];
+          s.glow(x, s.h * (.78 - .56 * phase), s.w * 1.16, s.h * .83, color, .64 * power);
+          s.glow(x + .48*s.d, s.h * .34, s.w * .82, s.h * .7, s.colors.at(-1), .52 * power);
+          s.ctx.save();
+          s.ctx.translate(x, s.h * (.91 - .82 * phase));
+          s.ctx.rotate(-.38);
+          s.glow(0, 0, s.w * 1.21, s.d * .24, color, .59 * power);
+          s.glow(.23*s.d, 0, s.w * .8, s.d * .068, "#DBFFF9", .21 * power);
+          s.ctx.restore();
+        } };
+    }) };
+  };
+
   // Declare edits from the very same shot list that paints them. The key
   // for an anchor cut must be present on the adjacent painted frames.
   O.opticalSequence=(beats,fps=60)=>{

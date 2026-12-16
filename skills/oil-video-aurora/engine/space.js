@@ -660,12 +660,12 @@
       scan,
       spill = 0.22,
       feather = 0,
-      edgeLight = 0,
+      edgeLight = 0, glass = 0, ambient = colors[0],
       bleed = false,
     }) => {
 
       if (!bleed) bounds("frame", x, y, a, b);
-      if (!(reveal >= 0 && reveal <= 1 && pad >= 0 && radius >= 0 && zoom >= 1 && feather >= 0 && feather <= .45 && edgeLight >= 0 && edgeLight <= 1)) throw Error("invalid frame");
+      if (!(glass >= 0 && glass <= 1 && spill >= 0 && tint >= 0 && tint <= 1 && reveal >= 0 && reveal <= 1 && pad >= 0 && radius >= 0 && zoom >= 1 && feather >= 0 && feather <= .45 && edgeLight >= 0 && edgeLight <= 1)) throw Error("invalid frame");
       a -= 2 * pad;
       b -= 2 * pad;
       const img = asset(src),
@@ -680,6 +680,7 @@
       if (sampleOnly) return map;
       s.record(key,"screen",x,y,a,b,{corners:plane.corners,contentKey:src,coverage:reveal,
         uv:[left,top,a/k,b/k],focus:plane.project(focus,.5)});
+      if (glass) glow(x - .32*a, y - .28*b, a, b, ambient, spill * glass);
       glow(x, y + b * 0.52, a * 0.85, b * 0.48, img.average, spill);
       glow(x + a * 0.25, y, a, b, img.average, 0.15 * spill);
       own(() => {
@@ -694,6 +695,31 @@
         c.lineTo(R, V + J / 2);
         c.lineTo(L, U + H / 2);
         c.closePath();
+        if (glass || edgeLight) {
+          c.save();
+          c.lineJoin = "round";
+          if (glass) {
+            c.lineWidth = .036*d;
+            c.strokeStyle = "#091123bc";
+            c.globalAlpha *= glass;
+            c.stroke();
+            c.lineWidth = .03*d;
+            c.strokeStyle = "#d3edff1c";
+            c.stroke();
+          }
+          const rim = c.createLinearGradient(L, U-H/2, R, V+J/2);
+          rim.addColorStop(0, ambient);
+          rim.addColorStop(.38, "#ffffff66");
+          rim.addColorStop(.61, "#ffffff15");
+          rim.addColorStop(1, colors.at(-1));
+          c.strokeStyle = rim;
+          c.globalAlpha *= edgeLight;
+          c.shadowColor = ambient;
+          c.shadowBlur = .012*d;
+          c.lineWidth = .005*d;
+          c.stroke();
+          c.restore();
+        }
         c.clip();
         c.beginPath();
         c.roundRect(L, -b * 0.75, R - L, b * 1.5, radius);
@@ -739,7 +765,14 @@
           c.restore();
         };
         overlay("#000000", "multiply", 1 - exposure);
-        overlay(colors[0], "soft-light", tint);
+        overlay(ambient, "soft-light", tint);
+        if (glass) {
+          const f = L + focus * (R - L);
+          const shade = c.createRadialGradient(f, 0, 0, f, 0, a * .74);
+          shade.addColorStop(0, "#09112600");
+          shade.addColorStop(1, "#03071b");
+          overlay(shade, "source-over", glass * falloff);
+        }
         const far = angle < 0 ? R : L;
         for (const g of [
           c.createLinearGradient(far, 0, lerp(far, angle < 0 ? L : R, 0.38), 0),
@@ -777,23 +810,6 @@
             g.addColorStop(1,"white");
             overlay(g,"destination-in",1);
           });
-          if (edgeLight) {
-            const [X, height, Y] = angle < 0 ? [L,H,U] : [R,J,V];
-            const rim = c.createLinearGradient(X,Y-height/2,X,Y+height/2);
-            for (const [p,a] of [[0,"00"],[.22,"FF"],[.73,"42"],[1,"00"]])
-              rim.addColorStop(p,colors[0]+a);
-            c.save();
-            c.globalAlpha = edgeLight;
-            c.shadowColor = colors[0];
-            c.shadowBlur = .009*d;
-            c.lineWidth = .003*d;
-            c.strokeStyle = rim;
-            c.beginPath();
-            c.moveTo(X,Y-height/2);
-            c.lineTo(X,Y+height/2);
-            c.stroke();
-            c.restore();
-          }
           if (reveal<1) {
             const front=lerp(-.64,.64,reveal)*b;
             const cover=c.createLinearGradient(0,front-.125*b,0,front+.125*b);

@@ -500,13 +500,13 @@
       aurora({
         colors: stops = colors,
         direction = "horizontal",
-        speed = 0.75,
+        speed = 0.75, clock = t,
         strength = 0.73,
       } = {}) {
         stops = checkColors(stops);
         if (![speed, strength].every(Number.isFinite) || strength < 0)
           throw Error("invalid aurora");
-        const phase = t * speed;
+        const phase = clock * speed;
         if (direction === "spot") {
           glow(
             w * (0.76 + 0.07 * sin(phase)),
@@ -546,7 +546,7 @@
             ? glow(b, a, q, r, color, power)
             : glow(a, b, r, q, color, power);
         for (const i of [0, 1]) {
-          const phase = t * speed + i * PI;
+          const phase = clock * speed + i * PI;
           const pos = i ? axis * 1.035 : -axis * 0.035;
           lamp(
             pos,
@@ -567,7 +567,7 @@
         }
         if (stops.length === 3)
           lamp(
-            axis * (0.5 + 0.27 * sin(t * speed)),
+            axis * (0.5 + 0.27 * sin(clock * speed)),
             cross * 1.1,
             axis * 0.67,
             cross * 0.58,
@@ -1337,7 +1337,7 @@
           ctx.translate(hit.x, hit.y);
           if (air && !stage.light)
             stage.aurora({
-              ...air,
+              clock: at, ...air,
               strength: (air.strength ?? 0.73) * hit.air,
             });
           if (particles) stage.dust(at, particles);

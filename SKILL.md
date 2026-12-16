@@ -20,13 +20,25 @@ description: 用水湖蓝风格制作软件、AI 工具与知识内容的产品�
 核对已有文件，优先使用真实 Logo、产品截图、网页画面、同位对照或操作录屏；给了网址时可先采真实内容与页面截图。
 把获准使用的原件放进项目 `assets/`，用 A01、A02 编号，参考资料用 R01、R02，记录来源、用途与裁切范围。
 缺少辅助画面时再用 AI 生图或生视频并标明来源；缺 Logo 就先用文字占位，不伪造商标。
-区分真实界面与流程演绎；只有确有前后关系的图才标改造前后。
+区分真实界面与流程演绎。只有确有前后关系的图才标改造前后。
+真实素材保留原有信息、字形和操作关系。容器、光影、色温和聚焦跟随当前场景。白场用细虚线和浅阴影定位，暗场用染色玻璃边和环境反光接住亮屏。优先调视窗曝光和周边压暗，保住界面里的高亮与小字。
 
 ```sh
 node scripts/init.mjs /tmp/film --ratio 3:4 --accent '#00C4FF'
 ```
 
 目标目录需为空。有字幕可加 `--srt /tmp/voice.srt`。脚手架会复制引擎，旧项目更新时核对本地版本。
+
+### 全片品牌色
+
+水湖蓝脚手架支持 `--accent '#5431BA' --background '#FFF6E9' --ink '#1B1430' --darkSurface '#27163A'`，需要固定反白色时加 `--onAccent '#FFFFFF'`。在已有项目中直接写进 `mount`，颜色用六位十六进制。
+
+```js
+OilVideo.mount({ tl, ratio, accent: "#5431BA", background: "#FFF6E9",
+  ink: "#1B1430", darkSurface: "#27163A", bgm: "clean-pluck", draw });
+```
+
+`background` 同时控制相机底色和亮面板，省略时保留白色渐变。深面板用 `s.darkSurface`，主字用 `s.ink`。按钮、徽章和 `cyanTag` 选中段共用 `s.onAccent`，按相对亮度为深底挑白字、亮底挑深墨字。自绘高亮也用这组颜色。显式 `onAccent` 优先，换色后检查小字对比度至少 4.5∶1。
 
 ## ② 写 storyboard.md，打开白蓝审阅页
 
@@ -92,12 +104,34 @@ tl.focus(1.86, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
 - **代码/规范窗与进度**：`codeCard` 带 Tab 栏、活跃行底光、词法高亮与底部状态栏。
 - **1-bit 硬边像素洗**：`washGrid` 默认锐利二值散点（柔边传 `{alpha:true}`），满屏纯蓝时可亮出品牌符号无缝落版。
 
+### 按运动方向选择转场
+
+- 需要交代空间关系时，给 `mount` 传 `world: {x:-200, y:-200, w:3*W, h:2*H}`。排版检查和滑屏裁切沿世界边界执行，相机只拍当前视口。用 `tl.focus` 先拉远到两窗同屏，再沿对角线推近邻窗。光标、点击和抓手一起加上该窗的世界偏移。水湖蓝示例 7.55–8.56 秒在同一层画两窗。
+- 用 `OilVideo.moveContainer(c, from, to, u, paint, arc)` 运送整窗，起止点为 `{x,y}`，正弧高使路径中段上抬。传 `u = OilVideo.ease.whip((t-start)/span)` 蓄力爆发，短促揭晓用 `ease.crisp`。两条曲线分别为 `bezier(.67,0,.18,1)` 和 `bezier(.17,.86,.16,1)`。
+- 同屏让位撑框时，`morphRect(a,b,u)` 同步插值位置、宽高、圆角和旋转，保持容器 key。多卡用 `unpack(fromSlots,toSlots,u,{spread:.18})` 错峰展开。穿窗用 `expandToBleed(box,frontView(pose,W,H),u).apply(c)` 等比放大整个图层。上下接力用 `handoff(u,H,"y")` 的 `out.y` 和 `in.y`。标题接代码窗时，在原位裁切滚字，再把标题缩成左上眉标，给编辑器留出空间。
+- 场景跨度大时，示例用 `tl.scene(4.31,"references",{wash:true,duration:.9})` 和片尾 0.96 秒像素洗。通常留 0.75–1.1 秒给涌出、满蓝、剥落。时间轴自动为两半分配独立种子，24 列方格经屏幕空间 maskGrid 合成。单独编排可用 `tl.wash(a,m).wash(m,b,{reverse:true})`，传相同 `seed` 可精确反向。满蓝时 `mount({overlay(c,t,W,H){…}})` 可按输出坐标画品牌符号，参考示例 17.6 秒。局部装饰可用 `s.pixelWash`。
+
+`tl.focus(tl.duration, pose)` 可作为终点。声音触发点放在片尾之前。导出把小数秒向上补到完整帧，音轨同步补齐，最后一帧采样在终点之前。
+
 ### 音效心法
 
 - **两套声源按需选**：轻交互、UI 与知识拆解默认用程序化 `tl.sound(...)`（`key / click / bump / tone / glide / sheet / sheen / slide`，零外部文件依赖）；需要真实纸张摩擦、物理开关或环境声时，再用 Wyzowl CC0 采样库 `tl.tap(role, key, at)` / `tl.cue(id, key, at)`（配 `OIL_VIDEO_SFX_CACHE` 与 `scripts/sfx-prepare.mjs --pack essentials25`）。
 - **高频保脆与音阶悦耳**：程序化按放双敲保留 6–8 kHz 脆瞬态、乐音纯正弦无粉噪（实录样本低通留 6.5–8 kHz 避开 1.6 kHz 木质嗡鸣）。勾选、连线与扫屏用大调或五声音阶（`scale: "major" | "pentatonic"` 或显式 `freqs: [440, 554, 659]`），不用等步长半音或减和弦。
 - **物理对齐与防撞车**：确认点配 `click + bump`（`tl.click` / `tl.drag` 已自带触点声，避免重复叠音）；大幅 `focus` 与滑屏 `scene` 自动带 0.25 秒去重气流声，第三参数传 `{sound:false}` 可关闭；气流峰值压在点击下 ≥ 15 dB；拖动与划选配 `pan / endPan`（如 `-0.3 → +0.2`）跟画面走；打字按词留句读停顿，像素扫屏可用约 19 颗轻键点叠五声音阶，结果落地后留 0.3–0.4 秒安静空气。
 - **响度分流与三轨优先级**：无旁白且无 BGM 的纯操作音片，线性峰值归一化到约 `−11 dBTP`（核对 `normalization.mode` 不能是 `dynamic`）；带旁白（`--audio voice.wav --duck`）或配乐（如 `--bgm clean-pluck --bgm-gain=-8`）时，按「旁白 > 交互声 > 配乐」避让，两遍 `loudnorm` 内部预留 `TP=-2.0`，编码回解达 `−16 ± 0.5 LUFS`、真峰 `≤ −1.5 dBTP`。
+
+### 节拍配乐
+
+| 预设 | 默认 BPM | 适合的段落 |
+| --- | --- | --- |
+| `clean-pluck` | 114 | 轻拨弦配清单、勾选 |
+| `editorial-groove` | 116 | 图文编排和案例巡览 |
+| `kinetic-beat` | 120 | 快速交互、连续切换 |
+| `aurora-pulse` | 96 | 暗场空间与低频推进 |
+
+`mount({bgm:{preset:"editorial-groove", bpm:116, energy:.55, gain:-6, duck:true}})` 读取 beatPlan。用 `tl.beat(t,"burst",accentTime)` 标重拍，breath 留呼吸，hold 留尾音。命令行 `--bgm kinetic-beat --bgm-bpm 120 --bgm-gain=-6` 覆盖片内设置，`--bgm none` 关配乐。使用获授权本地音轨时传 `--bgm /tmp/music.wav` 或 `bgm:{file:"/tmp/music.wav", gain:-8}`，外部音轨保持原速。
+
+程序化拟音干轨默认 `masterGain=.30`。有旁白或配乐时默认提高到 `.85`，给 `--audio voice.wav --duck` 的最多 6 dB 语音避让留余量。显式设置 `tl.masterGain` 可固定两种模式的增益。用 check.json 的 foleyGain 和 audio.encoded 核对实际结果。
 
 ### 工具速查
 

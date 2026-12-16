@@ -28,7 +28,8 @@ function schedule(root, options, duration, fps) {
   if (!Number.isFinite(handles) || handles < 0 || !(rate > 0 && rate <= fps))
     throw Error("invalid handles or sample-fps");
   const first = Math.max(0, Math.round((start - handles) * fps));
-  const stop = Math.min(Math.round(duration * fps), Math.round((end + handles) * fps));
+  const last = Math.ceil(duration * fps - 1e-7);
+  const stop = end + handles >= duration ? last : Math.round((end + handles) * fps);
   if (!(first < stop)) throw Error("empty frame interval");
   const frames = [];
   for (let i = 0; ; i++) {

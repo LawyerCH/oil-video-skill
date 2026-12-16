@@ -36,6 +36,7 @@
     smooth: smoothstep,
     settle: bezier(0.2, 0, 0.22, 1),
     whip: bezier(0.67, 0, 0.18, 1),
+    crisp: bezier(.17, .86, .16, 1),
     anticipate,
     pop: (x) => 1 - anticipate(1 - x),
     snap: bezier(0.16, 1, 0.3, 1),   // 爆发镜到位：极快起步，长尾柔停

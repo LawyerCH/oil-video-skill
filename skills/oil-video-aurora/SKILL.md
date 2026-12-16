@@ -32,7 +32,21 @@ node scripts/serve.mjs "$film" --watch
 
 ## ③ 编排光学镜头，慢放验收，带声导出
 
-在 film.js 登记动作和声音。用 `OilVideo.mount({ ...OilVideo.opticalSequence(beats), images, ratio: "9:16" })` 组装硬切镜头。每拍给整数 frames、world 和 title、plate、draw 三者之一。字拍和展台给 key，后续镜写 intent。跨场景用不同 world，同物件切近景可用 `edit: "cut"` 并给相邻镜各自的 key。切点隔离快门采样。连续运动或失焦转场可直接传 scenes。等待 assetsReady，按镜内绝对秒计算 draw(s,t,u)，保证倒拖和重复取样一致。
+优先使用 `OilVideo.lightSequence(beats)`。每拍给整数 frames，选择 draw、title 或 plate。让极光和尘埃沿全片绝对时间推进。同一空间里，用光浪遮住物件交接，用连续形变保留同一物件。所有动作和声音登记在 film.js，等待 assetsReady 后按绝对秒采样。
+
+```js
+const beats = [
+  { frames: 90, draw: opening },
+  { frames: 120, draw: product, wash: .32, light: "#50E9D7", accent: true },
+  { frames: 60, draw: product, relay: true },
+];
+OilVideo.mount({ ...OilVideo.lightSequence(beats), ratio: "9:16", images,
+  aurora: { strength: .34 }, dust: { density: 86 }, bloom: { strength: .105, threshold: .63 } });
+```
+
+- **极光光浪过桥**。入镜拍的 `wash` 表示切点每侧的秒数，默认各 .32 秒，短拍收至半拍。上一件向上退远，下一件从下方滑入，亮带峰值覆盖交接。用 `light` 选主色，bloom 控制光晕。节奏需要明确断句时再用 `opticalSequence`，为硬切提供 world、intent 与锚点，隔离快门。
+- **连续空间形变**。给接力拍设置 `relay:true`，两拍共用绘制函数、相机轨迹和 `s.at`。示例 10.5–11.95 秒按相同点编号把热流折成门框，保留速度和受光方向。镜内时间 `t` 会在拍头清零，用它安排局部动作。
+- **真实物料入场**。保留截图信息与布局，容器、光影、色温和聚焦跟随极光。示例第 04、07 拍用 `s.frame({src:"page",glass:.94,edgeLight:.92,ambient:"#50E9D7",spill:.39,scan:{at:.1,duration:1.2,gain:.12},tint:.14,exposure:.82,falloff:.32,focus:.45})`。玻璃边框托住原图，环境色染亮近侧，反光延伸到外部。白底先压曝光并收暗焦外，再减小 aperture 让细字回清。用 zoom、panY 从图表近景拉回全页。
 
 - **暗场和光学**。从近黑 `#020205`、冷青轮廓和一处暖色高光试起。先让主体遮住背光，再用窄亮线交代边缘，最后叠宽而淡的辉光。Canvas 画底片，WebGL2 在线性光中合成曝光和高光。可从 `bloom: {strength: .105, threshold: .63}`、`shutter: {angle: 126, taps: 7}` 起步。小字发灰时先抬高阈值，再看背景是否需要降亮度。
 - **粒子穿行**。用 `s.points` 的 sphere、terrain 或 ribbon。自定义 shape(i) 返回三维位置与亮度，用点编号和 t 推导相位。让近点遮住远点，焦距随前缘走。第 03 拍把相机 z 从 −4.53 推到 −1.82，focus 从 3.74 收到 1.19，近景自然撑出画面。

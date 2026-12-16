@@ -155,11 +155,12 @@ void main(){
       }
       g.uniform1f(u.depthBlur, depthBlur);
       g.uniform1f(u.weight, taps[i].weight);
-      g.uniform1f(u.cell, mask?.d ?? 0);
+      g.uniform1f(u.cell, mask?.overlay ? 1 : mask?.d ?? 0);
       if (mask) {
         if (!grid) grid = texture(1, g.NEAREST);
         g.activeTexture(g.TEXTURE1);
-        g.texImage2D(g.TEXTURE_2D, 0, g.SRGB8_ALPHA8, mask.cols, mask.rows, 0, g.RGBA, g.UNSIGNED_BYTE, mask.rgba);
+        if (mask.overlay) g.texImage2D(g.TEXTURE_2D, 0, g.SRGB8_ALPHA8, g.RGBA, g.UNSIGNED_BYTE, mask.overlay);
+        else g.texImage2D(g.TEXTURE_2D, 0, g.SRGB8_ALPHA8, mask.cols, mask.rows, 0, g.RGBA, g.UNSIGNED_BYTE, mask.rgba);
         g.activeTexture(g.TEXTURE0);
       }
       g.uniform2f(u.focus, p.x, p.y);
@@ -191,7 +192,8 @@ void main(){
       flat.rotate(p.roll * Math.PI / 180);
       flat.drawImage(src, -src.width / 2, -src.height / 2);
       flat.restore();
-      if (mask) OilVideo.fillGrid(flat, mask);
+      if (mask?.overlay) flat.drawImage(mask.overlay, 0, 0);
+      else if (mask) OilVideo.fillGrid(flat, mask);
       if (taps.length === 1) return;
       const frame = flat.getImageData(0, 0, W, H), bytes = frame.data;
       const last = index + 1 === taps.length;
@@ -209,14 +211,14 @@ void main(){
     const count = active || speed > 5 || slideSpeed > 5 ? 5 : speed > 1 ? 3 : 1;
     return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) / (2 * count * fps));
   }
-  function camera(canvas, W, H, force2D = false) {
+  function camera(canvas, W, H, force2D = false, paper) {
     const plate = document.createElement("canvas"), pad = 160;
     plate.width = W + 2 * pad;
     plate.height = H + 2 * pad;
     const ctx = plate.getContext("2d", { alpha: false, willReadFrequently: true });
     const background = ctx.createRadialGradient(pad, pad, 0, pad, pad, W);
-    background.addColorStop(0, "#FFFFFF");
-    background.addColorStop(1, "#FCFCFD");
+    background.addColorStop(0, paper ?? "#FFFFFF");
+    background.addColorStop(1, paper ?? "#FCFCFD");
     const gl = !force2D && canvas.getContext("webgl2", { preserveDrawingBuffer: true, alpha: false });
     const output = gl ? pipeline(gl, W, H) : flatPipeline(canvas, W, H);
     canvas.dataset.renderer = gl ? "webgl2" : "2d";

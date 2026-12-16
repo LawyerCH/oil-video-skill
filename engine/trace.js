@@ -1,8 +1,8 @@
 (() => {
   const O = globalThis.OilVideo;
   // One screen-space grid feeds both painters and the visibility calculation.
-  function washGrid(u, W, H, color, { reverse = false, t = 0, end = .6, swap = false, alpha = false } = {}) {
-    const d = Math.ceil(W / (alpha ? 20 : 40)), cols = Math.ceil(W / d), rows = Math.ceil(H / d);
+  function washGrid(u, W, H, color, { reverse = false, seed = 13, t = 0, end = .6, swap = false, alpha = false } = {}) {
+    const d = Math.ceil(W / (alpha ? 20 : 24)), cols = Math.ceil(W / d), rows = Math.ceil(H / d);
     const rgba = new Uint8Array(cols * rows * 4), blocks = [];
     const rgb = color.slice(1).match(/../g).map(v => parseInt(v, 16));
     const phase = O.clamp(u), half = Math.min(.48, 3.5 / (60 * (end - t)));
@@ -11,13 +11,15 @@
       for (let i = 0; i < cols; i++) {
         const x = (i + .5) / cols, y = (j + .5) / rows;
         // A stable cell hash keeps the front irreversible even on reversed seeks.
-        const hash = Math.imul((i + 13) * 71 ^ (j + 7) * 1949, 0x45d9f3b);
+        const hash = Math.imul((i + seed) * 71 ^ (j + 7) * 1949, 0x45d9f3b);
         const scatter = (Math.imul(hash ^ (hash >>> 16), 0x45d9f3b) >>> 0) / 2 ** 32;
+        const early = (Math.imul(hash, 0x27d4eb2d) >>> 0) < .055 * 2 ** 32;
+        const front = .64 * x + .36 * y + .5 * (scatter - .5) - (early ? .34 : 0);
         const ripple = .036 * Math.sin(18 * y + 5 * x) + .018 * Math.sin(43 * y - 8 * x);
         const axis = O.clamp(.64 * x + .36 * y + ripple);
         const threshold = half + (1 - 2 * half) * (axis + .052 * Math.sin(2 * Math.PI * axis));
         const p = alpha ? O.smoothstep((phase - threshold + half) / (2 * half))
-          : Number(phase >= .06 + .46 * x + .22 * y + .20 * scatter);
+          : Number(phase >= .12 + .76 * O.clamp((front + .12) / 1.24));
         const a = Math.round(255 * (reverse ? 1 - p : p));
         const k = j * cols + i;
         rgba.set(rgb, k * 4);

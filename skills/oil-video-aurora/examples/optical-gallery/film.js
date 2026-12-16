@@ -77,47 +77,39 @@ function dusk(s,t) {
   O.opticalBeat(s,{key:"evening",text:"微光成焰",size:s.w/s.h<.7 ? .167 : .172,weight:500,
     y:.696,spacing:s.w/s.h<.7 ? 0 : .08,travel:-.118,push:.09,color:"#FFEDCC",seconds:.94});
 }
-// For mobile, cut the actual 1120 × 700 landing pages on whitespace.
-// No type or chart is redrawn. Wider displays retain the original layout.
-const page={
-  astrom:[[0,0,251,296],[242,40,636,276]],
-  ignis:[[58,0,336,52],[316,46,488,217],[151,263,818,437]],
-};
+// Let the real page rotate into its reading plane under the moving rim.
 function exhibit(src,frames,accent) {
-  const strips=page[src].map(([x,y,w,h])=>[x/1120,y/700,w/1120,h/700]);
-  return s=>{
-    const vertical=s.h>s.w, sky=src==="astrom";
-    O.opticalStage(s,{key:src,src,...(vertical?{strips}:{aspect:"source"}),
-      fill:vertical ? (sky ? .803 : .962) : .792,y:vertical && sky ? .451 : .428,
-      duration:frames/60,push:.164,lift:vertical && !sky ? .037 : .048,seconds:.935,drift:sky ? .108 : .084,
-      radius:vertical ? 0 : .006,accent,reflection:{alpha:.55,gap:.004,fade:.34,compression:.54,blur:.0017,rim:.19}});
+  return (s,t,u) => {
+    const k = ease.snap(t/.9), w = s.w * (.83 + .08*k + .035*u);
+    const sky = src === "astrom";
+    s.frame({src,key:src,w,h:w*.625,y:s.h*.49,yaw:-26+24*k,roll:-6+5*k,pitch:7-6*k,
+      glass:.94,edgeLight:.92,ambient:accent,tint:.14,spill:.39,falloff:.32,exposure:.82,
+      zoom:1+.62*(1-ease.smooth(u/.68)),panY:.87,
+      scan:{at:.1,duration:frames/60*.75,gain:.12},focus:.45,aperture:.54-.44*k});
+    s.kineticText({key:src+"/label",text:sky?"Astrom":"Ignis",x:s.w*.5,y:s.h*.255,
+      size:.109*s.d,color:white,weight:540,spacing:-.003*s.d});
   };
 }
-// A long-exposure trace follows the rising profile of the Ignis utilization chart.
-function ember(s,t,u) {
-  const r=.56+.14*ease.snap(t/.44)+.08*u;
-  s.glow(s.w*.58,s.h*.45,s.d*.58,s.d*.34,coral,.26);
-  s.points({key:"ember",x:s.w/2,y:s.h*.5,radius:r*s.d,count:6600,bleed:true,
-    colors:["#FF6B2D","#FFAC4F","#FFD593"],intensity:.86,shape(i){
-      const x=(i%220)/109.5-1, z=Math.floor(i/220)/29;
-      const v=x+.15*z, crest=.28*Math.exp(-8*(v-.18)**2);
-      const y=.16-crest-.13*x+.24*z+.04*Math.sin(11*x+5*z);
-      return [x,y-.085,.36*z-.3,(.4+.44*Math.cos(z*7))**2+.19];
-    }});
-}
-// The amber filaments turn mint and fold into a frame. The open corner
-// and oblique side of the folded print are already present in the geometry.
-function fold(s,t,u) {
-  const span=.255+.065*ease.snap(t/.4)+.045*u;
-  s.points({key:"filaments",x:s.w*.5,y:s.h*.46,radius:s.d*span,count:6400,
-    colors:["#AEF9CB","#239D83","#73EBC0"],intensity:1.18,shape(i) {
+
+// Every filament retains its index as the chart bends into the portal.
+function relay(s) {
+  const t = s.at - 10.5, u = ease.smooth((t - .22)/.96);
+  const span = O.lerp(.58,.366,u);
+  const hue = (a,b) => O.continuity.color(a,b,u).slice(0,7);
+  s.glow(s.w*.58,s.h*.45,s.d*.58,s.d*.34,hue(coral,teal),.26);
+  s.points({key:"filaments",x:s.w*.5,y:s.h*.46,radius:s.d*span,count:6400,bleed:true,
+    colors:[hue("#FF6B2D","#AEF9CB"),hue("#FFAC4F","#239D83"),hue("#FFD593","#73EBC0")],
+    intensity:1.08,shape(i) {
       const v=(i%320)/320, layer=Math.floor(i/320)/19;
-      const p=Math.min(3.999,v*4), j=Math.floor(p), f=p-j;
+      const p=v*4, j=Math.floor(p), f=p-j;
       const X=j===0?2*f-1:j===1?1:j===2?1-2*f:-1;
       const Y=j===0?-1:j===1?2*f-1:j===2?1:1-2*f;
       const x=X*(1-.18*layer), y=Y*(1-.21*layer)+.32*x;
-      const light=.79+.54*Math.cos(2*Math.PI*(2*v-.9*u+.11*layer));
-      return [x,y,.4*layer-.18*x, (j===3 && f>.64 && f<.89) ? .04 : light,.21];
+      const light=.79+.54*Math.cos(2*Math.PI*(2*v-.9*t+.11*layer));
+      const a=2*v-1, crest=.28*Math.exp(-8*(a+.15*layer-.18)**2);
+      const b=.075-crest-.13*a+.24*layer+.04*Math.sin(11*a+5*layer+t);
+      return [O.lerp(a,x,u),O.lerp(b,y,u),.4*layer-.18*x*u,
+        light*(j===3 && f<.89 && f>.64 ? 1-.96*u : 1),.21];
     }});
 }
 function portal(s) {
@@ -134,28 +126,28 @@ function signature(s,t) {
     size:.057*s.d,color:"#C5C5CA",weight:500,spacing:.001*s.d});
 }
 const beats=[
-  {world:"eclipse",frames:84,kind:"burst",draw:sunrise,
+  {frames:84,kind:"burst",draw:sunrise,
     sounds:[[0,"pad",{duration:1.4,freq:138.59,gain:.64}]]},
-  {world:"current",accent:true,frames:48,key:"flow",intent:"弧光切到潮汐",
+  {accent:true,frames:48,key:"flow",intent:"弧光引向潮汐",
     title:{text:"潮汐",y:.246,travel:.136,beam:teal}},
-  {world:"tide",frames:126,key:"shell",edit:"cut",intent:"冷白字换成同色粒子",camera,draw:tide,
+  {frames:126,key:"shell",intent:"冷白字换成同色粒子",camera,draw:tide,
     sounds:[[.07,"air",{duration:1.98,freq:305,gain:.68,pan:-.15,endPan:.18}]]},
-  {world:"orbit",accent:true,frames:117,key:"astrom",edit:"cut",intent:"潮汐球切到天球仪",
+  {accent:true,frames:117,key:"astrom",intent:"潮汐球引向天球仪",
     draw:exhibit("astrom",117,teal)},
-  {world:"moonlight",frames:66,key:"silver",intent:"从星空落到静水",
+  {frames:66,key:"silver",intent:"从星空落到静水",
     plate:{src:"midnight",seconds:.63,push:.14,drift:.115,panX:.8}},
-  {world:"gold",accent:true,frames:78,key:"evening",intent:"沉静水面映出余晖",draw:dusk,
+  {accent:true,frames:78,key:"evening",light:amber,intent:"沉静水面映出余晖",draw:dusk,
     sounds:[[.14,"sheen",{duration:.94,gain:.34}]]},
-  {world:"lava",accent:true,frames:111,key:"ignis",edit:"cut",intent:"琥珀弧线接熔岩裂谷",
+  {accent:true,frames:111,key:"ignis",light:amber,intent:"琥珀弧线接熔岩裂谷",
     draw:exhibit("ignis",111,amber)},
-  {world:"energy",frames:45,key:"ember",intent:"图表的峰形化为一束金丝",draw:ember},
-  {world:"structure",accent:true,frames:42,key:"filaments",intent:"金色丝线折起成框",draw:fold},
-  {world:"architecture",accent:true,frames:84,key:"portal",edit:"cut",intent:"线条合成折叠建筑",draw:portal},
-  {world:"identity",accent:true,frames:99,kind:"hold",intent:"退至品牌与日出余晖",draw:signature,
+  {frames:45,key:"ember",intent:"图表的峰形化为一束金丝",draw:relay,light:amber},
+  {accent:true,frames:42,key:"filaments",intent:"金色丝线折起成框",draw:relay,relay:true},
+  {accent:true,frames:84,key:"portal",intent:"线条合成折叠建筑",draw:portal},
+  {accent:true,frames:99,kind:"hold",intent:"退至品牌与日出余晖",draw:signature,
     sounds:[165,247,330].map((freq,i)=>[.08+.011*i,"tone",{freq,duration:1.24,gain:.49-i*.09}])},
 ];
 O.mount({
-  ...O.opticalSequence(beats),images,ratio:"9:16",aurora:false,dust:false,
+  ...O.lightSequence(beats),images,ratio:"9:16",aurora:{strength:.34,speed:.83},dust:{density:86},
   background:"#020205",colors:[teal,amber,coral],bloom:{strength:.105,threshold:.63},
   shutter:{angle:126,taps:7},
   bgm:{preset:"aurora-pulse",bpm:96,energy:.54,duck:true},

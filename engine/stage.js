@@ -1,10 +1,22 @@
 (() => {
   const sans = '"Geist", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", sans-serif';
-  const ink = "#070809",
-    white = "#ffffff";
+  function contrastInk(accent, ink = "#070809") {
+    const adjustedLuminance = hex => hex.slice(1).match(/../g).reduce((sum, pair, i) => {
+      const v = parseInt(pair, 16) / 255;
+      return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    }, .05);
+    const level = adjustedLuminance(accent);
+    if (1.05 / level >= 4.5) return "#ffffff";
+    return level / adjustedLuminance(ink) >= 4.5 ? ink : "#000000";
+  }
   const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
   function stage(c, accent = "#00C4FF", bounds, width = 1920, height = 1080, rings = [], trace,
-    viewport = { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height }) {
+    viewport = { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height },
+    { ink = "#070809", background: white = "#ffffff", darkSurface = "#15171a",
+      onAccent = contrastInk(accent, ink), world } = {}) {
+    const area = world ?? { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height };
+    if (![area.x, area.y, area.w, area.h].every(Number.isFinite) || area.w <= 0 || area.h <= 0)
+      throw RangeError("invalid world bounds");
     // Layout checks in design coordinates, before the camera crops the plate.
     let inspecting = true, entry = 1, shadow = null;
     const origin = c.getTransform().inverse();
@@ -37,17 +49,17 @@
         if (Math.min(sx, sy) < .7) bounds.warn("small text: " + label);
       }
       if (!inspecting || bleed || transit) return;
-      const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e;
-      const centerY = m.b * (x + w / 2) + m.d * (y + h / 2) + m.f;
+      const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e - area.x;
+      const centerY = m.b * (x + w / 2) + m.d * (y + h / 2) + m.f - area.y;
       const rx = (Math.abs(m.a * w) + Math.abs(m.c * h)) / 2;
       const ry = (Math.abs(m.b * w) + Math.abs(m.d * h)) / 2;
       if (
         centerX - rx < -1 || centerY - ry < -1 ||
-        centerX + rx > bounds.width + 1 || centerY + ry > bounds.height + 1
+        centerX + rx > area.w + 1 || centerY + ry > area.h + 1
       )
         bounds.warn((type ? "text " : "") + "out of bounds: " + label);
-      else if (type && (centerX - rx < bounds.width * .04 || centerX + rx > bounds.width * .96 ||
-        centerY - ry < bounds.height * .04 || centerY + ry > bounds.height * .96))
+      else if (type && (centerX - rx < area.w * .04 || centerX + rx > area.w * .96 ||
+        centerY - ry < area.h * .04 || centerY + ry > area.h * .96))
         bounds.warn("text safe area: " + label);
     }
     const box = (x, y, w, h, color, r = 0, opts = {}) => {
@@ -57,7 +69,7 @@
         const paper = trace.objects.find(o => o.key === "plate");
         if (paper) paper.visible *= 1 - c.globalAlpha;
       }
-      if (bounds && !bleed && Math.abs(w) < bounds.width && Math.abs(h) < bounds.height)
+      if (bounds && !bleed && Math.abs(w) < area.w && Math.abs(h) < area.h)
         inspect(x, y, w, h, "box " + Math.round(x) + "," + Math.round(y));
       c.fillStyle = color;
       c.beginPath();
@@ -134,7 +146,7 @@
       c.fillText(str, x, y, width);
     }
     function panel(x, y, w, h, dark = false, { dots = false, key } = {}) {
-      box(x, y, w, h, dark ? "#15171a" : white, 24, { material: true, key });
+      box(x, y, w, h, dark ? darkSurface : white, 24, { material: true, key });
       c.save();
       c.strokeStyle = dark ? "#ffffff21" : "#12171c21";
       c.lineWidth = 1;
@@ -178,22 +190,25 @@
       const length = extension ?? Math.hypot(width, height);
       const scale = Math.hypot(matrix.a, matrix.b);
       const draft = style === "draft";
-      const stroke = (draft ? 1 : 1.7) / scale, r = handle / (2 * scale);
+      const stroke = (draft ? 1.5 : 1.7) / scale, r = handle / (2 * scale);
       c.save();
       c.setTransform(matrix);
       c.globalAlpha = alpha * OilVideo.clamp(opacity);
-      if (draft) c.setLineDash([1.3 / scale, 2.7 / scale]);
+      if (draft) c.setLineDash([2.6 / scale, 5.4 / scale]);
       if (host) trace?.record(host + "/guide", "guide", x, y, w, h, origin.multiply(matrix), c.globalAlpha, { host });
-      // Only extend *outward*. Never cross the selected artwork or text.
-      for (const X of [x, x + w]) {
-        line(X, y - length, X, y, lineColor, stroke);
-        line(X, y + h, X, y + h + length, lineColor, stroke);
-      }
-      for (const Y of [y, y + h]) {
-        line(x - length, Y, x, Y, lineColor, stroke);
-        line(x + w, Y, x + w + length, Y, lineColor, stroke);
-      }
-      if (!draft) {
+      if (draft) {
+        const reach = Math.ceil(length * scale / 8) * 8 / scale;
+        for (const X of [x, x + w]) line(X, y - reach, X, y + h + reach, lineColor, stroke);
+        for (const Y of [y, y + h]) line(x - reach, Y, x + w + reach, Y, lineColor, stroke);
+      } else {
+        for (const X of [x, x + w]) {
+          line(X, y - length, X, y, lineColor, stroke);
+          line(X, y + h, X, y + h + length, lineColor, stroke);
+        }
+        for (const Y of [y, y + h]) {
+          line(x - length, Y, x, Y, lineColor, stroke);
+          line(x + w, Y, x + w + length, Y, lineColor, stroke);
+        }
         c.lineWidth = stroke;
         c.strokeStyle = color;
         c.strokeRect(x, y, w, h);
@@ -235,7 +250,7 @@
       c.clip();
       for (const { value, active, w } of runs) {
         if (active) box(left, y - size * .66, w, size * 1.32, accent);
-        text(value, left + w / 2, y + size * .04, size, active ? ink : color, "center", Infinity, 610);
+        text(value, left + w / 2, y + size * .04, size, active ? onAccent : color, "center", Infinity, 610);
         left += w;
       }
       c.restore();
@@ -249,14 +264,14 @@
       c.clip();
       box(x, y, w, size * 1.35, accent);
       c.globalAlpha *= OilVideo.smoothstep((entry - 0.24) / 0.76);
-      text(str, x + w / 2, y + size * 0.72, size, ink, "center", w - 24, 900);
+      text(str, x + w / 2, y + size * 0.72, size, onAccent, "center", w - 24, 900);
       c.restore();
     }
     function arrow(x, y, w, color = ink) {
       line(x, y, x + w, y, color, 5);
       for (const s of [-1, 1]) line(x + w, y, x + w - 24, y + 22 * s, color, 5);
     }
-    function check(x, y, color = ink) {
+    function check(x, y, color = onAccent) {
       line(x - 13, y, x - 4, y + 10, color, 5);
       line(x - 4, y + 10, x + 16, y - 13, color, 5);
     }
@@ -386,7 +401,7 @@
         c.restore();
       });
     }
-    function button(x, y, w, h, label, color = accent, size = 42, foreground = ink) {
+    function button(x, y, w, h, label, color = accent, size = 42, foreground = color === accent ? onAccent : ink) {
       c.save();
       if (rings.length) {
         const local = origin.multiply(c.getTransform()).inverse();
@@ -452,9 +467,9 @@
       line(left, footer, left + 30, footer, ink, 3);
       line(left + 15, footer - 15, left + 15, footer + 15, ink, 3);
       box(x + w - 110, footer - 31, 62, 62, accent, 31);
-      line(x + w - 79, footer + 14, x + w - 79, footer - 13, ink, 4);
+      line(x + w - 79, footer + 14, x + w - 79, footer - 13, onAccent, 4);
       for (const side of [-1, 1])
-        line(x + w - 79, footer - 14, x + w - 79 + side * 12, footer - 2, ink, 4);
+        line(x + w - 79, footer - 14, x + w - 79 + side * 12, footer - 2, onAccent, 4);
       return hit;
     }
     function draggable({ x, y, rotation, anchor, lift = 0, press = 0 }, draw) {
@@ -560,7 +575,7 @@
         c.save();
         c.translate(slide.dx * v, slide.dy * v);
         c.beginPath();
-        c.rect(0, 0, width, height);
+        c.rect(area.x, area.y, area.w, area.h);
         c.clip();
         draw(key);
         c.restore();
@@ -583,8 +598,10 @@
         // A full-frame artwork has the opposite constraint to an inset:
         // cover the design and the fitted output, including under transforms.
         const local = origin.multiply(c.getTransform()).inverse();
-        const xs = [Math.min(0, viewport.x), Math.max(bounds.width, viewport.x + viewport.w)];
-        const ys = [Math.min(0, viewport.y), Math.max(bounds.height, viewport.y + viewport.h)];
+        const xs = world ? [viewport.x, viewport.x + viewport.w]
+          : [Math.min(0, viewport.x), Math.max(area.w, viewport.x + viewport.w)];
+        const ys = world ? [viewport.y, viewport.y + viewport.h]
+          : [Math.min(0, viewport.y), Math.max(area.h, viewport.y + viewport.h)];
         for (const X of xs) for (const Y of ys) {
           const p = local.transformPoint({ x: X, y: Y });
           if (!(p.x >= x - .01 && p.x <= x + w + .01 && p.y >= y - .01 && p.y <= y + h + .01))
@@ -649,19 +666,20 @@
       link,
       scenes,
       pixelWash,
-      accent,
+      accent, onAccent, darkSurface,
       ink,
       white,
     };
     return api;
   }
-  function mount({ tl, draw, accent, ratio = "16:9", fps = 60, assets = [], bgm, bpm }) {
+  function mount({ tl, draw, accent, background, ink, darkSurface, onAccent, world, overlay, ratio = "16:9", fps = 60, assets = [], bgm, bpm }) {
     const params = new URLSearchParams(location.search);
     const [W, H] = OilVideo.ratios[params.get("ratio") || ratio];
     const canvas = document.querySelector("canvas");
     canvas.width = W;
     canvas.height = H;
-    const render = OilVideo.camera(canvas, W, H, params.has("flat"));
+    const render = OilVideo.camera(canvas, W, H, params.has("flat"), background);
+    const screen = overlay && new OffscreenCanvas(W, H).getContext("2d");
     // Fit a fixed design space when an export overrides the aspect ratio.
     const fitHeight = W >= H && tl.wideHeight ? tl.wideHeight : tl.height;
     const scale = Math.min(W / tl.width, H / fitHeight);
@@ -670,7 +688,7 @@
     const viewport = Object.freeze({ x: -dx / scale, y: -dy / scale, w: W / scale, h: H / scale });
     const rate = Number(params.get("fps")) || fps;
     const plan = OilVideo.continuity.compile({ fps: rate, loop: tl.loop,
-      frames: Math.round(rate * tl.duration), bridges: tl.bridges.map(b => ({
+      frames: Math.ceil(rate * tl.duration - 1e-7), bridges: tl.bridges.map(b => ({
         ...b, pre: b.pre * rate / fps || 8, post: b.post * rate / fps || 10,
       })) });
     window.bridgePlan = { bridges: plan.bridges, quantized: plan.quantized };
@@ -696,7 +714,11 @@
     window.loop = tl.loop;
     window.scaleTrack = (time) => tl.camera(time).zoom;
     window.auditFraming = tl.auditFraming;
-    window.auditTimeline = tl.audit;
+    window.auditTimeline = world ? fps => tl.audit(fps, (point, time) => {
+      const projected = OilVideo.project({ x: point.x * scale + dx, y: point.y * scale + dy },
+        track.camera(time), W, H, canvas.dataset.renderer === "2d");
+      return { x: projected.x * tl.width / W, y: projected.y * tl.height / H };
+    }) : tl.audit;
     window.washColor = (time) => {
       const wash = tl.at(time).washes.find((w) => (w.reverse ? w.u : 1 - w.u) <= 0.02);
       return wash && (wash.color ?? accent ?? "#00C4FF");
@@ -709,7 +731,7 @@
       const cuts = tl.sceneCuts().map(t => Math.ceil(t * rate - 1e-8));
       const steps = [0];
       let previous = track.camera(0);
-      for (let i = 1; i < Math.round(tl.duration * rate); i++) {
+      for (let i = 1; i < Math.ceil(tl.duration * rate - 1e-7); i++) {
         const next = track.camera(i / rate);
         const span = .32 * short / previous.zoom;
         let max = 0;
@@ -736,9 +758,11 @@
       return { at: cut.at, frame, points };
     });
     window.draw = (t, warnings) => {
+      // Hold binary cells for the whole exposure. Only soft washes integrate over time.
+      const mask = tl.at(t).washes.at(-1);
       let trace;
       const taps = render(t, track, (c, time, state, center, tap, pose) => {
-        const wash = state.washes.at(-1);
+        const wash = mask?.alpha ? state.washes.at(-1) : mask;
         const grid = wash && OilVideo.washGrid(wash.u, W, H, wash.color ?? accent ?? "#00C4FF", wash);
         const sample = OilVideo.frameTrace({ W, H, time, track, pose,
           flat: canvas.dataset.renderer === "2d", dx, dy, scale, grid });
@@ -747,9 +771,10 @@
         c.save();
         c.translate(dx, dy);
         c.scale(scale, scale);
+        const view = world ? OilVideo.frontView(tl.camera(time), viewport.w, viewport.h) : viewport;
         const s = stage(c, accent, center && warnings && {
           width: tl.width, height: tl.height, warn: message => warnings.add(message),
-        }, tl.width, tl.height, state.rings, sample, viewport);
+        }, tl.width, tl.height, state.rings, sample, view, { world, ink, background, darkSurface, onAccent });
         s.entity("plate", "surface", 0, 0, tl.width, tl.height, { contentKey: "paper" });
         state.frameIndex = Math.round(t * rate);
         state.frameRate = rate;
@@ -769,6 +794,12 @@
         tap.visibleKeys = visible.map(o => o.key);
         tap.visibleContent = Object.fromEntries(visible.map(o => [o.key, o.contentKey]));
         if (center) trace = { ...sample, world: tap.world, cameraPose: pose };
+        if (screen && grid?.coverage === 1) {
+          screen.reset();
+          OilVideo.fillGrid(screen, grid);
+          overlay(screen, time, W, H, s);
+          grid.overlay = screen.canvas;
+        }
         return grid;
       }, rate);
       window.frameTrace = { ...trace, taps };
@@ -776,7 +807,7 @@
     window.draw(0);
   }
   Object.assign((globalThis.OilVideo ??= {}), {
-    stage,
+    stage, contrastInk,
     mount,
     buttonPoint,
     ratios: {

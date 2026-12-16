@@ -163,7 +163,7 @@
       },
     };
     // Piecewise eased targets, measured from the neutral pose (log scale for zoom).
-    let rig, table;
+    let rig, table, gain;
     const hz = 240;
     function bakeCamera() {
       const { freq, damping, zetaBack, lookahead } = rig;
@@ -223,7 +223,8 @@
       duration,
       width,
       height,
-      masterGain: 0.3,
+      get masterGain() { return gain ?? .3; },
+      set masterGain(value) { gain = value; },
       lookahead: 0.3,
       drift: 1,
       loop: false,
@@ -338,14 +339,14 @@
         scenes.push({ start, end, name, wash, dx, dy, cut });
         return tl;
       },
-      audit(fps = 60) {
+      audit(fps = 60, projectGrip = point => point) {
         const issues = [];
         for (const { start, end, name, cut } of scenes.slice(1))
           if (!cut && (end - start) * fps <= 1 + 1e-9)
             issues.push("scene " + name + " transition lasts at most one frame");
-        for (const { id, from, to, anchor } of drags) {
+        for (const { id, from, to, anchor, t, end } of drags) {
           for (const [key, p] of Object.entries({ from, to })) {
-            const x = p.x + anchor.x, y = p.y + anchor.y;
+            const { x, y } = projectGrip({ x: p.x + anchor.x, y: p.y + anchor.y }, key === "from" ? t : end);
             if (x <= 0 || y <= 0 || x >= width || y >= height)
               issues.push("drag " + id + " " + key + " grip on or outside canvas");
           }
@@ -392,7 +393,7 @@
         return tl;
       },
       focus(t, target, { sound = true } = {}) {
-        checkTime(t);
+        checkTime(t, true);
         for (const [k, v] of Object.entries(target))
           if (!Object.hasOwn(start, k) || !Number.isFinite(v))
             throw RangeError("invalid focus field: " + k);
@@ -403,7 +404,7 @@
         table = null;
         focuses.push({ t, prev, to });
         if (
-          sound && t > 0 &&
+          sound && t > 0 && t < duration &&
           (Math.hypot(to.x - prev.x, to.y - prev.y) > width * 0.11 ||
             Math.abs(Math.log(to.zoom / prev.zoom)) > 0.18 ||
             ["pitch", "roll", "yaw"].some((k) => Math.abs(to[k] - prev[k]) > 9))
@@ -455,7 +456,7 @@
         checkTime(end, true);
         if (!(end > t)) throw RangeError("invalid wash interval");
         tl.blur(t, end);
-        washes.push({ ...opts, t, end });
+        washes.push({ seed: opts.reverse ? 71 : 13, ...opts, t, end });
         const side = opts.reverse ? .19 : -.19;
         return opts.sound === false ? tl : tl.sound(opts.sound ?? "sheen", t, {
           duration: end - t, pan: side, endPan: -side, ...opts.voice,
@@ -553,6 +554,7 @@
         return {
           duration,
           masterGain: tl.masterGain,
+          mixedGain: gain ?? .85,
           sfxEvents: tl.sfxEvents.slice(),
           events: events.map(({ point, follow, ...e }) => {
             const projectPan = (p, time) => pan(OilVideo.project(p, tl.camera(time), width, height).x);

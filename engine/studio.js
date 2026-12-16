@@ -87,6 +87,18 @@
     const k = unit(u), shift = -distance * k;
     return { progress: k, out: { [axis]: shift }, in: { [axis]: distance + shift } };
   }
-  Object.assign(OilVideo, { coverCrop, morphRect, stagger, unpack, frontView, bleedRect,
+  // Position a local coordinate system on a curved path between two slots.
+  function moveContainer(c, from, to, u, paint, arc = 0) {
+    const k = unit(u), x = mix(from.x, to.x, k);
+    const y = mix(from.y, to.y, k) - arc * 4 * k * (1 - k);
+    c.save();
+    try {
+      c.translate(x, y);
+      return paint(x, y);
+    } finally {
+      c.restore();
+    }
+  }
+  Object.assign(OilVideo, { moveContainer, coverCrop, morphRect, stagger, unpack, frontView, bleedRect,
     expandToBleed, handoff });
 })();

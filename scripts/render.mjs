@@ -123,7 +123,9 @@ async function encode(evalJS, plan, locked) {
   staging = await mkdtemp(join(dirname(out), ".oil-render-"));
   candidate = join(staging, "candidate.mp4");
   const audio = join(staging, "mix.wav");
-  const effects = synthPCM({ ...plan, loop: !!options.loop });
+  const masterGain = (options.audio || report.bgm) ? plan.mixedGain ?? plan.masterGain : plan.masterGain;
+  report.foleyGain = masterGain;
+  const effects = synthPCM({ ...plan, masterGain, loop: !!options.loop });
   const synth = ({ duration, events }) => synthPCM({ duration, bank: plan.bank, loop: !!options.loop,
     events: events.map(({ kind, at, x, db }) => ({ type: kind, t: at, pan: 2 * x - 1, gain: 10 ** (db / 20) })) });
   report.audio = mixAudio({ plan, options, effects, locked, synth, out: audio });
@@ -307,7 +309,9 @@ async function renderFull(evaluate) {
  const canvas=document.querySelector('canvas')
  return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming?.(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
  })`);
-  const { width, height, duration, plan } = meta;
+  const { width, height, duration: sourceDuration, plan } = meta;
+  if (sourceDuration !== plan.duration) errors.push("duration mismatch");
+  const duration = Math.ceil(sourceDuration * fps - 1e-7) / fps;
   Object.assign(report, {
     width,
     height,
@@ -322,11 +326,10 @@ async function renderFull(evaluate) {
     : Object.values(OilVideo.ratios);
   if (!sizes.some(([w, h]) => width === w && height === h))
     throw Error("invalid canvas dimensions");
-  if (Math.abs(duration * fps - Math.round(duration * fps)) > 1e-7) throw Error("duration not frame aligned");
-  if (duration !== plan.duration) errors.push("duration mismatch");
   try {
     if (plan.timbre === "aurora") plan.bank = await import("../skills/oil-video-aurora/timbre.mjs");
     validate(plan);
+    plan.duration = duration;
     plan.beatPlan ??= meta.beatPlan;
     report.bgm = resolveMusic(plan, options);
     report.foley = plan.events;
