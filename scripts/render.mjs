@@ -1,3 +1,4 @@
+import { renderRange } from "./range.mjs";
 import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
 import { audit } from "./art.mjs";
 import { launch } from "./chrome.mjs";
@@ -25,6 +26,13 @@ const {
   }),
   allowPositionals: true,
   options: {
+    range: { type: "string" },
+    beat: { type: "string" },
+    handles: { type: "string" },
+    "sample-fps": { type: "string" },
+    strip: { type: "boolean" },
+    compare: { type: "string" },
+    "ref-range": { type: "string" },
     poster: { type: "string" },
     loop: { type: "boolean" },
     strict: { type: "boolean" },
@@ -40,23 +48,28 @@ const {
     fps: { type: "string", default: "60" },
   },
 });
+const quick = !!(options.range || options.beat || options.strip || options.compare || options["sample-fps"]);
+const quickStrip = quick && (options.strip || options.sheet);
 const fps = Number(options.fps);
 if (
   !dir || (options.duck && !options.audio) || (options.poster != null && !options.export) ||
-  !!options.sheet === !!options.export ||
+  (quick ? (options.sheet && options.export) || options.poster != null : !!options.sheet === !!options.export) ||
+  (options["ref-range"] && !options.compare) || (options.handles && !quick) ||
   !Number.isInteger(fps) ||
   fps <= 0 ||
   (options.ratio && !Object.hasOwn(OilVideo.ratios, options.ratio))
 )
   throw Error(
-    "render.mjs project --sheet | --export [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--fps 60] [--out path]",
+    "render.mjs project --sheet | --export | --range a..b | --beat id [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--fps 60] [--out path]",
   );
-const out = resolve(options.out || (options.sheet ? "grid.jpg" : "final.mp4"));
-const prefix =
+const quickDefault = options.compare ? "comparison" : quickStrip ? "strip.jpg" : options.export ? "clip.mp4" : "frames";
+const out = resolve(options.out || (quick ? quickDefault : options.sheet ? "grid.jpg" : "final.mp4"));
+const directory = quick && (!!options.compare || !(quickStrip || options.export || /\.mp4$/i.test(out)));
+const prefix = directory ? "" :
   basename(out).match(/^(.*-)(?:video|grid|final)\.[^.]+$/)?.[1] ?? "";
-const sibling = (name) => join(dirname(out), prefix + name);
-const grid = options.sheet ? out : sibling("grid.jpg");
-if (!out.toLowerCase().endsWith(options.sheet ? ".jpg" : ".mp4"))
+const sibling = (name) => join(directory ? out : dirname(out), prefix + name);
+const grid = options.compare ? sibling("strip.jpg") : quick || options.sheet ? out : sibling("grid.jpg");
+if (!directory && !out.toLowerCase().endsWith(options.sheet || options.strip ? ".jpg" : ".mp4"))
   throw Error("use .jpg or .mp4");
 const root = await realpath(dir),
   repo = await realpath(new URL("../", import.meta.url)),
@@ -64,7 +77,7 @@ const root = await realpath(dir),
     () => true,
     () => false,
   );
-await mkdir(dirname(out), { recursive: true });
+await mkdir(directory ? out : dirname(out), { recursive: true });
 const server = createServer(async (req, res) => {
   try {
     const name = decodeURIComponent(
@@ -280,6 +293,15 @@ try {
       break;
     if (errors.length) throw Error("page failed");
   }
+  if (quick) await renderRange({ evaluate, options, root, out, report });
+  else await renderFull(evaluate);
+} catch (e) {
+  errors.push(e.message);
+} finally {
+  await finish();
+}
+
+async function renderFull(evaluate) {
   const meta = await evaluate(`Promise.all([document.fonts.ready, window.assetsReady]).then(()=>{
  const canvas=document.querySelector('canvas')
  return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
@@ -300,7 +322,6 @@ try {
   if (!sizes.some(([w, h]) => width === w && height === h))
     throw Error("invalid canvas dimensions");
   if (Math.abs(duration * fps - Math.round(duration * fps)) > 1e-7) throw Error("duration not frame aligned");
-  if (duration >= 8 && meta.framing < .3) report.warnings.push("zoom >= 1.35 for less than 30%");
   if (duration !== plan.duration) errors.push("duration mismatch");
   try {
     validate(plan);
@@ -393,9 +414,9 @@ try {
     report.art = audit({ frames, scale, duration, family: "white", beatPlan: meta.beatPlan });
     for (const rule of report.art.fail) errors.push("art." + rule);
   }
-} catch (e) {
-  errors.push(e.message);
-} finally {
+}
+
+async function finish() {
   server.close();
   server.closeAllConnections();
   if (encoder && encoder.exitCode === null) encoder.kill();

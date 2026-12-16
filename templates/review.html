@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Oil Video</title>
+<style>
+/*FONT*/
+:root {
+  --ground:#ffffff; --surface:#f4f6f9; --well:#eef2f6; --ink:#111317; --muted:#5c6573;
+  --blue:#0065de; --active:#005bc7; --selection:#eaf4ff; --accent:#0077ff;
+  --line:rgb(17 19 23 / 9%); --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:light; background:var(--ground); color:var(--ink);
+  font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  -webkit-font-smoothing:antialiased; overflow-wrap:anywhere;
+}
+* { box-sizing:border-box; min-width:0 }
+[hidden] { display:none!important }
+body,h2,h3,p { margin:0 }
+body { padding:0 4vw 48px; max-width:1840px; margin:auto }
+button { cursor:pointer; border:none; color:inherit; background:none; font:inherit; padding:0; text-align:left }
+button:disabled { cursor:default }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+.cap code,.row code { color:var(--active); font-weight:500 }
+#grid button:hover strong,.row:hover strong { color:var(--active) }
+#grid span.art { background:var(--surface); gap:9px; align-content:center }
+#grid span.art::before { content:""; width:32px; height:24px; border-radius:6px; background:linear-gradient(135deg,#0077ff,#00c4ff); opacity:.23 }
+header,nav,.cap,.heading,.tools,.refs,.brand { display:flex; align-items:center }
+header { padding:30px 0; gap:24px; border-bottom:1px solid var(--line) }
+.brand { font:40px/1 "Instrument Serif",Georgia,serif; letter-spacing:-.025em; gap:11px; flex:none }
+.brand img { width:38px }
+#project { border-left:1px solid var(--line); padding-left:24px; font-size:16px; font-weight:500 }
+small,code,.hint,p { color:var(--muted); font-weight:400 }
+small,code { font:12px/1.6 var(--mono) }
+small { display:block; margin-top:3px }
+nav { margin-left:auto; background:var(--well); border-radius:99px; padding:4px; position:relative; flex:none }
+nav:before { content:""; position:absolute; width:calc((100% - 8px)/3); inset:4px auto 4px 4px; border-radius:99px; background:var(--blue); transform:translateX(var(--shift)); transition:transform .28s cubic-bezier(.22,.68,.2,1) }
+nav button { width:84px; position:relative; text-align:center; padding:6px; color:var(--muted) }
+nav button[aria-pressed=true] { color:var(--ground); font-weight:600 }
+.heading { gap:16px; margin:36px 0 24px; flex-wrap:wrap }
+h2 { font-size:22px; font-weight:550 }
+h3,strong { font-size:16px; font-weight:550 }
+#grid { display:grid; grid-template-columns:repeat(3,1fr); gap:36px 24px; align-items:start }
+.art { display:grid; place-items:center; width:100%; aspect-ratio:16/9; background:var(--surface); border-radius:15px; color:var(--muted); object-fit:contain; transition:transform .25s }
+#grid button:hover .art { transform:translateY(-4px) }
+.cap { gap:12px; margin:14px 0 5px }
+.tag,.tools button,dialog button { border-radius:99px; background:var(--well); color:var(--muted); padding:5px 14px; font-size:13px }
+.tag { margin-left:auto; font-size:12px; padding:3px 11px; flex:none; max-width:42% }
+p { white-space:pre-wrap; line-height:1.85 }
+#intro { padding:21px 26px; background:var(--surface); border-radius:14px; margin-bottom:16px }
+#intro p { margin-top:6px }
+#notes { color:#854413; white-space:pre-line; margin-bottom:14px }
+.row { display:grid; width:100%; grid-template-columns:210px 1fr 24%; gap:24px; align-items:center; padding:26px 16px; border-bottom:1px solid var(--line) }
+.row:hover,.row:focus,aside button:hover { background:var(--surface) }
+.row p { margin-top:6px }
+.refs { gap:8px; flex-wrap:wrap; justify-content:flex-end }
+.refs .art { width:30%; border-radius:6px; font-size:11px; text-align:center }
+dialog { background:var(--surface); color:inherit; width:min(90vw,920px); border:0; border-radius:18px; padding:22px }
+dialog::backdrop { background:rgb(20 32 50 / 40%) }
+dialog .art { max-height:60vh; background:var(--ground) }
+dialog button { margin:12px 10px 0 0 }
+dialog button:hover,.tools button:hover { color:var(--active); background:var(--selection) }
+#preview { display:grid; grid-template-columns:1fr 300px; gap:24px; margin-top:30px }
+#screen { height:calc(100svh - 276px); min-height:260px; display:flex; align-items:center; justify-content:center; gap:12px; background:var(--surface); border-radius:16px; padding:2.5%; color:var(--muted) }
+#screen.dark { background:#202329; color:#eef2f6 }
+#screen .art { max-width:48%; height:100%; background:none }
+iframe { border:0; pointer-events:none; box-shadow:0 10px 32px rgb(29 48 75 / 13%) }
+aside { max-height:calc(100svh - 180px); overflow:auto; border-left:1px solid var(--line); padding-left:22px }
+aside h3 { padding:10px 14px 18px }
+aside button { display:grid; width:100%; grid-template-columns:36px 1fr; align-items:center; padding:16px; margin-bottom:4px; border-radius:11px }
+aside button[aria-current=true],.tools button[aria-pressed=true] { background:var(--selection); color:var(--active) }
+aside button[aria-current=true] :is(code,small) { color:inherit }
+.tools { gap:10px; flex-wrap:wrap }
+#seek { width:100%; accent-color:var(--accent); height:4px; margin:26px 0 20px }
+.tools button { min-height:36px; text-align:center; color:var(--ink) }
+#play { background:var(--blue); color:var(--ground) }
+#play:disabled { background:var(--well); color:var(--muted) }
+#play { width:38px; padding:0; height:38px }
+#clock { margin-left:auto }
+@media(max-width:1000px) {
+  #preview { grid-template-columns:1fr }
+  aside { border:none; padding:0 }
+  #grid { grid-template-columns:repeat(2,1fr) }
+  .row { grid-template-columns:150px 1fr }
+  .refs { grid-column:2; justify-content:start }
+}
+@media(max-width:740px) {
+  body { padding:0 5vw 36px }
+  header { display:grid; grid-template-columns:auto 1fr; gap:20px 14px; padding:22px 0 }
+  .brand { font-size:30px; gap:7px }
+  .brand img { width:28px }
+  #project { font-size:14px; padding-left:14px }
+  small { font-size:11px }
+  nav { grid-column:1/-1; width:100% }
+  nav button { width:33.333% }
+  #grid,.row { grid-template-columns:1fr; gap:26px }
+  .heading { gap:8px; margin:22px 0 18px }
+  h2 { font-size:19px }
+  .row { padding:20px 0; gap:10px }
+  .refs { grid-column:1 }
+  #screen { height:44svh }
+  .tools { gap:6px }
+  .tools button { padding:5px 10px }
+  #clock { margin:8px 0; width:100% }
+}
+</style>
+<header>
+  <div class="brand"><img src="data:image/png;base64,LOGO_DATA" alt="">Oil Video</div>
+  <div id="project"></div>
+  <nav><button>素材</button><button>分镜</button><button>预览</button></nav>
+</header>
+<main>
+  <section><div class="heading"><h2>素材与关键帧</h2><code id="count"></code></div><div id="grid"></div></section>
+  <section hidden>
+    <div class="heading"><h2>分镜与动效</h2><span id="spec" class="hint"></span></div>
+    <div id="intro"><h3>视觉风格</h3><p id="style"></p></div>
+    <div id="notes"></div><div id="rows"></div>
+  </section>
+  <section id="preview" hidden>
+    <div>
+      <div id="screen"><span id="placeholder">待编码</span><iframe title="作品" tabindex="-1" hidden></iframe></div>
+      <input type="range" id="seek" min="0" value="0" aria-label="播放位置">
+      <div class="tools">
+        <button id="play" aria-label="播放">▶</button>
+        <button id="prev" aria-label="上一帧">Ⅰ◀</button><button id="next" aria-label="下一帧">▶Ⅰ</button>
+        <button id="loop">循环本镜</button><button id="bg">深色衬底</button><button id="compare" hidden>并排对比</button>
+        <code id="clock"></code>
+      </div>
+    </div>
+    <aside><h3>镜头目录</h3></aside>
+  </section>
+</main>
+<dialog><div id="detail"></div><form method="dialog"><button>关闭</button></form></dialog>
+<script id="data" type="application/json">REVIEW_DATA</script>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const data = JSON.parse($("#data").textContent);
+const { assets, beats, fps } = data;
+const tabs = [...document.querySelectorAll("nav button")];
+const panels = [...document.querySelectorAll("section")];
+const dialog = $("dialog"), stage = $("iframe"), screenBox = $("#screen");
+const play = $("#play"), seek = $("#seek"), loopButton = $("#loop");
+const saved = new URLSearchParams(location.hash.slice(1));
+const initial = beats.find(b => b.id === saved.get("shot"));
+let frame = initial?.startFrame || 0, total = Math.round(data.duration * fps);
+let playing = false, looping = !!initial && saved.has("loop"), current, page, ready = false;
+let origin, startTime, animation;
+
+function add(parent, tag, text, cls = "") {
+  const element = document.createElement(tag);
+  element.className = cls;
+  element.textContent = text;
+  parent.append(element);
+  return element;
+}
+function picture(parent, asset, large = false) {
+  const el = add(parent, asset.media ? asset.video ? "video" : "img" : "span", "", "art");
+  if (asset.media) {
+    el.src = asset.media;
+    if (asset.video) {
+      el.muted = true;
+      el.controls = large;
+    } else {
+      el.alt = asset.name;
+      el.onerror = () => el.replaceWith(Object.assign(document.createElement("span"), {
+        className:"art", textContent:"无法预览"
+      }));
+    }
+  } else el.textContent = asset.status;
+  el.title = asset.id + " · " + asset.name;
+  return el;
+}
+function describe(parent, asset) {
+  const cap = add(parent, "div", "", "cap");
+  add(cap, "code", asset.id);
+  add(cap, "strong", asset.name);
+  add(cap, "span", asset.kind === "reference" ? "参考证据" : asset.source || "入片素材", "tag");
+  add(parent, "p", asset.usage);
+}
+function show(index) {
+  page = index;
+  if (page !== 2) pause();
+  $("nav").style.setProperty("--shift", index * 100 + "%");
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("aria-pressed", i === index);
+    panels[i].hidden = i !== index;
+  });
+  window.scrollTo(0, 0);
+  fit();
+}
+tabs.forEach((tab, i) => tab.onclick = () => show(i));
+document.title = data.title + " · Oil Video";
+$("#project").textContent = data.title;
+const summary = [data.duration && data.duration + "s", data.ratio, fps + " fps"].filter(Boolean).join(" · ");
+add($("#project"), "small", summary);
+$("#count").textContent = assets.length + " 项 · " + assets.filter(a => !a.exists).length + " 待补";
+if (!assets.length) add($("#grid"), "p", "暂无素材");
+for (const asset of assets) {
+  const card = add($("#grid"), "button", "");
+  picture(card, asset);
+  describe(card, asset);
+  card.onclick = () => {
+    const detail = $("#detail");
+    detail.replaceChildren();
+    picture(detail, asset, true);
+    describe(detail, asset);
+    for (const [i, shot] of beats.entries()) {
+      if (!shot.refs.includes(asset.id)) continue;
+      add(detail, "button", shot.id + " · " + shot.title).onclick = () => {
+        dialog.close();
+        show(1);
+        const row = $("#rows").children[i];
+        row.focus();
+        row.scrollIntoView({ block:"center" });
+      };
+    }
+    dialog.showModal();
+  };
+}
+dialog.onclose = () => $("#detail").replaceChildren();
+$("#spec").textContent = data.spec || summary;
+$("#style").textContent = data.style || "待补充";
+$("#notes").textContent = data.warnings.map(w => "第 " + w.line + " 行 · " + w.message).join("\n");
+const seconds = value => Number.isInteger(value) ? value.toFixed(1) : String(+value.toFixed(3));
+if (!beats.length) add($("#rows"), "p", "暂无分镜");
+for (const shot of beats) {
+  const time = seconds(shot.start) + "–" + seconds(shot.end) + "s";
+  const row = add($("#rows"), "button", "", "row");
+  add(row, "code", [shot.id, time, seconds(shot.end - shot.start) + "s"].join(" · "));
+  const middle = add(row, "div", "");
+  add(middle, "strong", shot.title);
+  add(middle, "p", shot.body);
+  const refs = add(row, "div", "", "refs");
+  for (const id of shot.refs) {
+    const item = assets.find(a => a.id === id);
+    if (item) picture(refs, item);
+  }
+  const link = add($("aside"), "button", "");
+  add(link, "code", shot.id);
+  add(add(link, "span", shot.title), "small", time);
+  link.onclick = row.onclick = () => {
+    pause();
+    looping = true;
+    show(2);
+    seekFrame(shot.startFrame);
+  };
+}
+
+const references = assets.filter(a => a.kind === "reference" && a.media);
+const reference = references.find(a => a.video) || references[0];
+const comparison = reference && picture(screenBox, reference);
+if (comparison) {
+  comparison.hidden = true;
+  $("#compare").hidden = false;
+  $("#compare").onclick = () => {
+    comparison.hidden = !comparison.hidden;
+    $("#compare").setAttribute("aria-pressed", !comparison.hidden);
+    fit();
+    seekFrame(frame);
+  };
+}
+function fit() {
+  if (!ready || page !== 2) return;
+  const canvas = stage.contentDocument.querySelector("canvas");
+  const ratio = canvas.width / canvas.height;
+  const width = screenBox.clientWidth * (comparison && !comparison.hidden ? .45 : .94);
+  const height = Math.min(screenBox.clientHeight * .9, width / ratio);
+  stage.width = Math.round(height * ratio);
+  stage.height = Math.round(height);
+}
+new ResizeObserver(fit).observe(screenBox);
+function seekFrame(n) {
+  frame = Math.max(0, Math.min(n, total - 1));
+  if (ready) stage.contentWindow.draw(frame / fps);
+  if (comparison && !comparison.hidden && reference.video) comparison.currentTime = frame / fps;
+  seek.max = Math.max(0, total - 1);
+  seek.value = frame;
+  $("#clock").textContent = (frame / fps).toFixed(3) + "s  /  " + (total / fps).toFixed(2) + "s  ·  F" + frame;
+  current = beats.find(b => frame >= b.startFrame && frame < b.endFrame);
+  document.querySelectorAll("aside button").forEach((el, i) => el.setAttribute("aria-current", beats[i] === current));
+  loopButton.disabled = !current;
+  loopButton.setAttribute("aria-pressed", looping && !!current);
+}
+function pause() {
+  cancelAnimationFrame(animation);
+  playing = false;
+  play.textContent = "▶";
+  play.setAttribute("aria-label", "播放");
+}
+function tick(now) {
+  if (!playing) return;
+  let n = origin + Math.floor(Math.max(0, now - startTime) * fps / 1000);
+  if (looping && current) {
+    const end = Math.min(total, current.endFrame);
+    n = current.startFrame + (n - current.startFrame) % (end - current.startFrame);
+  }
+  if (n >= total) pause();
+  if (frame !== n) seekFrame(n);
+  if (playing) animation = requestAnimationFrame(tick);
+}
+play.onclick = () => {
+  if (playing) return pause();
+  if (frame >= total - 1 && !looping) seekFrame(0);
+  playing = true;
+  play.textContent = "Ⅱ";
+  play.setAttribute("aria-label", "暂停");
+  origin = frame;
+  startTime = performance.now();
+  animation = requestAnimationFrame(tick);
+};
+loopButton.onclick = () => {
+  looping = !looping;
+  origin = frame;
+  startTime = performance.now();
+  seekFrame(frame);
+};
+$("#prev").onclick = () => { pause(); seekFrame(frame - 1) };
+$("#next").onclick = () => { pause(); seekFrame(frame + 1) };
+seek.oninput = () => { pause(); seekFrame(+seek.value) };
+$("#bg").onclick = () => {
+  $("#bg").textContent = screenBox.classList.toggle("dark") ? "浅灰衬底" : "深色衬底";
+};
+document.onkeydown = e => {
+  if (page !== 2 || e.target.matches("input") || e.repeat) return;
+  if (e.code === "Space" && e.target.matches(".tools button")) return;
+  const key = { Space:play, ArrowLeft:$("#prev"), ArrowRight:$("#next") }[e.code];
+  if (key) { e.preventDefault(); key.click() }
+};
+play.disabled = true;
+if (data.film && data.online) {
+  stage.onload = async () => {
+    const win = stage.contentWindow, doc = stage.contentDocument;
+    await Promise.all([win.assetsReady, doc.fonts.ready]);
+    if (!win.draw || !doc.querySelector("canvas")) return;
+    add(doc.head, "style", "body{display:block;margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh;max-height:none}input{display:none}");
+    ready = true;
+    stage.hidden = false;
+    $("#placeholder").hidden = true;
+    total = Math.round(win.duration * fps) || total;
+    play.disabled = false;
+    seekFrame(frame);
+    fit();
+  };
+  stage.src = "/stage?render=1&fps=" + fps;
+} else if (data.film) $("#placeholder").textContent = "请在本地预览服务中播放作品";
+seekFrame(frame);
+show([0, 1, 2].includes(+saved.get("tab")) && saved.has("tab") ? +saved.get("tab") : assets.length ? 0 : beats.length ? 1 : 2);
+if (data.version) {
+  const version = String(data.version);
+  setInterval(async () => {
+    const next = await fetch("/version").then(r => r.text()).catch(() => null);
+    if (!next) return;
+    if (version && version !== next) {
+      location.hash = "tab=" + page + "&shot=" + (current?.id || "") + (looping ? "&loop" : "");
+      location.reload();
+    }
+  }, 500);
+}
+</script>
+</html>

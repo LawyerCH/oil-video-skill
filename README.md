@@ -32,6 +32,22 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 
 双击 index.html 可静音预览，空格切换播放，拖动进度条定位。编辑 film.js 时参阅 [导演手册](SKILL.md)。页面公开 draw(t)、duration、assetsReady、beatPlan、scaleTrack(t)、loop 和 exportAudioPlan()。命令行合成并封装声音，单独试听可用 `node scripts/sound.mjs plan.json mix.wav`。
 
+## 分镜审阅与局部快渲
+
+`init.mjs` 会生成 `assets/` 和 `storyboard.md`，传入 `--srt` 时按字幕生成分镜草稿。也可以只写一份[中文分镜](templates/storyboard.md)，先审素材和节奏。A 编号用于入片素材，R 编号用于参考。在镜头正文中写出编号即可关联。缺图和时码问题会在审阅页中提示，不影响作品的独立渲染。
+
+```sh
+node scripts/review.mjs shot --out /tmp/oil-review/review.html
+node scripts/serve.mjs shot --watch --port 0
+node scripts/render.mjs shot --beat 02 --handles 0.2 --sample-fps 15 --strip --out /tmp/oil-review/strip.jpg
+node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 30 --out /tmp/oil-review/frames
+node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 --ref-range 0..2.6 --out /tmp/oil-review/pair
+```
+
+离线 HTML 内嵌图片缩略图，适合单文件传阅。运行服务后打开终端显示的本机地址，可播放作品、逐帧查看和循环单镜。修改文件后自动刷新并保留镜号。只预览可信项目。
+
+快渲按主帧率将起止秒数四舍五入到帧，包含起帧，不含止帧。`--sample-fps` 从这些主帧中抽样。输出目录保存按主帧号命名的 PNG 和 `check.json`，指定 `.mp4` 则输出静音短片。对比目录包含上参考下作品的 `strip.jpg` 和左参考右作品的 `sbs.mp4`。快渲跳过全片审计和混音，交片时仍可单独执行完整的 `--export`。
+
 | 目录 | 职责 |
 | --- | --- |
 | engine/ | IIFE 挂载 OilVideo。motion、timeline、camera、cursors、stage 分别负责运动、事件、投影、光标与绘制 |

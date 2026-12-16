@@ -174,3 +174,15 @@ OilVideo.mount({
 })
 `,
 );
+
+await mkdir(join(dir, "assets"));
+const template = await readFile(new URL("../templates/storyboard.md", import.meta.url), "utf8");
+const duration = Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60;
+const shots = cues.map(({ start, end, label }, i) => {
+  const id = String(i + 1).padStart(2, "0");
+  return `### ${id} | ${start}–${end}s | ${label}（${Number((end - start).toFixed(6))}s）\n\n${srt ? "字幕" : "按钮文案"}「${label}」。`;
+});
+const intro = template.split("## 分镜与动效")[0]
+  .replace("15s · 16:9", duration + "s · " + ratio)
+  .replace(/- A01[^]*?## 视觉风格/, "## 视觉风格");
+await writeFile(join(dir, "storyboard.md"), intro + "## 分镜与动效\n\n" + shots.join("\n\n") + "\n");
