@@ -2,6 +2,8 @@
 
 用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。默认水湖蓝风格见 [Oil UI 双画幅演示](examples/oil-ui-cyan/storyboard.md)。另有 9:16 的「水边 · 做一个线上画展」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
 
+风格子 Skill · [Aurora 深色极光](skills/oil-video-aurora/SKILL.md) 用 WebGL2 合成粒子与高光，共用分镜、审阅、慢放和音画导出。
+
 ## 快速验证
 
 使用 Node 22.4+（建议 22.19+）、本机 Chrome、带 libx264 和 AAC 的 FFmpeg 与 ffprobe。macOS 自动使用标准安装位置，其他路径可设 CHROME_PATH。字体随系统变化，中文画面建议安装苹方或等宽度中文字体。

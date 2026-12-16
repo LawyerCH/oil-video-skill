@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { watch, createReadStream, statSync } from "node:fs";
 import { extname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repo, cyan, engineSource } from "./engines.mjs";
 import { parseArgs } from "node:util";
 import { localFile } from "./storyboard.mjs";
 import { review } from "./review.mjs";
@@ -11,7 +11,6 @@ const { positionals: [project], values } = parseArgs({
 });
 if (!project) throw Error("serve.mjs project [--port 0] [--watch]");
 const root = resolve(project);
-const repo = fileURLToPath(new URL("../", import.meta.url));
 const types = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".ttf": "font/ttf", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -37,11 +36,11 @@ const server = createServer((req, res) => {
     const name = path === "/stage" ? "index.html" : path.slice(1);
     let file = localFile(root, name);
     if (path === "/brand/InstrumentSerif-Regular.ttf") file = localFile(repo, "assets/" + name);
-    if (!file && /^engine\/[a-z-]+\.js$/.test(name)) file = localFile(repo, name);
+    const source = engineSource(name);
+    if (!file && source) file = localFile(source.root, source.path);
     if (path === "/stage" && !file) {
       if (!localFile(root, "film.js")) return res.end('<meta charset="utf-8">待编码');
-      const scripts = ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage", "fit", "orbit", "device", "deck", "stepped", "ornaments"];
-      const engine = scripts.map(key => '<script src="/engine/' + key + '.js"></script>').join("");
+      const engine = cyan.map(key => '<script src="/engine/' + key + '.js"></script>').join("");
       return res.end('<meta charset="utf-8"><canvas></canvas>' + engine + '<script src="/film.js"></script>');
     }
     if (!file) throw Error();

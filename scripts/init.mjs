@@ -2,24 +2,26 @@ import { parseArgs } from "node:util";
 import { mkdir, readFile, writeFile, cp, readdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import "../engine/stage.js";
+import { aurora, shared, cyan, optics, repo } from "./engines.mjs";
 const {
-  values: { ratio, accent, srt },
+  values: { ratio, accent, srt, style },
   positionals: [target],
 } = parseArgs({
   allowPositionals: true,
   options: {
+    style: { type: "string", default: "cyan" },
     ratio: { type: "string", default: "16:9" },
     accent: { type: "string", default: "#00C4FF" },
     srt: { type: "string" },
   },
 });
 if (
-  !target ||
+  !target || !["cyan", "aurora"].includes(style) ||
   !Object.hasOwn(OilVideo.ratios, ratio) ||
   !/^#[\da-f]{6}$/i.test(accent)
 )
   throw Error(
-    'init.mjs target [--ratio 16:9] [--accent "#00C4FF"] [--srt path]',
+    'init.mjs target [--style cyan|aurora] [--ratio 16:9] [--accent "#00C4FF"] [--srt path]',
   );
 const dir = resolve(target);
 const seconds = (s) =>
@@ -47,9 +49,12 @@ const cues = srt
     ];
 await mkdir(dir, { recursive: true });
 if ((await readdir(dir)).length) throw Error("target must be empty");
-await cp(new URL("../engine/", import.meta.url), join(dir, "engine"), {
-  recursive: true,
-});
+const dark = style === "aurora";
+const modules = dark ? [...shared, ...optics] : cyan;
+for (const key of modules) {
+  const base = dark && optics.includes(key) ? aurora : repo;
+  await cp(join(base, "engine", key + ".js"), join(dir, "engine", key + ".js"));
+}
 await writeFile(
   join(dir, "index.html"),
   `<!doctype html>
@@ -57,10 +62,11 @@ await writeFile(
 <link rel="icon" href="data:,">
 <style>body{margin:0;background:#18191a;display:grid;justify-items:center}canvas{max-width:100vw;max-height:94vh}input{width:75vw;accent-color:${accent}}</style>
 <canvas></canvas><input aria-label="播放位置" type="range" min="0" value="0" step=".001">
-${["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage", "fit", "orbit", "device", "deck", "stepped", "ornaments"].map((k) => '<script src="engine/' + k + '.js"></script>').join("\n")}
+${modules.map((k) => '<script src="engine/' + k + '.js"></script>').join("\n")}
 <script src="film.js"></script>
 <script>
 if(!new URLSearchParams(location.search).has('render')){
+ ${dark ? "window.assetsReady.then(() => draw(0))" : ""}
  const bar=document.querySelector('input')
  bar.max=window.duration
  let play=false,previous
@@ -81,7 +87,9 @@ if(!new URLSearchParams(location.search).has('render')){
 );
 await writeFile(
   join(dir, "film.js"),
-  `const cues = ${JSON.stringify(cues, null, 2)}
+  dark ? `const cues = ${JSON.stringify(cues, null, 2)};
+const ratio = "${ratio}", accent = "${accent}";
+${await readFile(join(aurora, "starter.js"), "utf8")}` : `const cues = ${JSON.stringify(cues, null, 2)}
 const ratio = new URLSearchParams(location.search).get("ratio") || "${ratio}"
 const [w, h] = OilVideo.ratios[ratio]
 const tl = OilVideo.timeline(Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60, w, h)
@@ -187,9 +195,17 @@ const template = await readFile(new URL("../templates/storyboard.md", import.met
 const duration = Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60;
 const shots = cues.map(({ start, end, label }, i) => {
   const id = String(i + 1).padStart(2, "0");
-  return `### ${id} | ${start}–${end}s | ${label}（${Number((end - start).toFixed(6))}s）\n\n${srt ? "字幕" : "按钮文案"}「${label}」。`;
+  return `### ${id} | ${start}–${end}s | ${label}（${Number((end - start).toFixed(6))}s）\n\n${srt ? "字幕" : dark ? "字拍" : "按钮文案"}「${label}」。`;
 });
-const intro = template.split("## 分镜与动效")[0]
+const intro = dark ? `# 一段声音的旅程
+
+${duration}s · ${ratio} · 60 fps
+
+## 视觉风格
+
+暗场白字，${accent} 点阵随声音展开。
+
+` : template.split("## 分镜与动效")[0]
   .replace("15s · 16:9", duration + "s · " + ratio)
   .replace(/- A01[^]*?## 视觉风格/, "## 视觉风格");
 await writeFile(join(dir, "storyboard.md"), intro + "## 分镜与动效\n\n" + shots.join("\n\n") + "\n");

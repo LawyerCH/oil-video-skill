@@ -34,7 +34,7 @@ const voices = {
   sheet: [.24, 740, .023],
   slide: [.4, 590, .018],
 };
-export function validate({ duration, events, masterGain = 1 }) {
+export function validate({ duration, events, bank, masterGain = 1 }) {
   if (!Number.isFinite(masterGain) || masterGain < 0 || masterGain > 1)
     throw Error("invalid masterGain");
   if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(events))
@@ -42,7 +42,7 @@ export function validate({ duration, events, masterGain = 1 }) {
   for (const e of events) {
     if (!Number.isFinite(e.t) || e.t < 0 || e.t >= duration)
       throw Error("audio time out of range: " + e.t);
-    if (!Object.hasOwn(voices, e.type)) throw Error("unknown sound: " + e.type);
+    if (!Object.hasOwn(bank?.voices ?? voices, e.type)) throw Error("unknown sound: " + e.type);
     for (const k of ["pan", "endPan", "duration", "gain", "freq"])
       if (k in e && !Number.isFinite(e[k])) throw Error("invalid " + k);
     if (e.panPath && (!Array.isArray(e.panPath) || e.panPath.length < 2 ||
@@ -107,10 +107,11 @@ function mixPCM(plan) {
   const frames = Math.round(plan.duration * rate);
   if (frames < 1) throw Error("invalid sample count");
   const mix = new Float64Array(frames * 2);
+  const bank = plan.bank ?? { voices, voice };
   for (const e of plan.events) {
     const start = Math.round(e.t * rate);
-    const n = Math.round((e.duration ?? voices[e.type][0]) * rate);
-    const { wave, trim } = voice(e, start, n);
+    const n = Math.round((e.duration ?? bank.voices[e.type][0]) * rate);
+    const { wave, trim } = bank.voice(e, start, n);
     const pan = e.pan ?? 0, path = e.panPath ?? [pan, e.endPan ?? pan];
     for (let i = 0; i < n && (plan.loop || i + start < frames); i++) {
       const u = i / n * (path.length - 1), k = Math.floor(u);

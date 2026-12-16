@@ -1,3 +1,4 @@
+import { engineSource } from "./engines.mjs";
 import { renderRange } from "./range.mjs";
 import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
 import { audit, reviewNotes } from "./art.mjs";
@@ -75,7 +76,6 @@ const grid = options.compare ? sibling("strip.jpg") : quick || options.sheet ? o
 if (!directory && !out.toLowerCase().endsWith(options.sheet || options.strip ? ".jpg" : ".mp4"))
   throw Error("use .jpg or .mp4");
 const root = await realpath(dir),
-  repo = await realpath(new URL("../", import.meta.url)),
   localEngine = await stat(join(root, "engine")).then(
     () => true,
     () => false,
@@ -87,12 +87,9 @@ const server = createServer(async (req, res) => {
       new URL(req.url, "http://localhost").pathname,
     );
     if (req.method !== "GET") throw Error();
-    const base =
-      /^\/engine\/(motion|continuity|kinetic-type|sfx-events|trace|studio|timeline|camera|cursors|stage|fit|orbit|device|deck|stepped|ornaments)\.js$/.test(name) &&
-      !localEngine
-        ? repo
-        : root;
-    const p = await realpath(join(base, name === "/" ? "index.html" : name));
+    const source = !localEngine && engineSource(name.slice(1));
+    const base = source?.root ?? root;
+    const p = await realpath(join(base, source?.path ?? (name === "/" ? "index.html" : name)));
     if (
       !p.startsWith(base + sep) ||
       p
@@ -127,7 +124,7 @@ async function encode(evalJS, plan, locked) {
   candidate = join(staging, "candidate.mp4");
   const audio = join(staging, "mix.wav");
   const effects = synthPCM({ ...plan, loop: !!options.loop });
-  const synth = ({ duration, events }) => synthPCM({ duration, loop: !!options.loop,
+  const synth = ({ duration, events }) => synthPCM({ duration, bank: plan.bank, loop: !!options.loop,
     events: events.map(({ kind, at, x, db }) => ({ type: kind, t: at, pan: 2 * x - 1, gain: 10 ** (db / 20) })) });
   report.audio = mixAudio({ plan, options, effects, locked, synth, out: audio });
   const apple = process.platform === "darwin" &&
@@ -222,7 +219,8 @@ function record(t, warnings) {
   for (const message of warnings) {
     if (seen.has(message)) continue;
     seen.add(message);
-    if (message.startsWith("text out of bounds")) errors.push(message + " at " + t);
+    if (message.startsWith("note: ")) (report.notes ??= []).push({ t, message: message.slice(6) });
+    else if (message.startsWith("text out of bounds")) errors.push(message + " at " + t);
     else report.warnings.push({ t, message });
   }
 }
@@ -307,7 +305,7 @@ try {
 async function renderFull(evaluate) {
   const meta = await evaluate(`Promise.all([document.fonts.ready, window.assetsReady]).then(()=>{
  const canvas=document.querySelector('canvas')
- return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
+ return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming?.(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
  })`);
   const { width, height, duration, plan } = meta;
   Object.assign(report, {
@@ -327,8 +325,9 @@ async function renderFull(evaluate) {
   if (Math.abs(duration * fps - Math.round(duration * fps)) > 1e-7) throw Error("duration not frame aligned");
   if (duration !== plan.duration) errors.push("duration mismatch");
   try {
+    if (plan.timbre === "aurora") plan.bank = await import("../skills/oil-video-aurora/timbre.mjs");
     validate(plan);
-    plan.beatPlan = meta.beatPlan;
+    plan.beatPlan ??= meta.beatPlan;
     report.bgm = resolveMusic(plan, options);
     report.foley = plan.events;
   } catch (e) {
@@ -402,7 +401,7 @@ async function renderFull(evaluate) {
   const clock = { width, height, fps, loop: !!options.loop, frames: Math.round(duration * fps) };
   if (options.strict) await evaluate("window.collectTrace=true");
   report.quantized = meta.bridgePlan?.quantized;
-  const locked = resolveSfx({ ...clock, sfxEvents: plan.sfxEvents, seed: 47 });
+  const locked = resolveSfx({ ...clock, sfxEvents: plan.sfxEvents, seed: plan.seed ?? 47 });
   report.sfx = { count: locked.events.length, seed: locked.seed };
   if (options.export && !errors.length) await encode(evaluate, plan, locked);
   if (options.sheet && !errors.length) {
@@ -414,7 +413,7 @@ async function renderFull(evaluate) {
     await writeFile(sibling("continuity.ndjson"), lines.join("\n") + "\n");
   }
   if (frames.length) {
-    report.art = audit({ frames, scale, duration, family: "white", beatPlan: meta.beatPlan });
+    report.art = audit({ frames, scale, duration, family: plan.timbre === "aurora" ? "aurora" : "white", beatPlan: meta.beatPlan });
     for (const rule of report.art.fail) errors.push("art." + rule);
   }
 }
