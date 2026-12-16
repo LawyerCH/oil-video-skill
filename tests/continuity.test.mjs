@@ -8,7 +8,7 @@ import "../engine/continuity.js";
 import "../engine/kinetic-type.js";
 import "../engine/camera.js";
 
-const fixture = JSON.parse(readFileSync(new URL("./continuity-v1.json", import.meta.url)));
+const fixture = JSON.parse(readFileSync(new URL("./continuity-v2.json", import.meta.url)));
 const { fps, frames, k, viewport: [width, height] } = fixture;
 const { continuity: C, kineticType, project, pivotPose } = OilVideo;
 const run = kineticType.compile({ text: "a", start: 3 / fps, measure: () => 48 });
@@ -30,6 +30,21 @@ function scene(speed = 20) {
 for (const { name, speed } of fixture.positive) test("shared continuity accepts " + name, () => {
   const report = auditContinuity(scene(speed));
   assert.deepEqual(report.events, []);
+});
+
+test("declarative worldCut isolates the incoming shutter and preserves snap timing", () => {
+  const edit = fixture.edits.worldCut;
+  const move = { id: "launch", key: "card", atFrame: k, pre: 0, post: 10, timing: "snap" };
+  const plan = C.compile({ fps, frames, bridges: [edit, move] });
+  const taps = plan.shutter({ t: k / fps, taps: 5 });
+  assert.equal(taps.length, 3);
+  assert.ok(taps.every(tap => tap.t >= k / fps && tap.weight === 1 / 3));
+  assert.ok(plan.shutter({ t: (k - .1) / fps }).every(tap => tap.t < k / fps));
+  const sample = plan.at((k + 2) / fps, { width, height }, (_, t) =>
+    ({ x: t <= k / fps ? 0 : 324, y: 0, w: 100, h: 100 }));
+  assert.equal(sample.local.launch.phase, OilVideo.ease.snap(.2));
+  assert.ok(Math.abs(sample.shared.card.x - 324 * OilVideo.ease.snap(.2)) < 1e-8);
+  assert.throws(() => C.compile({ fps, frames, bridges: [{ ...edit, shutterIsolation: false }] }), /invalid cut/);
 });
 
 for (const [name, code] of fixture.negative) test(name + " rejects with " + code, () => {

@@ -37,7 +37,6 @@
             .join("");
   }
   function hermite(a, b, u, D, v0, v1) {
-    if (v0 == null && v1 == null) return lerp(a, b, s(u));
     const m = (b - a) / D;
     if (!m) return a;
     let l = Math.max(0, (v0 ?? 0) / m),
@@ -64,7 +63,24 @@
       angle: p.angle ?? Math.atan2(b[1] - a[1], b[0] - a[0]),
     };
   }
-  function morphRect(a, b, { u, seconds = 1, v0 = {}, v1 = {} }) {
+  const timings = Object.freeze({
+    symmetric: s,
+    interior: s,
+    cutIn: O.ease.snap,
+    cutOut: O.ease.slam,
+    snap: O.ease.snap,
+    settle: O.ease.settle,
+  });
+  function progress(timing, u) {
+    if (!Object.hasOwn(timings, timing))
+      throw Error("invalid timing " + timing);
+    return timings[timing](u);
+  }
+  function morphRect(
+    a,
+    b,
+    { u, seconds = 1, v0 = {}, v1 = {}, timing = "symmetric" },
+  ) {
     a = projected(a);
     b = projected(b);
     if (
@@ -78,7 +94,12 @@
     )
       throw Error("invalid rectangle");
     u = clamp(u);
-    const f = (x, y, l, r) => hermite(x, y, u, seconds, l, r);
+    // Explicit endpoint velocities take precedence on that channel only.
+    const phase = progress(timing, u);
+    const f = (x, y, l, r) =>
+      l == null && r == null
+        ? lerp(x, y, phase)
+        : hermite(x, y, u, seconds, l, r);
     const size = (k) =>
       Math.exp(
         f(
@@ -140,34 +161,60 @@
     for (const k of ["focus", "uv"])
       if (a[k] && b[k])
         out[k] = a[k].map((v, i) => f(v, b[k][i], v0[k]?.[i], v1[k]?.[i]));
-    if (a.fill && b.fill) out.fill = color(a.fill, b.fill, s(u));
+    if (a.fill && b.fill) out.fill = color(a.fill, b.fill, phase);
     if (a.shadow && b.shadow)
       out.shadow = Object.fromEntries(
         Object.keys(a.shadow).map((k) => [
           k,
           k === "color"
-            ? color(a.shadow[k], b.shadow[k], s(u))
+            ? color(a.shadow[k], b.shadow[k], phase)
             : f(a.shadow[k], b.shadow[k]),
         ]),
       );
     return out;
   }
-  function shutter({ t, fps, angle = 180, taps = 5, frames, loop = false }) {
-    if (!(
-      Number.isInteger(taps) &&
-      taps > 0 &&
-      taps % 2 &&
-      angle >= 0 &&
-      angle <= 360 &&
-      fps > 0
-    ))
+  const hard = (b) => b.kind === "cut" || b.kind === "worldCut";
+  const named = (v) => typeof v === "string" && v.trim().length > 0;
+  function shutter({
+    t,
+    fps,
+    angle = 180,
+    taps = 5,
+    frames,
+    loop = false,
+    bridges = [],
+  }) {
+    if (
+      !(
+        Number.isInteger(taps) &&
+        taps > 0 &&
+        taps % 2 &&
+        angle >= 0 &&
+        angle <= 360 &&
+        fps > 0
+      )
+    )
       throw Error("invalid shutter");
     if (!angle) taps = 1;
     if (frames && !loop) t = Math.min((frames - 1) / fps, Math.max(0, t));
+    // The cut is at the incoming frame's PTS, not halfway between frames.
+    // Clip before wrapping so F0 is isolated even on a looping timeline.
+    const cuts = bridges.filter(hard);
+    if (cuts.length && loop && frames && (t < 0 || t >= frames / fps))
+      t = ((t % (frames / fps)) + frames / fps) % (frames / fps);
     const a = [];
     for (let j = 0; j < taps; j++) {
       const dt = (((j + 0.5) / taps - 0.5) * angle) / (360 * fps);
       let time = t + dt;
+      const crosses = (edge) =>
+        Math.min(t, time) < edge && Math.max(t, time) >= edge;
+      if (
+        cuts.some(
+          ({ atFrame: k }) =>
+            crosses(k / fps) || (loop && k === 0 && crosses(frames / fps)),
+        )
+      )
+        continue;
       if (frames && loop)
         time =
           time < 0 || time >= frames / fps
@@ -271,14 +318,17 @@
     };
   }
   function compile({ fps = 60, frames, loop = false, seed = 0, bridges = [] }) {
-    if (!(
-      Number.isFinite(fps) &&
-      fps > 0 &&
-      Number.isInteger(frames) &&
-      frames > 0
-    ))
+    if (
+      !(
+        Number.isFinite(fps) &&
+        fps > 0 &&
+        Number.isInteger(frames) &&
+        frames > 0
+      )
+    )
       throw Error("invalid timeline");
     const ids = new Set(),
+      cuts = new Set(),
       quantized = [];
     const list = bridges
       .map((b) => {
@@ -292,6 +342,28 @@
         )
           throw Error("invalid bridge " + b.id);
         ids.add(b.id);
+        if (hard(b)) {
+          const [from, to] =
+            b.kind === "cut"
+              ? [b.fromAnchor, b.toAnchor]
+              : [b.fromWorld, b.toWorld];
+          if (
+            !Number.isInteger(b.atFrame) ||
+            (!loop && !k) ||
+            cuts.has(k) ||
+            ![b.id, b.intent, from, to].every(named) ||
+            b.shutterIsolation !== true ||
+            (b.kind === "worldCut" && from === to) ||
+            b.key ||
+            b.carry?.length ||
+            b.peakKey ||
+            b.fullCover
+          )
+            throw Error("invalid cut " + b.id);
+          cuts.add(k);
+          return { ...b, atFrame: k, lo: k, hi: k, pre: 0, post: 0, carry: [] };
+        }
+        if (b.timing !== undefined) progress(b.timing, 0);
         if (Math.abs(frame - k) > eps) quantized.push({ id: b.id, frame, k });
         const carry =
           b.carry ?? (b.key ? [{ from: b.key, to: b.key, key: b.key }] : []);
@@ -306,6 +378,7 @@
           throw Error("invalid window");
         return {
           ...b,
+          timing: b.timing ?? "symmetric",
           carry,
           kind: b.kind ?? (carry.length ? "morph" : "whip"),
           atFrame: k,
@@ -316,14 +389,18 @@
       .sort((a, b) => a.atFrame - b.atFrame);
     const layers = new Map();
     for (const b of list) {
+      if (hard(b)) continue;
       const layer = b.layer ?? b.carry[0]?.key ?? "root",
         a = layers.get(layer);
       if (a && a.hi > b.lo) {
         if (a.atFrame === b.atFrame) throw Error("bridge conflict " + layer);
         const mid = (b.atFrame + a.atFrame) / 2;
         a.hi = b.lo = mid;
-        if (a.track || Math.min(a.hi - a.lo, b.hi - b.lo) < 6)
-          a.track = b.track = layer;
+        if (a.track || Math.min(a.hi - a.lo, b.hi - b.lo) < 6) {
+          // Do not silently replace an authored burst with a PCHIP spline.
+          if ([a, b].every((v) => timings[v.timing] === s))
+            a.track = b.track = layer;
+        }
       }
       layers.set(layer, b);
     }
@@ -356,7 +433,8 @@
       for (const b of active) {
         const f = localFrame(b, frame);
         const u = b.hi === b.lo ? 1 : clamp((f - b.lo) / (b.hi - b.lo));
-        local[b.id] = { u, t: (f - b.atFrame) / fps };
+        const phase = hard(b) ? 1 : progress(b.timing, u);
+        local[b.id] = { u, phase, t: (f - b.atFrame) / fps };
         for (const m of b.carry) {
           const a = (outgoing[m.from] = resolvePose(
               m.from,
@@ -390,6 +468,7 @@
           } else
             pose = morphRect(a, z, {
               u,
+              timing: b.timing,
               seconds: (b.hi - b.lo) / fps || 1,
               v0: a.velocity,
               v1: z.velocity,
@@ -404,7 +483,7 @@
             H = viewport.H ?? viewport.height;
           const span = (Math.abs(x) * W + Math.abs(y) * H) / len,
             feather = 0.045 * Math.min(W, H);
-          const edge = lerp(-span / 2 - feather, span / 2 + feather, s(u));
+          const edge = lerp(-span / 2 - feather, span / 2 + feather, phase);
           mask[b.id] = {
             edge,
             feather,
@@ -429,7 +508,18 @@
         local: Object.freeze(local),
       });
     }
-    return { fps, frames, loop, seed, bridges: list, quantized, activeAt, at };
+    return {
+      fps,
+      frames,
+      loop,
+      seed,
+      bridges: list,
+      quantized,
+      activeAt,
+      at,
+      shutter: (options) =>
+        shutter({ ...options, fps, frames, loop, bridges: list }),
+    };
   }
   O.continuity = Object.freeze({
     compile,

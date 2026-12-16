@@ -434,6 +434,7 @@ try {
       decoded: await decodeMovie(candidate, { ...clock, trace }) };
     report.art = audit({ samples, encoded, frames, scale, duration, family: "white", fps, camera: meta.camera, peakCuts: meta.peakCuts, beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
     if (!pixels) report.art.continuity = { incomplete: true, frames: frames.length };
+    report.diagnostics = report.art.continuity.diagnostics;
     for (const rule of report.art.fail) errors.push("art." + rule);
     for (const [rule, reason] of Object.entries(report.art.waived)) report.warnings.push("art." + rule + " " + reason);
   }

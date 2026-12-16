@@ -1,9 +1,0 @@
-{
-  "version": "continuity-v1",
-  "files": {
-    "engine/continuity.js": "99c6a5ebf211326ecd9dc8c520ddebb2614038fe3953993d92a1ec957acf9938",
-    "engine/kinetic-type.js": "360c0803f55d374bd221cf71c83b942995df0c4f32c2e59ad20ce3588c11aca0",
-    "scripts/continuity-audit.mjs": "efd44dd67d1d48f27c6bda4f86a57da488f0e285a747d2de26b1951411150f79",
-    "tests/continuity-v1.json": "4ff0d793e705b1a2ed992fc113f8c91e5b1a649ae74c13ca6b188125f1b94ae1"
-  }
-}

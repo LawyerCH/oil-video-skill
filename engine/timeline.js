@@ -138,6 +138,10 @@
       bridges: [],
       sfxEvents: [],
       bridge(id, at, options = {}) {
+        if (id && typeof id === "object") {
+          tl.bridges.push({ ...id });
+          return tl;
+        }
         checkTime(at);
         tl.bridges.push({ id, at, ...options });
         return tl;

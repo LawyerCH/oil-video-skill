@@ -50,6 +50,10 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 
 固定设计尺寸的时间轴按比例居中。需要横版重排时用目标宽高初始化 timeline，按 draw 的 w、h 定位。WebGL2 不可用时自动降级为平面缩放、旋转和快门叠加，预览可用 ?flat 强制验证。
 
+严格检查在 `check.json` 的 `diagnostics` 下提供折返候选 `pingPong` 与节奏摘要 `rhythmSummary`。逐帧的 `continuity.ndjson` 保留原生 `cameraPose` 和各次快门采样的实际时间、可见对象及内容。
+
+单一画布默认使用 `paper`。需要切换世界时，用 `tl.worldAt(time, state)` 返回绘制所用的世界名，在 `draw` 中读取 `state.world`。另用 `tl.bridge({ id, kind: "worldCut", atFrame, fromWorld, toWorld, intent, shutterIsolation: true })` 声明切点，`atFrame` 为切入首帧。检查器会核对声明、绘制结果与像素变化。
+
 ## 开发约定
 
-使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。`continuity-v1.lock.json`、`sfx-v1.lock.json` 锁定共享引擎和 CC0 素材索引。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片在概念操作流程中使用自有 Oil UI 画廊的标志和 TerraBrew 页面截图。更多约定见 [AGENTS.md](AGENTS.md)。
+使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。`continuity-v2.lock.json`、`sfx-v1.lock.json` 锁定共享引擎和 CC0 素材索引。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片在概念操作流程中使用自有 Oil UI 画廊的标志和 TerraBrew 页面截图。更多约定见 [AGENTS.md](AGENTS.md)。

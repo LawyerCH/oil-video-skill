@@ -52,13 +52,13 @@ function measureCut({ at, frame, points }, fps) {
 
 // Camera displacement in screen pixels at every output frame.
 // Ignore sub-pixel settling and sustained acceleration, including a genuine whip.
-export function cameraJumps({ short, steps }) {
+export function cameraJumps({ short, steps }, edits = new Set()) {
   if (!(short > 0) || !steps.every(d => Number.isFinite(d) && d >= 0))
     throw Error("invalid camera track");
   const jumps = [];
   for (let i = 1; i < steps.length; i++) {
-    if (steps[i] < .01 * short) continue;
-    const neighbor = j => steps[j] ?? 0;
+    if (edits.has(i) || steps[i] < .01 * short) continue;
+    const neighbor = j => edits.has(j) ? 0 : steps[j] ?? 0;
     const before = neighbor(i - 1), after = neighbor(i + 1);
     if (steps[i] > 2.5 * Math.max(before, after))
       jumps.push({ frame: i, before, displacement: steps[i], after });
@@ -95,7 +95,6 @@ export function audit({ frames, beatPlan, scale, duration, family, camera, artWa
     return [{ t, peak, ratio: peak / median }];
   });
   const peakCut = peakCuts.map(c => measureCut(c, fps));
-  const jumps = camera ? cameraJumps(camera, peakCuts) : [];
   function check(rule, bad) {
     if (!bad || duration < 8) return;
     if (typeof artWaiver[rule] === "string" && artWaiver[rule].trim()) waived[rule] = artWaiver[rule];
@@ -112,10 +111,18 @@ export function audit({ frames, beatPlan, scale, duration, family, camera, artWa
   check("weakOpen", masks[0].coverage < minimum || sigma < 18);
   check("burst", burst.some(b => b.ratio < 5));
   check("peakCut", peakCut.some(c => !c.pass));
-  if (jumps.length) fail.push("cameraJump");
   // Continuity applies to short films, and cannot be waived by a style exception.
   const canvas = samples && auditContinuity(samples);
   const continuity = encoded ? auditContinuity({ ...samples, ...encoded }) : canvas;
+  // Only verified edits may break a camera trajectory. Scene markers alone never do.
+  const edits = new Set();
+  for (const b of samples?.bridges ?? []) {
+    if (b.kind !== "cut" && b.kind !== "worldCut") continue;
+    if ([canvas, continuity].every(r => !r.events.some(e => e.key === b.id)))
+      edits.add(b.atFrame);
+  }
+  const jumps = camera ? cameraJumps(camera, edits) : [];
+  if (jumps.length) fail.push("cameraJump");
   for (const code of new Set([...(canvas?.fail ?? []), ...(continuity?.fail ?? [])])) fail.push(code);
   return { continuity, canvas: encoded ? canvas : undefined, beats, burst, peakCut, cameraJumps: jumps, cameraSteps: camera?.steps, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
     open: { coverage: masks[0].coverage, sigma, bg }, fail, waived };

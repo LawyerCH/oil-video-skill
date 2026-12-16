@@ -589,17 +589,19 @@
     });
     window.draw = (t, warnings) => {
       let trace;
-      const taps = render(t, track, (c, time, state, center) => {
+      const taps = render(t, track, (c, time, state, center, tap, pose) => {
         const wash = state.washes.at(-1);
         const grid = wash && OilVideo.washGrid(wash.u, W, H, wash.color ?? accent ?? "#00C4FF", wash);
-        if (center) trace = OilVideo.frameTrace({ W, H, time, track, pose: track.camera(time),
+        const sample = OilVideo.frameTrace({ W, H, time, track, pose,
           flat: canvas.dataset.renderer === "2d", dx, dy, scale, grid });
+        // The film selects the painted world independently of its cut declarations.
+        state.world ??= tl.worldAt?.(time, state) ?? "paper";
         c.save();
         c.translate(dx, dy);
         c.scale(scale, scale);
         const s = stage(c, accent, center && warnings && {
           width: tl.width, height: tl.height, warn: message => warnings.add(message),
-        }, tl.width, tl.height, state.rings, center ? trace : null);
+        }, tl.width, tl.height, state.rings, sample);
         s.entity("plate", "surface", 0, 0, tl.width, tl.height, { contentKey: "paper" });
         draw(s, time, state, c, tl.width, tl.height);
         const pointer = state.cursor;
@@ -612,6 +614,11 @@
           OilVideo.drawCursor(c, { ...pointer, rings: state.rings, accent: s.accent });
         }
         c.restore();
+        const visible = sample.objects.filter(o => o.visible > .05);
+        tap.world = state.world;
+        tap.visibleKeys = visible.map(o => o.key);
+        tap.visibleContent = Object.fromEntries(visible.map(o => [o.key, o.contentKey]));
+        if (center) trace = { ...sample, world: tap.world, cameraPose: pose };
         return grid;
       }, rate);
       window.frameTrace = { ...trace, taps };

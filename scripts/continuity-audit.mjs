@@ -204,7 +204,7 @@ export function emptyOutlines(data, width, height, format = "yuv420p") {
   const min = Math.ceil(36 / stride),
     pad = Math.ceil(10 / stride);
   for (let y = 0; y < h - min; y++) {
-    for (let x = 0; x < w;) {
+    for (let x = 0; x < w; ) {
       if (!mark(x, y)) {
         x++;
         continue;
@@ -257,7 +257,38 @@ export function createPixelAudit({ width, height, loop = false }) {
     recent = [],
     metrics = [],
     flashes = [];
+  // A split screen can alternate light and dark halves with zero mean ΔY.
+  // Compare signed changes at the same locations. Retain only the first and
+  // most recent large transition so the loop seam costs constant memory.
+  let firstChange, lastChange;
+  function compareArea(a, b) {
+    let reversed = 0;
+    for (let i = 0; i < w * h; i++) if (a.signs[i] * b.signs[i] < 0) reversed++;
+    b.metric.reversalArea = reversed / (w * h);
+  }
+  function recordChange(a, b, metric) {
+    if (metric.C < 25) return;
+    const signs = new Int8Array(w * h);
+    for (let i = 0; i < signs.length; i++) {
+      const y = b[i] - a[i];
+      if (Math.abs(y) > 24) signs[i] = Math.sign(y);
+    }
+    const change = { signs, metric };
+    if (lastChange) compareArea(lastChange, change);
+    firstChange ??= change;
+    lastChange = change;
+  }
   function flash(prior, last, index, entry, exit, hold) {
+    if (
+      Math.min(entry.chroma, exit.chroma) >= 12 &&
+      prior.length === w * h * 3
+    ) {
+      let directUV = 0;
+      for (let i = w * h; i < prior.length; i++)
+        directUV += Math.abs(prior[i] - last[i]);
+      if (directUV / (w * h) <= 0.25 * Math.min(entry.chroma, exit.chroma))
+        flashes.push({ n: index, tile: -1, hold, chroma: true });
+    }
     if (Math.min(entry.T, exit.T) < 8) return;
     const direct = delta(prior, last, w, h, false);
     const check = (a, b, d, threshold, tile) => {
@@ -304,6 +335,7 @@ export function createPixelAudit({ width, height, loop = false }) {
     const n = metrics.length;
     if (n < 6) start.push(buf);
     const diff = delta(recent.at(-1) ?? buf, buf, w, h);
+    if (n) recordChange(recent.at(-1), buf, diff);
     const outlines = emptyOutlines(buf, width, height, "proxy");
     if (outlines.length) diff.outlines = outlines;
     metrics.push(diff);
@@ -329,6 +361,9 @@ export function createPixelAudit({ width, height, loop = false }) {
     const N = metrics.length;
     if (loop && N >= 2) {
       Object.assign(metrics[0], delta(recent.at(-1), start[0], w, h));
+      recordChange(recent.at(-1), start[0], metrics[0]);
+      if (firstChange && firstChange !== lastChange)
+        compareArea(lastChange, firstChange);
       const frame = (i) => (i < 0 ? recent.at(i) : start[i]);
       if (N >= 3) {
         pulse(frame(-2), frame(-1), frame(0), metrics.at(-1), metrics[0]);
@@ -522,6 +557,376 @@ export async function decodeMovie(path, { width, height, trace, loop }) {
 }
 const pointList = (o) => [o.center, ...(o.corners ?? []), o.focus ?? o.center];
 const speed = (a, b) => sub(b.center, a.center);
+const hard = (b) => b.kind === "cut" || b.kind === "worldCut";
+const named = (v) => typeof v === "string" && v.trim().length > 0;
+const poseFields = ["x", "y", "zoom", "yaw", "pitch", "roll"];
+const isPose = (p) =>
+  p?.zoom > 0 && poseFields.every((k) => Number.isFinite(p[k]));
+// Legacy adapters provide only projected corners. Mark the planar estimate
+// explicitly so consumers never mistake it for measured 3-D camera angles.
+function planarPose(camera, width) {
+  const [x, y] = camera[4],
+    axis = sub(camera[1], camera[0]);
+  return {
+    x,
+    y,
+    zoom: len(axis) / width,
+    yaw: 0,
+    pitch: 0,
+    roll: (Math.atan2(axis[1], axis[0]) * 180) / Math.PI,
+  };
+}
+
+function verifyEdits({ bridges, trace, metrics, loop, N, at, fail }) {
+  const edits = new Map();
+  const seen = new Set();
+  const visible = (f, key) =>
+    f?.objects?.find?.((o) => o?.key === key && o.visible > 0.05);
+  // A jump cut may retain the same object key and content. In that case
+  // require a framing step distinguishable from ordinary tracking.
+  function reframed(a, z, n) {
+    const distance = (p, q) => {
+      if (!Array.isArray(p?.center) || !Array.isArray(q?.center)) return 0;
+      return Math.max(
+        len(speed(p, q)),
+        Math.abs(p.w - q.w),
+        Math.abs(p.h - q.h),
+      );
+    };
+    const before = visible(trace[at(n - 2)], a.key);
+    const after = visible(trace[at(n + 1)], z.key);
+    return (
+      distance(a, z) >
+      Math.max(
+        0.1 * Math.min(a.w, z.w),
+        3 * distance(before, a),
+        3 * distance(z, after),
+      )
+    );
+  }
+  for (const b of bridges.filter(hard)) {
+    const n = b.atFrame,
+      world = b.kind === "worldCut";
+    const [from, to] = world
+      ? [b.fromWorld, b.toWorld]
+      : [b.fromAnchor, b.toAnchor];
+    if (
+      !Number.isInteger(n) ||
+      n < (loop ? 0 : 1) ||
+      n >= N ||
+      b.at != null ||
+      ![b.id, b.intent, from, to].every(named) ||
+      b.shutterIsolation !== true ||
+      (world && from === to) ||
+      seen.has(n) ||
+      bridges.filter((v) => v.id === b.id).length !== 1 ||
+      b.key ||
+      b.carry?.length ||
+      b.peakKey ||
+      b.fullCover
+    ) {
+      fail(0, "timelineInvalid", "invalid cut declaration", b.id);
+      continue;
+    }
+    seen.add(n);
+    const left = trace[at(n - 1)],
+      right = trace[n],
+      pixel = metrics[n];
+    const a = visible(left, from),
+      z = visible(right, to);
+    const change = world
+      ? left?.world === from && right?.world === to
+      : a &&
+        z &&
+        (from !== to
+          ? !visible(left, to) && !visible(right, from)
+          : a.contentKey !== z.contentKey || reframed(a, z, n));
+    // A marker or a changed string alone is not a cut. Independently require
+    // decoded evidence at the *same* adjacent-frame pair.
+    if (
+      !change ||
+      !right?.bridgeIds?.includes?.(b.id) ||
+      !(pixel?.M > 0 || pixel?.T > 0 || pixel?.chroma > 0)
+    ) {
+      fail(n, "cutMismatch", "missing edit or wrong sides", b.id, { from, to });
+      continue;
+    }
+    edits.set(n, b);
+    for (const [frame, other, expected, excluded] of [
+      [left, right, from, to],
+      [right, left, to, from],
+    ]) {
+      function wrongSide(t) {
+        if (
+          !Array.isArray(t?.visibleKeys) ||
+          new Set(t.visibleKeys).size !== t.visibleKeys.length ||
+          (world && t.world !== expected)
+        )
+          return true;
+        if (
+          t.dt === 0 &&
+          frame.objects?.some?.(
+            (o) => o?.visible > 0.05 && !t.visibleKeys.includes(o.key),
+          )
+        )
+          return true;
+        if (
+          !world &&
+          (!t.visibleKeys.includes(expected) ||
+            (expected !== excluded && t.visibleKeys.includes(excluded)))
+        )
+          return true;
+        // Mixed draws can have a correct time and world label but also show
+        // the outgoing object. Match content too for a reused anchor key.
+        for (const o of Array.isArray(other?.objects) ? other.objects : []) {
+          if (!(o?.visible > 0.05)) continue;
+          const own = visible(frame, o.key);
+          if (!own && t.visibleKeys.includes(o.key)) return true;
+          if (
+            own &&
+            own.contentKey !== o.contentKey &&
+            t.visibleContent?.[o.key] !== own.contentKey
+          )
+            return true;
+        }
+        return false;
+      }
+      if (
+        !Array.isArray(frame?.taps) ||
+        !frame.taps.length ||
+        !frame.taps.some((t) => t?.dt === 0) ||
+        frame.taps.some(wrongSide)
+      )
+        fail(frame?.n ?? n, "maskLeak", "cut exposure identity", b.id);
+    }
+    // A return to the outgoing world/anchor after a one- or two-frame
+    // insert is still a flash, even when the return was declared too.
+    for (const hold of [1, 2]) {
+      if (hold >= N - 1) continue;
+      const f = trace[at(n + hold)];
+      const reverted = world
+        ? f?.world === from
+        : from !== to
+          ? visible(f, from) && !visible(f, to)
+          : a.contentKey !== z.contentKey &&
+            visible(f, from)?.contentKey === a.contentKey;
+      if (reverted)
+        fail(n, "flashFrame", "short edit reversal", b.id, { hold });
+    }
+  }
+  return edits;
+}
+
+// A large impulse is not itself a burst. Require a rested or cut boundary,
+// followed by four coherent, decaying steps with no cliff or sawtooth.
+// Test both time directions. Only the stencil touching the launch benefits.
+function smoothBurst(point, n, d) {
+  for (const sign of [1, -1]) {
+    for (const offset of [-2, -1, 0, 1]) {
+      const origin = n + offset;
+      const start = point(origin),
+        before = point(origin - sign);
+      if (!start || (before && len(sub(start, before)) > 0.05)) continue;
+      let prior = start,
+        axis,
+        previous,
+        ratio,
+        peak = 0,
+        count = 0;
+      for (let i = 1; i <= 12; i++) {
+        const p = point(origin + i * sign);
+        if (!p) break;
+        const step = sub(p, prior),
+          magnitude = len(step);
+        if (magnitude < Math.max(0.1, peak * 0.01)) break;
+        if (!axis) {
+          if (magnitude > 0.23 * d) break;
+          peak = magnitude;
+          axis = step.map((v) => v / magnitude);
+        } else {
+          const decay = magnitude / previous;
+          if (
+            decay >= 1 ||
+            decay < 0.32 ||
+            (ratio && Math.abs(decay - ratio) > 0.22) ||
+            step[0] * axis[0] + step[1] * axis[1] < 0.99 * magnitude
+          ) {
+            count = 0;
+            break;
+          }
+          ratio = decay;
+        }
+        previous = magnitude;
+        prior = p;
+        count++;
+      }
+      if (count >= 4 && previous < 0.9 * peak) return true;
+    }
+  }
+  return false;
+}
+
+function diagnose({ trace, map, poses, metrics, edits, fps, d, bridges }) {
+  const pingPong = [],
+    tracks = new Map();
+  const motionSegments = { interior: 0, cutIn: 0, cutOut: 0, both: 0 };
+  const cuts = [...edits.keys()].sort((a, b) => a - b);
+  const near = Math.round(0.12 * fps);
+  const scales = new Map();
+  // Different shots may deliberately replace the hero's objectKey. Also
+  // compare the dominant visible hero in each frame across these edits.
+  const framing = { low: Infinity, high: 0 };
+  function finish(track) {
+    const { key, samples } = track;
+    if (samples.length < 2) return;
+    const camera = key === "@camera";
+
+    for (const axis of camera ? poseFields : ["x", "y", "scale"]) {
+      const log = axis === "zoom" || axis === "scale";
+      const minimum = log
+        ? 0.04
+        : axis === "x" || axis === "y"
+          ? 0.015 * d
+          : 0.75;
+      const diff = (a, b) =>
+        log ? Math.log(b[axis] / a[axis]) : b[axis] - a[axis];
+      let start = samples[0],
+        peak = start,
+        last,
+        direction = 0;
+      function leg() {
+        const delta = diff(start, peak);
+        if (Math.abs(delta) < minimum) return;
+        // Trim flat holds before classifying proximity to an edit.
+        let first = start.n,
+          end = peak.n;
+        const sample = (n) => samples[n - samples[0].n];
+        while (
+          first < end &&
+          Math.abs(diff(start, sample(first + 1))) < minimum * 1e-6
+        )
+          first++;
+        while (
+          end > first &&
+          Math.abs(diff(peak, sample(end - 1))) < minimum * 1e-6
+        )
+          end--;
+        const cutIn = cuts.some((k) => first >= k && first - k <= near);
+        const cutOut = cuts.some((k) => end < k && k - end <= near);
+        motionSegments[
+          cutIn ? (cutOut ? "both" : "cutIn") : cutOut ? "cutOut" : "interior"
+        ]++;
+        if (
+          last &&
+          last.delta * delta < 0 &&
+          !samples
+            .slice(last.first - samples[0].n, end - samples[0].n + 1)
+            .some((s) => s.gesture)
+        ) {
+          const ratio = Math.abs(delta / last.delta);
+          if (ratio >= 0.2)
+            pingPong.push({
+              layer: camera ? "cameraPose" : "object",
+              objectKey: key,
+              axis,
+              startFrame: last.first,
+              turnFrame: last.end,
+              endFrame: end,
+              extrema: [last.start[axis], start[axis], peak[axis]],
+              ratio,
+            });
+        }
+        last = { start, delta, first, end };
+      }
+      for (const s of samples.slice(1)) {
+        const move = diff(peak, s);
+        if (!direction || move * direction >= 0) {
+          if (!direction && Math.abs(diff(start, s)) >= minimum)
+            direction = Math.sign(diff(start, s));
+          if (
+            direction ||
+            Math.abs(diff(start, s)) >= Math.abs(diff(start, peak))
+          )
+            peak = s;
+        } else if (Math.abs(move) >= minimum) {
+          leg();
+          start = peak;
+          peak = s;
+          direction = Math.sign(move);
+        }
+      }
+      leg();
+    }
+  }
+  function append(key, sample) {
+    const range = scales.get(key) ?? { low: Infinity, high: 0 };
+    range.low = Math.min(range.low, sample.scale);
+    range.high = Math.max(range.high, sample.scale);
+    scales.set(key, range);
+    const old = tracks.get(key);
+    if (!old || old.samples.at(-1).n !== sample.n - 1 || edits.has(sample.n)) {
+      if (old) finish(old);
+      tracks.set(key, { key, samples: [] });
+    }
+    tracks.get(key).samples.push(sample);
+  }
+  for (const [n, objects] of map.entries()) {
+    const pose = poses[n];
+    if (isPose(pose))
+      append("@camera", {
+        ...pose,
+        n,
+        scale: pose.zoom,
+        gesture: trace[n]?.cameraGesture,
+      });
+    let hero = 0;
+    for (const [key, o] of objects) {
+      if (
+        key === "@camera" ||
+        o.visible <= 0.05 ||
+        !o.center ||
+        !(o.w > 0 && o.h > 0)
+      )
+        continue;
+      const scale = Math.sqrt(o.w * o.h);
+      if (o.role === "hero") hero = Math.max(hero, scale);
+      append(key, {
+        n,
+        gesture: o.gesture,
+        x: o.center[0],
+        y: o.center[1],
+        scale,
+      });
+    }
+    if (hero) {
+      framing.low = Math.min(framing.low, hero);
+      framing.high = Math.max(framing.high, hero);
+    }
+  }
+  for (const track of tracks.values()) finish(track);
+  const span = (r) => (r ? r.high / r.low : 1);
+  const heroScaleSpan = framing.high ? span(framing) : null;
+  const maxScaleSpan = [...scales.values()].reduce(
+    (a, r) => Math.max(a, span(r)),
+    heroScaleSpan ?? 1,
+  );
+  const cameraZoomSpan = span(scales.get("@camera"));
+  const nearStill = metrics.filter(
+    (m, n) => m?.M < 1 && m.chroma < 1 && !edits.has(n),
+  ).length;
+  return {
+    pingPong,
+    rhythmSummary: {
+      nearStillFraction: nearStill / (metrics.length || 1),
+      declaredCuts: bridges.filter(hard).length,
+      motionSegments,
+      maxScaleSpan,
+      heroScaleSpan,
+      cameraZoomSpan,
+    },
+  };
+}
+
 export function auditContinuity({
   fps = 60,
   frames,
@@ -544,7 +949,7 @@ export function auditContinuity({
   const metrics = decoded?.metrics ?? decoded ?? [],
     pts = decoded?.pts ?? trace.map((f) => f?.pts);
   const report = {
-    version: "continuity-v1",
+    version: "continuity-v2",
     source,
     counts,
     peaks,
@@ -582,11 +987,22 @@ export function auditContinuity({
       metrics: metrics.length,
       pts: pts.length,
     });
+  const edits = verifyEdits({ bridges, trace, metrics, loop, N, at, fail });
+  // n indexes the edge from n-1 to n. Never cross an edit in either
+  // direction, including at the seam of a looping film.
+  const connected = (a, b) => {
+    for (let i = Math.min(a, b) + 1; i <= Math.max(a, b); i++)
+      if (edits.has(at(i))) return false;
+    return true;
+  };
   const map = [],
+    poses = [],
     runs = new Map();
+  let shot = 0;
   const realPoint = (p) =>
     Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
   for (const [n, f] of trace.entries()) {
+    if (edits.has(n)) shot++;
     const m = metrics[n];
     if (
       !f ||
@@ -606,6 +1022,7 @@ export function auditContinuity({
       !Array.isArray(f.camera) ||
       f.camera?.length !== 5 ||
       !f.camera.every(realPoint) ||
+      (f.cameraPose !== undefined && !isPose(f.cameraPose)) ||
       !Array.isArray(f.types) ||
       !Array.isArray(f.maskStats) ||
       !Array.isArray(f.bridgeIds) ||
@@ -615,6 +1032,9 @@ export function auditContinuity({
       map.push(new Map());
       continue;
     }
+    poses[n] = f.cameraPose ?? planarPose(f.camera, width);
+    if (trace[at(n - 1)] && trace[at(n - 1)].world !== f.world && !edits.has(n))
+      fail(n, "unbridgedCut", "undeclared world change");
     const objects = new Map(f.objects.map((o) => [o.key, o]));
     map.push(objects);
     if (f.seekHash && f.seekHash !== f.repeatedHash)
@@ -723,21 +1143,25 @@ export function auditContinuity({
       sum = taps.reduce((a, b) => a + b.weight, 0),
       center = taps.reduce((a, b) => a + b.dt * fps * b.weight, 0);
     histogram[taps.length] = (histogram[taps.length] ?? 0) + 1;
-    const moving = bridges.some(
-      (b) => b.atFrame === n && b.kind !== "identity",
-    );
+    const cut = edits.has(n);
+    const moving =
+      !cut && bridges.some((b) => b.atFrame === n && b.kind !== "identity");
     if (
       !taps.length ||
       (moving && taps.length < 5) ||
       new Set(taps.map((t) => t.t)).size !== taps.length ||
       !(Math.abs(sum - 1) <= 1e-6) ||
-      ((loop || (n > 0 && n < N - 1)) && !(Math.abs(center) <= 0.02)) ||
+      (!cut && (loop || (n > 0 && n < N - 1)) && !(Math.abs(center) <= 0.02)) ||
       taps.some(
         (t) =>
           !Number.isFinite(t.t) ||
           !Number.isFinite(t.dt) ||
+          Math.abs(t.dt * fps) > 0.5 ||
+          (cut && (t.dt < 0 || t.t < n / fps || t.evaluated < n / fps)) ||
+          (edits.has(at(n + 1)) &&
+            (t.t * fps >= n + 1 || t.evaluated * fps >= n + 1)) ||
           !(t.weight > 0) ||
-          t.evaluated == null ||
+          !Number.isFinite(t.evaluated) ||
           Math.abs(t.t - t.evaluated) > 1e-7 ||
           Math.abs(
             (loop ? (((n + t.dt * fps) % N) + N) % N : n + t.dt * fps) -
@@ -793,8 +1217,9 @@ export function auditContinuity({
         fail(n, "timelineInvalid", "incomplete typography");
         continue;
       }
-      if (!runs.has(type.id)) runs.set(type.id, []);
-      runs.get(type.id).push([n, type]);
+      const key = JSON.stringify([shot, type.id]);
+      if (!runs.has(key)) runs.set(key, []);
+      runs.get(key).push([n, type]);
     }
   }
   function maskCovers(mask, x, y, margin = 0) {
@@ -808,7 +1233,11 @@ export function auditContinuity({
       return ((mask.axis === "x" ? x : y) - mask.front) * mask.side >= -margin;
     return false;
   }
-  for (const [id, run] of runs) {
+  for (const run of runs.values()) {
+    const id = run[0][1].id;
+    const boundaries = [...edits.keys()].sort((a, b) => a - b);
+    const lo = boundaries.findLast((n) => n <= run[0][0]) ?? 0;
+    const end = boundaries.find((n) => n > run[0][0]) ?? N;
     const glyphs = run[0][1].glyphs ?? [],
       starts = glyphs.map((g) => g.startFrame);
     const intervals = starts.slice(1).map((f, i) => f - starts[i]),
@@ -831,10 +1260,17 @@ export function auditContinuity({
       measuredStep = 0,
       measuredFrames = 0;
     for (const [i, g] of glyphs.entries()) {
+      // A cut can reveal already-settled text, or interrupt a typing run.
+      // Measure the visible part only, including any subsequent loss of ink.
+      const inherited = g.startFrame < lo && edits.has(lo);
+      const interrupted =
+        end < N && g.startFrame + Math.ceil(0.14 * fps) >= end;
       const samples = run
         .map(([n, t]) => [n, t.glyphs[i]])
         .filter(
-          ([n]) => n >= g.startFrame - 1 && n <= g.startFrame + 0.2 * fps,
+          ([n]) =>
+            n >= g.startFrame - 1 &&
+            n <= Math.max(lo, g.startFrame) + 0.2 * fps,
         );
       const stable = median(
           samples
@@ -844,10 +1280,10 @@ export function auditContinuity({
         mid = samples.filter(([, v]) => v?.alpha > 0 && v.alpha < 1).length;
       const settled = samples.find(([, v]) => v?.alpha >= 1 - 1e-7)?.[0];
       if (
-        !settled ||
-        mid < 4 ||
+        (settled == null && !interrupted) ||
+        (settled != null && !inherited && mid < 4) ||
         (settled - g.startFrame) / fps < 0.09 - 1e-7 ||
-        (settled - 1 - g.startFrame) / fps > 0.14
+        (settled !== lo && (settled - 1 - g.startFrame) / fps > 0.14)
       )
         fail(g.startFrame, "glyphPop", "settle", id, { i, mid, settled });
       // Re-check every settled grapheme, including after the caret moved on.
@@ -855,7 +1291,7 @@ export function auditContinuity({
       const measured =
         source === "decoded" ||
         run.some(([, t]) => Number.isFinite(t.glyphs[i]?.ink));
-      if (measured && settled && !/^\s+$/u.test(g.ch ?? "")) {
+      if (measured && settled != null && !/^\s+$/u.test(g.ch ?? "")) {
         let prior = stable;
         for (const [n, t] of run) {
           if (n < settled) continue;
@@ -886,6 +1322,7 @@ export function auditContinuity({
           fail(n, "glyphPop", "missing glyph", id);
           continue;
         }
+        if (inherited && n === lo) continue;
         const last = samples[j - 1]?.[1],
           alpha = v.alpha - (last?.alpha ?? 0),
           ink = stable > 5 ? (v.ink - (last?.ink ?? 0)) / stable : 0;
@@ -899,8 +1336,8 @@ export function auditContinuity({
     const recorded = new Set(run.map(([n]) => n));
     if (Number.isInteger(starts[0]) && Number.isInteger(activeThrough))
       for (
-        let n = Math.max(0, starts[0]);
-        n <= Math.min(N - 1, Math.max(run.at(-1)[0], activeThrough));
+        let n = Math.max(lo, starts[0]);
+        n <= Math.min(end - 1, Math.max(run.at(-1)[0], activeThrough));
         n++
       )
         if (!recorded.has(n)) fail(n, "glyphPop", "missing input frame", id);
@@ -985,15 +1422,16 @@ export function auditContinuity({
   for (let n = 0; n < map.length; n++) {
     const now = map[n],
       prev = map[at(n - 1)],
-      next = map[at(n + 1)];
-    if (!prev) continue;
+      next = !edits.has(at(n + 1)) && map[at(n + 1)];
+    if (!prev || edits.has(n)) continue;
+    const prior = !edits.has(at(n - 1)) && map[at(n - 2)];
     for (const key of new Set([...now.keys(), ...prev.keys()])) {
       const a = prev.get(key),
         b = now.get(key),
         o = b ?? a;
       if (!o) continue;
-      const old = map[at(n - 2)]?.get(key),
-        z = next?.get(key);
+      const old = prior && prior.get(key),
+        z = next && next.get(key);
       const pop = (v) => v?.visible ?? 0;
       if (
         o.role !== "camera" &&
@@ -1001,7 +1439,7 @@ export function auditContinuity({
       ) {
         if (
           Math.abs(pop(a) - pop(b)) >= 0.85 ||
-          (map[at(n - 2)] && Math.abs(pop(old) - pop(b)) >= 0.85)
+          (prior && Math.abs(pop(old) - pop(b)) >= 0.85)
         )
           fail(n, "objectPop", "one or two frame visibility change", key, [
             pop(old),
@@ -1017,18 +1455,46 @@ export function auditContinuity({
         )
           fail(n, "orphanVisual", "contentSwap", key);
       }
-      if (
-        ![old, a, b, z].every(
-          (v) => v?.visible > 0.05 && v.center && v.corners?.length === 4,
+      const observable = (o) =>
+        o?.visible > 0.05 && o.center && o.corners?.length === 4;
+      if (!observable(a) || !observable(b)) continue;
+      // At an edit use one-sided evidence, never borrow the other shot's
+      // position, and never drop the first or last in-shot step.
+      if ((prior && !observable(old)) || (next && !observable(z))) {
+        const from = pointList(a);
+        if (
+          pointList(b).some(
+            (p, i) =>
+              realPoint(p) &&
+              realPoint(from[i]) &&
+              len(sub(p, from[i])) >= 0.4 * d,
+          )
         )
-      )
+          fail(n, "motionDiscontinuity", "isolated projection jump", key);
         continue;
-      const points = [old, a, b, z].map(pointList);
+      }
+      const points = [old || a, a, b, z || b].map(pointList);
       if (points.flat().some((v) => !realPoint(v))) continue;
       for (let i = 0; i < points[0].length; i++) {
-        const [l, v, r] = points
-          .slice(1)
-          .map((row, j) => sub(row[i], points[j][i]));
+        const v = sub(points[2][i], points[1][i]);
+        const l = old
+          ? sub(points[1][i], points[0][i])
+          : z
+            ? sub(points[3][i], points[2][i])
+            : [0, 0];
+        const r = z ? sub(points[3][i], points[2][i]) : l;
+        const burst = () =>
+          smoothBurst(
+            (j) => {
+              if (!connected(n, j)) return;
+              const row = map[at(j)]?.get(key);
+              if (!observable(row)) return;
+              const p = pointList(row)[i];
+              return realPoint(p) ? p : undefined;
+            },
+            n,
+            d,
+          );
         const error = len(
             sub(
               v,
@@ -1037,8 +1503,9 @@ export function auditContinuity({
           ),
           limit = Math.max(0.006 * d, 0.45 * Math.max(len(l), len(r)));
         // Two identical bad steps can share a smaller central second difference.
-        const future = map[at(n + 2)]?.get(key);
+        const future = connected(n, n + 2) && map[at(n + 2)]?.get(key);
         if (
+          old &&
           future?.visible > 0.05 &&
           future.corners &&
           realPoint(pointList(future)[i])
@@ -1054,7 +1521,7 @@ export function auditContinuity({
             0.012 * d,
             0.9 * Math.max(len(l), len(right)),
           );
-          if (error2 > limit2 && error > limit * 0.5)
+          if (error2 > limit2 && error > limit * 0.5 && !burst())
             fail(n, "motionDiscontinuity", "two-step projection", key, {
               error2,
               limit2,
@@ -1064,7 +1531,8 @@ export function auditContinuity({
         if (error > (worstByRole[o.role]?.error ?? -1))
           worstByRole[o.role] = { n, key, error, limit, i };
         if (
-          error > limit ||
+          len(v) >= 0.4 * d ||
+          (error > limit && !burst()) ||
           (len(v) > 0.01 * d &&
             len(l) > 0.01 * d &&
             len(r) > 0.01 * d &&
@@ -1083,8 +1551,8 @@ export function auditContinuity({
           step >
             2 *
               Math.max(
-                Math.abs(Math.log(a[k] / old[k])),
-                Math.abs(Math.log(z[k] / b[k])),
+                old ? Math.abs(Math.log(a[k] / old[k])) : 0,
+                z ? Math.abs(Math.log(z[k] / b[k])) : 0,
               )
         )
           fail(n, "motionDiscontinuity", "log size", key, step);
@@ -1120,6 +1588,10 @@ export function auditContinuity({
         fail(n, "orphanVisual", "unobserved carry", m.key);
     }
     if (!b.peakKey) continue;
+    if (!connected(n - 2, n + 2)) {
+      fail(n, "timelineInvalid", "peak crosses cut", b.peakKey);
+      continue;
+    }
     const p = [-2, -1, 0, 1, 2].map((i) => map[at(n + i)]?.get(b.peakKey));
     if (p.some((v) => !v?.center)) {
       fail(n, "timelineInvalid", "missing peak", b.peakKey);
@@ -1146,10 +1618,17 @@ export function auditContinuity({
       fail(n, "timelineInvalid", "missing pixels");
       continue;
     }
-    const p = metrics[at(n - 1)] ?? {},
-      z = metrics[at(n + 1)] ?? {};
+    if (edits.has(n)) {
+      if (m.colorTiles?.some((t) => t.reversal))
+        fail(n, "flashFrame", "chroma reversal at cut");
+      continue;
+    }
+    const neighbor = (i) =>
+      connected(n, n + i) && !edits.has(at(n + i)) ? metrics[at(n + i)] : null;
+    const p = neighbor(-1) ?? {},
+      z = neighbor(1) ?? {};
     const window = [-6, -5, -4, -3, -2, 2, 3, 4, 5, 6]
-      .map((i) => metrics[at(n + i)])
+      .map(neighbor)
       .filter(Boolean);
     const B = median(window.map((v) => v.M));
     const flags = [
@@ -1181,16 +1660,19 @@ export function auditContinuity({
       );
     });
     const front = trace[n]?.maskStats?.some((mask) => {
+      if (!connected(n - 1, n + 1)) return false;
       const [before, after] = [-1, 1].map((i) =>
         trace[at(n + i)]?.maskStats?.find((q) => q.key === mask.key),
       );
       if (!before || !after) return false;
       const l = before.front,
         r = after.front;
-      if (!(
-        (mask.front - l) * (r - mask.front) > 0 &&
-        Math.max(Math.abs(mask.front - l), Math.abs(r - mask.front)) < 0.2 * d
-      ))
+      if (
+        !(
+          (mask.front - l) * (r - mask.front) > 0 &&
+          Math.max(Math.abs(mask.front - l), Math.abs(r - mask.front)) < 0.2 * d
+        )
+      )
         return false;
       if (flags.includes("UV")) {
         // Check every anomalous tile, not just the strongest one. Motion inside
@@ -1222,6 +1704,7 @@ export function auditContinuity({
     report.candidates.push({ n, flags, tracked, front, valid, ...m });
     if (
       flags.includes("Y") ||
+      flags.includes("G") ||
       (!valid && !front) ||
       (flags.includes("UV") && !front)
     )
@@ -1231,7 +1714,9 @@ export function auditContinuity({
     const { n, tile } = v;
     const x = (tile % Math.ceil(width / 120)) * 120,
       y = Math.floor(tile / Math.ceil(width / 120)) * 120;
+    const acrossCut = !connected(n - 1, n + (v.hold ?? 1));
     const passage =
+      !acrossCut &&
       tile >= 0 &&
       [...(map[n]?.values() ?? [])].some((o) => {
         const p = map[at(n - 1)]?.get(o.key);
@@ -1245,8 +1730,45 @@ export function auditContinuity({
           len(speed(p, o)) > 0.01 * d
         );
       });
-    if (!passage) fail(n, "objectPop", "flashFrame", tile, v);
+    if (!passage)
+      fail(n, acrossCut ? "flashFrame" : "objectPop", "flashFrame", tile, v);
   }
+  // Independent of edit validity and motion. Count opposing large-area
+  // brightness transitions over rolling seconds, including loop wrap.
+  let sign = 0;
+  const reversals = [];
+  if (Number.isFinite(fps) && fps > 0 && metrics.length) {
+    const span = loop ? Math.ceil(fps) : 0;
+    for (let i = -span; i < metrics.length; i++) {
+      const m = metrics[at(i)];
+      if (!m) continue;
+      const current = Math.abs(m.delta) >= 18 ? Math.sign(m.delta) : 0;
+      const reversed =
+        m.reversalArea >= 0.25 || (sign && current && sign !== current);
+      if (current) sign = current;
+      if (!reversed) continue;
+      reversals.push(i);
+      while (reversals[0] <= i - fps) reversals.shift();
+      if (i >= 0 && reversals.length > 3)
+        fail(
+          i,
+          "flickerRisk",
+          "more than three large luma reversals in one second",
+          null,
+          [...reversals],
+        );
+    }
+  }
+  report.diagnostics = diagnose({
+    trace,
+    map,
+    poses,
+    metrics,
+    edits,
+    fps,
+    d,
+    bridges,
+  });
   report.failedFrames = [...failed].sort((a, b) => a - b);
   report.fail = Object.keys(counts);
   report.frames = trace.length;
@@ -1263,6 +1785,8 @@ export function auditContinuity({
         .map((f, n) =>
           JSON.stringify({
             ...f,
+            cameraPose: poses[n],
+            cameraPoseSource: f?.cameraPose ? "engine" : "planarEstimate",
             pixels: metrics[n],
             encodedPTS: decoded?.pts?.[n],
           }),

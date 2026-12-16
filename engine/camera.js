@@ -198,21 +198,29 @@ void main(){
       const motion = tl.slideVelocity(t);
       const active = plan.activeAt(t).length || tl.blurring(t);
       const count = shutter(t, pose, fps, active, Math.hypot(motion.x, motion.y) / fps).length;
-      const taps = OilVideo.continuity.shutter({ t, fps, taps: count, frames: plan.frames, loop });
+      const taps = plan.shutter({ t, taps: count });
+      // Keep the shader's flow estimates on the same side as each exposure.
+      const cuts = plan.bridges.filter(b => b.kind === "cut" || b.kind === "worldCut");
       for (const [i, tap] of taps.entries()) {
         const time = tap.t, p = tl.camera(time), state = tl.at(time);
+        const neighbor = offset => {
+          const other = time + offset;
+          const crosses = edge => Math.min(time, other) < edge && Math.max(time, other) >= edge;
+          return cuts.some(b => crosses(b.atFrame / fps) || (loop && !b.atFrame && crosses(duration)))
+            ? p : pose(other);
+        };
         ctx.save();
         ctx.fillStyle = background;
         ctx.fillRect(0, 0, plate.width, plate.height);
         ctx.translate(plate.width / 2, plate.height / 2);
         ctx.scale(p.zoom, p.zoom);
         ctx.translate(-p.x, -p.y);
-        const mask = paint(ctx, time, state, tap.dt === 0);
+        const mask = paint(ctx, time, state, tap.dt === 0, tap, p);
         ctx.restore();
         tap.evaluated = state.time;
         if (mask) tap.mask = { key: mask.key, coverage: mask.coverage, minimum: Math.min(...mask.blocks) };
         const v = tl.slideVelocity(time);
-        output(plate, p, i, taps, pose(time - .5 / fps), pose(time + .5 / fps),
+        output(plate, p, i, taps, neighbor(-.5 / fps), neighbor(.5 / fps),
           { x: v.x / fps, y: v.y / fps }, .5 / count, mask);
       }
       return taps;
