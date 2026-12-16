@@ -11,6 +11,8 @@ description: 用水湖蓝风格制作软件、AI 工具与知识内容的产品�
 
 风格子 Skill · [Aurora 深色极光](skills/oil-video-aurora/SKILL.md) 用 WebGL2 合成粒子与高光，共用分镜、审阅、慢放和音画导出。
 
+[Prism 光谱显影](skills/oil-video-prism/SKILL.md) 用玻璃输入框、显影和同位对照展示一句指令带来的变化。用 `node scripts/init.mjs /tmp/prism --style prism` 起步，参考[水岸暮色](skills/oil-video-prism/examples/dusk/storyboard.md)。
+
 需要 Node 22、Chrome、FFmpeg 和 ffprobe。以下命令从仓库根目录运行，输出放在仓库外。
 引擎直接挂载 `OilVideo`，无需打包。新片可从空目录开始，也可先生成脚手架。
 

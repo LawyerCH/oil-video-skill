@@ -16,3 +16,16 @@
 
 - 来源 README 将 astrom.webp、vessel-dusk-r2.webp、ignis.webp、folded-portal.png 标为 Oil UI Gallery 作品。按本次授权保留作本地样片展示，图片字节未改。源仓未附代码与作品的独立开放许可，外部分发或另作商用前需向权利人核实。
 - boom-hit-soft、whoosh-medium-soft、reverse-whoosh-short-soft 来自根仓 Wyzowl CC0 1.0 采样清单，见 [许可](assets/sfx-kit/LICENSE) 和 [索引](assets/sfx-kit/index.lock.json)。音频只读外部缓存。程序拟音与配乐在本地生成。
+
+# Prism 来源与复用范围
+
+只读来源为本地 `/Users/linzhihuang/Desktop/project/oil-video-prism`，提交 `73b6d6b3cecd95cb479f10863e99584db1408019`。目标为 [skills/oil-video-prism](skills/oil-video-prism/)，归仓基线 `0f8c3d6`。
+
+| 来源 | 归仓处理 |
+| --- | --- |
+| engine/optics.js | 提取 ribbon 色阶、field 种子场及亮度前沿到 engine/prism.js。以全尺寸原图、行进色带和局部遮罩重写 spectral，新增同框比较 |
+| engine/prism.js | 从 studio 和 prompt 的暖纸灯光、玻璃按键、整行预排思路精简改写。复用根仓裁切、颜色对比、运动、舞台和相机 |
+| examples/waterside/assets/ | 原样保留 plein-pond-dusk.webp、vessel-dusk-oil.webp。新写 examples/dusk、starter.js、子 Skill 和集成测试 |
+| 其他模块 | 沿用根仓脚本、审阅、音效、慢放与导出。旧舞台、故事编排、图廊、其他样片、音频库和工具链留在来源仓 |
+
+来源 examples/waterside/film.js 将两张图登记为 Oil UI 自有作品，原路径为 oil-ui-gallery/public/intro/ 同名文件，仅按本次授权用于本地演示。两张图独立创作，样片中的改画操作为概念演示。另行分发或商用前需核实代码、图像与品牌授权。按键实录 click-button-soft 和 click-hover-soft 由根仓 Wyzowl CC0 [清单](assets/sfx-kit/index.lock.json) 与外部缓存提供，clean-pluck 和其余拟音在本地合成。
