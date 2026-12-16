@@ -1,23 +1,34 @@
 ---
 name: oil-video-prism
-description: 用暖纸、玻璃输入框和光谱显影制作设计工具的功能短片，适合演示一句指令怎样改变画面，留出同位对照与作品落版时间。
+description: 用暖纸柔光、玻璃控件、光谱显影和画廊浮卡制作前后对照、数据演绎与多镜故事。适合界面改版、品牌升级、编辑专题、照片与创意工具演示。
 ---
 
 # Oil Video · Prism
 
-让观众看清一句输入改了什么。参考 [水岸暮色分镜](examples/dusk/storyboard.md) 与 [film.js](examples/dusk/film.js)。共用[根工作流](../../SKILL.md)，下列命令从仓库根目录运行。
+先选观众要追踪的对象。暖纸底幕上保留两团扩散柔光，圆角画框与柔影托住内容。衬线字展示标题和大数字，无衬线字标注动作、单位与来源。磨砂玻璃框承接输入，光谱前沿只在关键变化时扫过。
+
+看[阅读周报分镜](examples/folio/storyboard.md)和[纯 Slot 实例](examples/folio/film.js)，或看[水岸暮色分镜](examples/dusk/storyboard.md)和[双图实例](examples/dusk/film.js)。共用[根工作流](../../SKILL.md)，下列命令从仓库根目录运行。
 
 ## ① 采集能对照的素材
 
-收齐输入 A01、结果 A02、原始指令和获准使用的品牌名，记录来源、权限与裁切焦点。对齐关键物件，检查横竖画幅里的脸、字和边缘。完整界面优先等比装进画框。只有两件独立作品时，像样片一样从首帧写明「概念演示」，分镜记录模拟环节。
+照片项目收齐输入 A01、结果 A02、原始指令和获准使用的品牌名，记录来源、权限与裁切焦点。数据项目先核实单位、范围和口径，模拟数字写入分镜说明。对齐关键物件，检查横竖画幅里的脸、字和边缘。完整界面优先等比装进画框。只有两件独立作品时，像样片一样从首帧写明「概念演示」，分镜记录模拟环节。
 
 ```sh
 node scripts/init.mjs /tmp/prism --style prism --accent '#6754ee'
 ```
 
-空目录会得到可拖动的输入练习，可加 `--ratio 9:16` 和 `--srt /tmp/voice.srt`。将原图放入项目的 assets/，按实物重写分镜和动作。
+空目录会得到可拖动的色卡显影练习，样例指令沿用改画主题。按题材替换生成的 film.js 中的 study 和 cues，可加 `--ratio 9:16` 和 `--srt /tmp/voice.srt`。将原图放入项目的 assets/，按实物重写分镜和动作。
 
 ## ② 写分镜，打开白蓝审阅页
+
+| 题材 | 保持对齐的对象 | 变化与收尾 |
+|---|---|---|
+| UI 改造 | 线框与成品的同一主按钮 | 聚焦按钮，显影新版，停读再拉帘 |
+| 品牌升级 | 字标的基线和中心 | 旧标与新标同位对照，再扇开展示包装和名片 |
+| 数据报告 | 相同日期、单位与数值 | 表格显影为图表，缩回后展开总量和峰值 |
+| 编辑部故事 | 照片主体与署名 | 照片进版心，焦点移到引语，静读后换页 |
+| AI 创作工具 | 提示词指定的局部 | 键入、提交、显影、拖柄回看原貌 |
+| 产品选型 | 同规格侧视图 | 三款错峰展开，选中卡推近，只比较一处差异 |
 
 每镜写清素材、占比、操作、声音和下一镜承接的对象。先定比较与落版的阅读时间。用同一画框从满幅退到纸上，键音跟字，提交时按键下沉。显影只在变化最重要的一拍使用，随后让手柄横向揭开原景。连看全片，遇到连续推拉或反复扫光，换成静读、交互或一次向外展开。
 
@@ -34,8 +45,49 @@ node scripts/serve.mjs "$film" --watch
 在 film.js 用根仓的 timeline、mount、morphRect 与下列 `OilVideo.prism` 方法。时间、节拍和音效只写在片内。把加载与显影准备挂入 `window.assetsReady`，等待解码后补画首帧。
 
 - `load({ a: "assets/A01.webp", b: "assets/A02.webp" })` 返回图片字典的 Promise。解码错误会带上编号和路径。
-- `studio(c, w, h)` 铺暖纸。用 `prompt(c, { x, y, w, h, label, count, press, accent })` 先量整行，再按已输入字数显示，按压量取 0–1。
-- 初始化一次 `paint = spectral(a, b, { seed: 47, focus: [.9, .54] })`。每帧 `paint(c, rect, u, split)`，rect 给出 x、y、w、h。进度 0–1 对应原图到结果，1 时 split 控制左边露出的原图比例。focus 指定等比铺满时的横纵裁边分配，圆角由外层裁切。
+- `studio(c, w, h, theme)` 接受纸色字符串或主题对象。默认暖杏与粉紫。可设 `{ warm: "#f6b873", cool: "#abcabb", accent: "#365e53" }` 换成琥珀与鼠尾草。主题还可调 paper、card、ink、line、shadow。光晕和强调色用六位十六进制。
+- `prompt(c, { x, y, w, h, label, count, press, accent: theme.accent })` 先量整行，再按已输入字数显示，按压量取 0–1。
+
+### 让画框、内容与时序分开
+
+Slot 是同步函数 `(ui, rect) => ...`，局部原点在左上角，rect 含 x、y、w、h。用 ui.c 画任意内容，ui.palette 读取合并后的主题。以下初始化放在 draw 外，字体与图片就绪后执行。
+
+```js
+const theme = { accent: "#514596" };
+const options = { w: 1200, h: 800, theme, focus: [.5, .5] };
+const before = (ui, r) => {
+  ui.title("Field Notes", 72, 150, 86);
+  ui.rule(72, 211, r.w - 144, 2);
+  ui.body("春季特刊", 72, 304, 42);
+};
+const after = (ui, r) => {
+  before(ui, r);
+  ui.pill("本期精选", 72, 360, 32);
+};
+const a = prism.slotSurface(1200, 800, before, theme);
+const b = prism.slotSurface(1200, 800, after, theme);
+const paint = prism.spectral(a, b, options);
+const wipe = prism.compare(a, b, options);
+```
+
+两个工厂的任一端也能直接传函数或已解码 Image，例如 `prism.spectral(photo, after, options)`。传函数时自动准备并复用离屏画布，双函数默认 1200 × 800，混合时默认跟随图片尺寸。显式创建的 surface 可在多个工厂间共享，初始化后保持内容不变。需要实时数字、选中态或动效时，在 cardSlot 内按 t 叠画。长片按镜头分组复用画面，避免逐帧创建显影器。
+
+```js
+// draw 内，frame 取自当前画幅，t 是片内绝对秒数。
+const move = (a, b) => OilVideo.velocityCurve((t - a) / (b - a));
+const split = .52 * (move(4, 4.7) - move(5.6, 6.2));
+prism.cardSlot(c, frame, { theme }, (ui, box) => {
+  paint(ui.c, box, move(2, 3.3), split);
+});
+```
+
+显影进度从 0 到 1，完成后 split 指定左侧原版占比。只做同位对照时用 `wipe(ui.c, box, split)` 替换 paint 调用。focus 控制等比铺满的裁边分配，seed 控制光谱纹理。用 `ui.media(image, { x, y, w, h, radius }, focus)` 安全裁切内图。title、body 的 y 为基线，pill 的 x、y 为左上角。
+
+### 编排多镜
+
+- 空间收放用 `morphRect(full, plate, u)` 改变画框。cardSlot 读取 radius 与弧度 rotation，opts.shadow 是阴影模糊半径。只放大内容时传 `{ theme, zoom: 1 + .12 * u, focus: [.7, .4] }`。
+- `prism.cardFan(c, plate, [left, main, right], u, { theme, spread: .8, angle: .13, lag: .25 })` 从中间卡错峰展开。u 传线性 0–1，内部缓动，反向求值即可收拢。spread 是最外侧偏移占卡宽比例，angle 是弧度，lag 是错峰占比。侧卡的要点放在外缘可见区。
+- 键音跟字、短触点对齐按下、泛音跟显影、滑音对齐拉帘或扇开起步。短片选一次主要变化，长片在分镜逐行记录入镜方式，相邻镜头换动作，章节间留无转场的阅读拍。片尾给数字与署名完整停留。
 
 ```sh
 export OIL_VIDEO_SFX_CACHE=/tmp/oil-video-sfx-cache
