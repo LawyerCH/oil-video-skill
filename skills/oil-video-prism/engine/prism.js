@@ -266,9 +266,48 @@
     }
   }
 
+  function rotatedBounds(rect, rot) {
+    const ca = Math.abs(Math.cos(rot)), sa = Math.abs(Math.sin(rot));
+    const bw = rect.w * ca + rect.h * sa;
+    const bh = rect.w * sa + rect.h * ca;
+    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+  }
+
   // Outer cards leave the stack first. Keep the centre on top throughout.
   function cardFan(c, rect, slots, u, opts = {}) {
-    const { spread = .76, angle = .13, lag = .25 } = opts;
+    const { spread = .76, angle = .13, lag = .25, clampMargin = .03, stage } = opts;
+    const activeStage = stage ?? OilVideo._stageFor?.(c);
+    const leftEdge = activeStage?.area?.x ?? 0;
+    let canvasW = activeStage?.area?.w;
+    if (!(canvasW > 0) && c?.canvas?.width > 0) {
+      const m = c.getTransform?.();
+      const sx = m ? Math.hypot(m.a, m.b) : 1;
+      canvasW = sx > 0 ? c.canvas.width / sx : c.canvas.width;
+    }
+    const baseRot = rect.rotation ?? 0;
+    let effSpread = spread;
+    let effAngle = angle;
+    if (clampMargin !== false && canvasW > 0 && rect.w > 0 && spread > 0 && slots.length > 1) {
+      const margin = Math.max(0, Number(clampMargin) || 0) * canvasW;
+      const rightEdge = leftEdge + canvasW;
+      const cx = rect.x + rect.w / 2;
+      const fitSpread = (ang) => {
+        let limit = spread;
+        for (const side of [-1, 1]) {
+          const rot = baseRot + ang * side;
+          const halfW = (rect.w * Math.abs(Math.cos(rot)) + rect.h * Math.abs(Math.sin(rot))) / 2;
+          const avail = side < 0 ? cx - (leftEdge + margin) - halfW : (rightEdge - margin) - halfW - cx;
+          limit = Math.min(limit, Math.max(0, avail / rect.w));
+        }
+        return limit;
+      };
+      effSpread = fitSpread(effAngle);
+      if (effSpread < spread && angle !== 0) {
+        effAngle = angle * (0.5 + 0.5 * (effSpread / spread));
+        effSpread = fitSpread(effAngle);
+      }
+    }
     const middle = (slots.length - 1) / 2;
     const order = slots.map((slot, i) => ({ slot, side: (i - middle) / (middle || 1) }))
       .sort((a, b) => Math.abs(b.side) - Math.abs(a.side));
@@ -277,14 +316,22 @@
       const offset = open * side;
       const front = index === order.length - 1;
       if (!front && !open) return;
+      const cardRect = {
+        ...rect,
+        x: rect.x + rect.w * effSpread * offset,
+        y: rect.y + rect.h * .1 * Math.abs(offset),
+        rotation: baseRot + effAngle * offset,
+      };
+      if (activeStage?.checkBounds) {
+        const box = rotatedBounds(cardRect, cardRect.rotation);
+        activeStage.checkBounds(box.x, box.y, box.w, box.h,
+          front ? "cardFan center card" : "cardFan side card " + index,
+          { key: "cardFan/" + index, role: "card" });
+      }
       c.save();
       if (!front) c.globalAlpha *= ease.smooth(open * 6);
       try {
-        cardSlot(c, {
-          ...rect, x: rect.x + rect.w * spread * offset,
-          y: rect.y + rect.h * .1 * Math.abs(offset),
-          rotation: (rect.rotation ?? 0) + angle * offset,
-        }, opts, slot);
+        cardSlot(c, cardRect, opts, slot);
       } finally {
         c.restore();
       }

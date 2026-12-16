@@ -1172,7 +1172,7 @@
         glow(cx, cy, w, h, white, power ** 6 * 0.55);
       },
     };
-    O.volume(s, { asset, glow, own, glyphMask, bounds, checkColors });
+    O.volume(s, { asset, glow, own, glyphMask, bounds, checkColors, issues });
     return s;
   };
   const expFocus = (dist) => Math.exp(-3.15 * dist * dist);

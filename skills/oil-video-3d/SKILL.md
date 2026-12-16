@@ -26,7 +26,7 @@ node scripts/review.mjs /tmp/lens --out /tmp/proof/review.html
 node scripts/serve.mjs /tmp/lens --watch
 ```
 
-让相邻镜使用不同的空间关系。先沿边掠过再过轴拉开，沿光轴拆层后以近景遮挡接特写，最后给标题留出负空间。横屏将拆件斜排，竖屏改滚转角和距离，短边决定取景范围。
+让相邻镜使用不同的空间关系。先沿边掠过再过轴拉开，沿光轴拆层后以近景遮挡接特写，最后给标题留出负空间。横屏将拆件斜排，竖屏（9:16）短边决定取景范围，宜适当拉近机位距离（通常比同构图横屏近 15%–25%）或提高主物纵向占比，避免画面上下出现大面积空底。收尾落版静止停留控制在 `≤ 1.2s`，多支同风格作品交替采用主物定格 + 铭牌、大字结论、全景状态回扣或品牌落版，避免落版雷同。
 
 ## ③ 选影棚和空间动作
 
@@ -84,7 +84,7 @@ mount({
 });
 ```
 
-- `canvasScreen` 返回金属框 Mesh，局部 +Z 为正面。默认宽 3，像素 1440 × 810，省略 height 时按像素比例推算。显式宽高与像素比例保持一致。玻璃是低透明度清漆反射层，`glass: false` 便于核对原色。屏幕越斜，正读段越需要给足时间。**长片性能约定**：每帧渲染会自动跳过 `visible = false`（或其祖先不可见）的 `canvasScreen` 与 `hud`，不出镜的屏直接设 `visible = false` 即可省去重绘与纹理上传。
+- `canvasScreen` 返回金属框 Mesh，局部 +Z 为正面；背面自带与当前影棚 `palette.base`、`palette.accent` 协调的深色阳极氧化工业背板、强调光带与定位刻线，在 `ringLayout` 环形全景或环绕镜头转至背面时也能自然呈现精密硬件质感。默认宽 3，像素 1440 × 810，省略 height 时按像素比例推算。显式宽高与像素比例保持一致。玻璃是低透明度清漆反射层，`glass: false` 便于核对原色。屏幕越斜，正读段越需要给足时间。**长片性能约定**：每帧渲染会自动跳过 `visible = false`（或其祖先不可见）的 `canvasScreen` 与 `hud`，不出镜的屏直接设 `visible = false` 即可省去重绘与纹理上传。
 - `ui.ctx` 是原生 2D 上下文。屏面色板 `ui.palette`（`base / panel / ink / muted / accent / line`）默认随 `preset` 影棚自动协调配色，可在 `mount({ accent, palette })` 全局覆盖，或在单个 `canvasScreen({ palette })` 局部覆盖。`text(value,x,y,size,{ color,weight,align,family,maxWidth })` 以中线定位，默认使用 Geist / Helvetica Neue / HarmonyOS Sans SC / PingFang SC 字体栈，代码可设 monospace。`rect(x,y,w,h,color,radius)` 画实心圆角矩形。按最终投影检查最小字号。用 t 求出可见字符数、选区和图表进度，所有依赖素材提前载入。逐帧追加内容、异步回调或读取上一次姿态都会破坏倒拖一致性。
 - `hud(draw)` 沿用相同签名，w、h 为输出像素。它在镜头外按正交投影覆盖全画面，适合短标题和单位。用 globalAlpha 软入软出，正文跟随场景时放到屏幕上。
 - `glassCard({ width, height, depth, radius, color, opacity })` 返回带倒角的透明 Mesh。`ringLayout(items, radius, angle)` 按弧度重排同一父级的物体，保留 Y，正面朝外，从 +Z 向 +X 环绕。每帧可传 `t * .3` 计算公转。

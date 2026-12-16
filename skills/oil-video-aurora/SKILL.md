@@ -48,7 +48,7 @@ function metric(s,t) {
 
 | 内容 | 调用和取值 |
 | --- | --- |
-| 字阶与色板 | ui.text(value,{x,y,size,color,weight,width,align}) 以 y 为字行中线。ui.type 提供 title、body、small，ui.palette 提供 white、muted、accent、ink。 |
+| 字阶与色板 | ui.text(value,{x,y,size,color,weight,width,align}) 以 y 为字行中线；省略 width 时按 align 自动扣除安全内边距推导默认宽度，实测文字超宽压缩（> maxWidth / 0.88）会触发 compressed text 告警。ui.type 提供 title、body、small，ui.palette 提供 white、muted、accent、ink。 |
 | 交互控件 | 以下控件均传对象，x、y 是左上角，w、h 是宽高。pill 用 label、active，input 用 value、caret、size，row 用 label、detail、active。行高亮 active 可从 0 连续变化到 1。 |
 | 数据和音量 | eqBars 与 sparkline 读取归一化 values 数组，可指定 color。真实录音用预分析的包络，统计曲线用产品指标。演示数据在分镜写明用途。用离散竖条清楚呈现起伏，装饰性正弦带容易抢走注意力。 |
 | 实图 | 在 mount.images 声明本地图片。ui.media({src:"page",zoom:1.8,panY:.72,dim:.25,feather:.06}) 默认铺满，按需给 x、y、w、h、radius。panX、panY 从 0 到 1，dim 压白，feather 在边缘向暗底过渡。 |
@@ -81,6 +81,8 @@ function metric(s,t) {
 | 双卡对位 | 两张 `glassSlot` 左右或上下错位透视（反向 `yaw`），用 `ambient` 区分对比项 | 前后对比、双端协同 |
 | 纯字拍 / 粒子拍 | 仅 `opticalBeat` 或 `s.points` 占据主画幅，不强加玻璃卡片 | 章节开场、核心观点、落版 |
 | 居中玻璃卡 | 大占比横/竖卡（横屏高 60–72%），顶部标题留足 `≥ 6%` 安全边距 | 交互演示、核心面板 |
+
+收尾落版静止停留控制在 `≤ 1.2s`，多支同风格作品应交替采用不同落版形态（主物/粒子定格 + 铭牌、大字数据结论、界面状态回扣或品牌落版），避免全部使用相同的纯字落版模板。
 
 relay 也可写 relay:true。绝对时间 s.at 穿过拍界，局部 t 会归零。相机跨拍用 cameraOffset 对齐。按编号和时间独立推导每颗点的位置；用同一规则处理手势、字幕与控件，确保从 300 秒附近回跳仍可逐像素复现。扫光默认使用局部 t，跨拍延续时调整 scan.at 或设 scan:false。
 

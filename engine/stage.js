@@ -1,5 +1,6 @@
 (() => {
   const sans = '"Geist", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", sans-serif';
+  const activeStages = new WeakMap();
   function adjustedLuminance(hex) {
     return hex.slice(1).match(/../g).reduce((sum, pair, i) => {
       const v = parseInt(pair, 16) / 255;
@@ -706,9 +707,15 @@
         c.restore();
       }
     }
+    function checkBounds(x, y, w, h, label, opts = {}) {
+      if (opts.key) entity(opts.key, opts.role ?? "card", x, y, w, h, opts);
+      if (bounds) inspect(x, y, w, h, label, false, !!opts.bleed);
+    }
     const api = {
       viewport,
+      area: Object.freeze({ ...area }),
       entity,
+      checkBounds,
       image,
       bubbles,
       box,
@@ -740,6 +747,7 @@
       ink,
       white,
     };
+    if (c && typeof c === "object") activeStages.set(c, api);
     return api;
   }
   // Only positions move. Anchors, angles, time and partial focus fields stay local.
@@ -924,6 +932,7 @@
   }
   Object.assign((globalThis.OilVideo ??= {}), {
     stage, contrastInk, worldSpace,
+    _stageFor: c => activeStages.get(c),
     mount,
     buttonPoint,
     ratios: {

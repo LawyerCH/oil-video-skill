@@ -181,7 +181,7 @@
   };
   // Each exposure owns its local texture. The callback sees logical pixels,
   // independent of backing resolution, shutter order and the parent camera.
-  function slotTexture(s, asset, slot, w, h, accent, key, customPalette) {
+  function slotTexture(s, asset, slot, w, h, accent, key, customPalette, issues) {
     if (typeof slot !== "function" || !(w > 0 && h > 0)) throw Error("invalid glass slot");
     const scale = min(2, 4096 / max(w,h));
     const pw = Math.ceil(w * scale), ph = Math.ceil(h * scale);
@@ -213,13 +213,22 @@
         ctx.stroke();
       }
     };
-    function text(value,{x,y,size=type.body,color=palette.white,weight=500,align="left",width=w-x}) {
+    function text(value,{x,y,size=type.body,color=palette.white,weight=500,align="left",width}={}) {
+      const pad = w * 0.04;
+      const maxWidth = width ?? (
+        align === "right" ? max(1, x - pad)
+          : align === "center" ? max(1, 2 * min(x, w - x) - pad)
+            : max(1, w - x - pad)
+      );
+      const str = String(value);
       ctx.font = s.font(size,weight);
       ctx.textAlign = align;
       ctx.textBaseline = "middle";
       ctx.fillStyle = color;
-      ctx.fillText(value,x,y,width);
-      return min(width,ctx.measureText(value).width);
+      const natural = ctx.measureText(str).width;
+      if (natural > maxWidth / 0.88) issues?.add("compressed text: " + str.slice(0, 36));
+      ctx.fillText(str,x,y,maxWidth);
+      return min(maxWidth,natural);
     }
     const ui = {
       ctx, palette, type, text, t:s.t, at:s.at ?? s.t,
@@ -296,7 +305,7 @@
     img.average = slotAccent;
     return img;
   }
-  O.volume = (s, { asset, glow, own, glyphMask, bounds, checkColors }) => {
+  O.volume = (s, { asset, glow, own, glyphMask, bounds, checkColors, issues }) => {
     const { w, h, d, colors, t, cam } = s,
       cx = w / 2,
       cy = h / 2,
@@ -858,7 +867,7 @@
       b -= 2 * pad;
       if (slot != null && src != null) throw Error("use ui.media for a screenshot inside a slot");
       const readback = !!s.ctx?.getContextAttributes?.().willReadFrequently;
-      const img = slot != null ? slotTexture(s, asset, slot, a, b, ambient, key, slotPalette) : asset(src),
+      const img = slot != null ? slotTexture(s, asset, slot, a, b, ambient, key, slotPalette, issues) : asset(src),
         dest = s.ctx,
         scratch = feather || reveal < 1 ? acquireSurface(w, h, readback) : null,
         c = scratch ? scratch.ctx : dest,

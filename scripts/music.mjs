@@ -2,8 +2,9 @@
 import { renderSfxPCM, speechEnvelope } from "./sfx-kit.mjs";
 import { inspectCue, spectrum } from "./sfx-audit.mjs";
 import { spawnSync } from "node:child_process";
-import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 const rate = 48000, tau = Math.PI * 2;
 const sample = seconds => Math.round(seconds * rate);
@@ -243,11 +244,21 @@ export function seam(pcm) {
 
 const raw = ["-f", "f32le", "-ar", "48000", "-ac", "2"];
 function ffmpeg(args, pcm) {
-  const result = spawnSync("ffmpeg", ["-hide_banner", "-nostats", ...args], {
-    input: pcm && Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength), maxBuffer: 512 * 1024 * 1024,
+  const cmdArgs = ["-nostdin", "-hide_banner", "-nostats", ...args];
+  const result = spawnSync("ffmpeg", cmdArgs, {
+    input: pcm && Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength),
+    maxBuffer: 512 * 1024 * 1024,
+    timeout: 120_000,
+    killSignal: "SIGKILL",
   });
+  const stderrTail = result.stderr ? result.stderr.toString().slice(-900) : "";
+  if (result.error?.code === "ETIMEDOUT" || result.signal) {
+    throw Error(
+      `ffmpeg audio timed out (${result.error?.code ?? result.signal}): ffmpeg ${cmdArgs.join(" ")}\n${stderrTail}`,
+    );
+  }
   if (result.error) throw result.error;
-  if (result.status) throw Error("ffmpeg audio: " + result.stderr.toString().slice(-900));
+  if (result.status) throw Error("ffmpeg audio: " + stderrTail);
   return { log: result.stderr.toString(), bytes: result.stdout };
 }
 export function measureAudio(file) {
@@ -287,12 +298,19 @@ function decode(file, frames, repeat, warnings) {
 
 function normalize(pcm, frames, out, pure) {
   if (pure) {
-    const input = [...raw, "-i", "pipe:0"];
-    const { truePeak } = measure(input, pcm);
-    const gainDb = truePeak == null ? 0 : -11 - truePeak;
-    ffmpeg(["-y", ...input, "-af", "volume=" + gainDb + "dB", "-c:a", "pcm_f32le", out], pcm);
-    return { mode: truePeak == null || frames < .4 * rate ? "short-or-silent" : "linear-peak",
-      truePeak, gainDb };
+    const dir = mkdtempSync(join(tmpdir(), "oil-audio-pure-"));
+    const tmpFile = join(dir, "input.f32");
+    try {
+      writeFileSync(tmpFile, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+      const input = [...raw, "-i", tmpFile];
+      const { truePeak } = measure(input);
+      const gainDb = truePeak == null ? 0 : -11 - truePeak;
+      ffmpeg(["-y", ...input, "-af", "volume=" + gainDb + "dB", "-c:a", "pcm_f32le", out]);
+      return { mode: truePeak == null || frames < .4 * rate ? "short-or-silent" : "linear-peak",
+        truePeak, gainDb };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
   const fixed = "loudnorm=I=-16:TP=-2.0:LRA=11:print_format=json";
   const run = (filter, sink) => {

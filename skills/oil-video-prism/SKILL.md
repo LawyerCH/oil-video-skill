@@ -89,8 +89,8 @@ prism.cardSlot(c, frame, { theme }, (ui, box) => {
 ### 编排多镜
 
 - 空间收放用 `morphRect(full, plate, u)` 改变画框。cardSlot 读取 radius 与弧度 rotation，opts.shadow 是阴影模糊半径。只放大内容时传 `{ theme, zoom: 1 + .12 * u, focus: [.7, .4] }`。
-- `prism.cardFan(c, plate, [left, main, right], u, { theme, spread: .8, angle: .13, lag: .25 })` 从中间卡错峰展开。u 传线性 0–1，内部缓动，反向求值即可收拢。spread 是最外侧偏移占卡宽比例，angle 是弧度，lag 是错峰占比。侧卡的要点放在外缘可见区。
-- 键音跟字、短触点对齐按下、泛音跟显影、滑音对齐拉帘或扇开起步。短片选一次主要变化，长片在分镜逐行记录入镜方式，相邻镜头换动作，章节间留无转场的阅读拍。片尾给数字与署名完整停留。
+- `prism.cardFan(c, plate, [left, main, right], u, { theme, spread: .8, angle: .13, lag: .25, clampMargin: .03 })` 从中间卡错峰展开。u 传线性 0–1，内部缓动，反向求值即可收拢。spread 是最外侧偏移占卡宽比例，angle 是弧度，lag 是错峰占比。在 `9:16` / `3:4` 等竖屏画幅下，`cardFan` 会按当前画宽与安全边距（默认 `clampMargin: .03`，传 `false` 可禁用）自动收紧 `spread` 防止侧卡与大号数字出画，并把侧卡包围盒同步登记到安全区检查。侧卡的要点放在外缘可见区。
+- 键音跟字、短触点对齐按下、泛音跟显影、滑音对齐拉帘或扇开起步。短片选一次主要变化，长片在分镜逐行记录入镜方式，相邻镜头换动作，章节间留无转场的阅读拍。收尾落版静止停留控制在 `≤ 1.2s`，多支同风格作品应交替采用主物定格 + 铭牌、大字结论、界面/显影状态回扣或品牌落版，避免千篇一律的静态落版。
 
 ```sh
 export OIL_VIDEO_SFX_CACHE=/tmp/oil-video-sfx-cache

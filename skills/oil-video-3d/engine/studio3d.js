@@ -286,6 +286,180 @@
       }), parent);
     }
 
+    function backplateMaps(w, h, palette) {
+      const bw = w >= h ? 512 : Math.max(256, Math.round(512 * w / h));
+      const bh = w >= h ? Math.max(256, Math.round(512 * h / w)) : 512;
+      const m = Math.min(bw, bh);
+      const baseColor = new T.Color(palette.base);
+      const panelColor = new T.Color(palette.panel ?? palette.base);
+      const lineColor = new T.Color(palette.line ?? "#363e4d");
+      const accentColor = new T.Color(palette.accent);
+      const shellDark = baseColor.clone().multiplyScalar(0.86);
+      const shellMid = baseColor.clone().lerp(panelColor, 0.42);
+      const shellHi = panelColor.clone().lerp(new T.Color(0xffffff), 0.08);
+      const hex = c => "#" + c.getHexString();
+
+      const map = paint(bw, bh, (c, W, H) => {
+        const bg = c.createLinearGradient(0, 0, W, H);
+        bg.addColorStop(0, hex(shellHi));
+        bg.addColorStop(0.45, hex(shellMid));
+        bg.addColorStop(1, hex(shellDark));
+        c.fillStyle = bg;
+        c.fillRect(0, 0, W, H);
+
+        // Subtle horizontal anodized aluminum brushing
+        c.fillStyle = "rgba(255,255,255,0.022)";
+        for (let y = 2; y < H; y += 5) c.fillRect(0, y, W, 1);
+
+        // Outer machined recess groove
+        const pad = Math.round(m * 0.055);
+        const rad = Math.round(m * 0.036);
+        c.strokeStyle = hex(lineColor);
+        c.lineWidth = Math.max(1.5, m * 0.004);
+        c.beginPath();
+        c.roundRect(pad, pad, W - pad * 2, H - pad * 2, rad);
+        c.stroke();
+
+        // Recessed inner chassis plate
+        const inPad = Math.round(m * 0.095);
+        const inW = W - inPad * 2, inH = H - inPad * 2;
+        const inner = c.createLinearGradient(inPad, inPad, inPad, inPad + inH);
+        inner.addColorStop(0, hex(shellDark));
+        inner.addColorStop(0.5, hex(baseColor));
+        inner.addColorStop(1, hex(shellMid));
+        c.fillStyle = inner;
+        c.beginPath();
+        c.roundRect(inPad, inPad, inW, inH, rad * 0.72);
+        c.fill();
+        c.strokeStyle = "rgba(255,255,255,0.09)";
+        c.lineWidth = Math.max(1, m * 0.0025);
+        c.stroke();
+
+        // Subtle cooling vents along upper chassis
+        const ventCount = 9;
+        const ventSpan = inW * 0.42;
+        const ventX = (W - ventSpan) / 2;
+        const ventY = inPad + inH * 0.11;
+        const ventGap = ventSpan / ventCount;
+        c.fillStyle = "rgba(0,0,0,0.45)";
+        for (let i = 0; i < ventCount; i++) {
+          c.beginPath();
+          c.roundRect(ventX + i * ventGap + ventGap * 0.18, ventY, ventGap * 0.64, Math.max(4, m * 0.012), 3);
+          c.fill();
+        }
+
+        // Precision corner alignment ticks & fasteners
+        const corners = [
+          [inPad + m * 0.055, inPad + m * 0.055],
+          [W - inPad - m * 0.055, inPad + m * 0.055],
+          [inPad + m * 0.055, H - inPad - m * 0.055],
+          [W - inPad - m * 0.055, H - inPad - m * 0.055],
+        ];
+        for (const [cx, cy] of corners) {
+          c.strokeStyle = hex(lineColor);
+          c.lineWidth = Math.max(1.2, m * 0.003);
+          c.beginPath();
+          c.arc(cx, cy, m * 0.014, 0, Math.PI * 2);
+          c.stroke();
+          c.fillStyle = "rgba(255,255,255,0.16)";
+          c.beginPath();
+          c.arc(cx, cy, m * 0.0045, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // Center industrial precision mark & hairline crosshairs
+        const midX = W / 2, midY = H / 2;
+        const markR = m * 0.078;
+        c.strokeStyle = "rgba(255,255,255,0.14)";
+        c.lineWidth = Math.max(1.2, m * 0.003);
+        c.beginPath();
+        c.moveTo(inPad + m * 0.06, midY);
+        c.lineTo(midX - markR * 1.45, midY);
+        c.moveTo(midX + markR * 1.45, midY);
+        c.lineTo(W - inPad - m * 0.06, midY);
+        c.stroke();
+
+        // Brand accent precision light bar & emblem ring
+        const barW = inW * 0.46, barH = Math.max(4, m * 0.014);
+        const barY = inPad + inH * 0.24;
+        const barGrad = c.createLinearGradient(midX - barW / 2, barY, midX + barW / 2, barY);
+        barGrad.addColorStop(0, "rgba(0,0,0,0)");
+        barGrad.addColorStop(0.18, hex(accentColor));
+        barGrad.addColorStop(0.82, hex(accentColor));
+        barGrad.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = barGrad;
+        c.fillRect(midX - barW / 2, barY, barW, barH);
+
+        c.strokeStyle = hex(accentColor);
+        c.lineWidth = Math.max(2, m * 0.006);
+        c.beginPath();
+        c.arc(midX, midY, markR, 0, Math.PI * 2);
+        c.stroke();
+        c.save();
+        c.translate(midX, midY);
+        c.rotate(Math.PI / 4);
+        const d = markR * 0.46;
+        c.strokeStyle = "rgba(255,255,255,0.42)";
+        c.lineWidth = Math.max(1.4, m * 0.004);
+        c.strokeRect(-d / 2, -d / 2, d, d);
+        c.restore();
+
+        // Lower calibration scale & 3 hardware status dots
+        const footY = H - inPad - inH * 0.14;
+        c.strokeStyle = "rgba(255,255,255,0.12)";
+        c.lineWidth = Math.max(1, m * 0.0025);
+        for (let i = -6; i <= 6; i++) {
+          const tx = midX + i * m * 0.028;
+          const th = i % 3 === 0 ? m * 0.022 : m * 0.011;
+          c.beginPath();
+          c.moveTo(tx, footY - th / 2);
+          c.lineTo(tx, footY + th / 2);
+          c.stroke();
+        }
+        for (let i = -1; i <= 1; i++) {
+          c.fillStyle = i === 0 ? hex(accentColor) : "rgba(255,255,255,0.22)";
+          c.beginPath();
+          c.arc(midX + i * m * 0.036, footY + m * 0.048, m * 0.007, 0, Math.PI * 2);
+          c.fill();
+        }
+      });
+
+      const emissiveMap = paint(bw, bh, (c, W, H) => {
+        c.fillStyle = "#000000";
+        c.fillRect(0, 0, W, H);
+        const inPad = Math.round(m * 0.095);
+        const inW = W - inPad * 2, inH = H - inPad * 2;
+        const midX = W / 2, midY = H / 2;
+        const barW = inW * 0.46, barH = Math.max(4, m * 0.014);
+        const barY = inPad + inH * 0.24;
+        const barGrad = c.createLinearGradient(midX - barW / 2, barY, midX + barW / 2, barY);
+        barGrad.addColorStop(0, "#000000");
+        barGrad.addColorStop(0.2, "#ffffff");
+        barGrad.addColorStop(0.8, "#ffffff");
+        barGrad.addColorStop(1, "#000000");
+        c.fillStyle = barGrad;
+        c.fillRect(midX - barW / 2, barY, barW, barH);
+
+        const markR = m * 0.078;
+        c.strokeStyle = "#d8d8d8";
+        c.lineWidth = Math.max(2, m * 0.006);
+        c.beginPath();
+        c.arc(midX, midY, markR, 0, Math.PI * 2);
+        c.stroke();
+
+        const footY = H - inPad - inH * 0.14;
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(midX, footY + m * 0.048, m * 0.008, 0, Math.PI * 2);
+        c.fill();
+      });
+
+      const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      map.anisotropy = maxAniso;
+      emissiveMap.anisotropy = maxAniso;
+      return { map, emissiveMap };
+    }
+
     function canvasScreen({ width: w = 3, pxW = 1440, pxH = 810, height: h = w * pxH / pxW,
       edge = .055, depth = .12, glass = true, draw, parent = scene, palette: localPalette }) {
       if (![w, h, edge, depth].every(v => Number.isFinite(v) && v > 0))
@@ -302,6 +476,23 @@
           radius: edge / 2, opacity: .065, parent: frame });
         cover.position.z = face.position.z + .009;
       }
+      const bevel = Math.min(.022, depth / 4, edge / 2);
+      const backW = Math.max(w * .9, w + 2 * edge - 2 * bevel);
+      const backH = Math.max(h * .9, h + 2 * edge - 2 * bevel);
+      const { map: backMap, emissiveMap: backEmissive } = backplateMaps(backW, backH, activePalette);
+      const backMat = new T.MeshStandardMaterial({
+        map: backMap,
+        emissive: new T.Color(activePalette.accent),
+        emissiveMap: backEmissive,
+        emissiveIntensity: .72,
+        metalness: .76,
+        roughness: .32,
+      });
+      const back = mesh(new T.PlaneGeometry(backW, backH), backMat, frame);
+      back.name = "canvasScreenBackplate";
+      back.position.z = -(depth / 2 + .0015);
+      back.rotation.y = Math.PI;
+      back.userData = { role: "backplate", base: activePalette.base, accent: activePalette.accent };
       entry.target = frame;
       return frame;
     }
