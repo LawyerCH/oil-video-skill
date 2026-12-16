@@ -75,6 +75,22 @@ WebGL2 按深度柔焦，中心主体保持清晰。将 depthBlur 设为 0 可�
 白窗适合展示产品、提示词和验收。炭黑画布适合节点连线、代码生成和作品对比。
 每个勾选、划选、点击、键入、进度增长和像素扫屏都按动作时间配声。音阶短促，连续键击留出句读。
 
+### 节奏与画面下限
+
+- 一拍只交代一个变化。同一秒内不要同时让观众读长句、追光标、又消化整屏版面重构。
+- 快慢交替。短促操作拍（0.7–1.5 秒）与阅读展示拍（2.2–3.4 秒）错开，避免连续多拍等长；结果落地后留 0.35–0.5 秒稳态让观众读完。
+- 先全局再微距。推近到 `zoom ≥ 1.4` 前先交代窗口整体位置；局部强调时，光标与标签不要盖住目标文字或按钮。
+- 视觉克制。纯白展台配墨黑主字，`#00C4FF` 只留给当前焦点、高亮块和点击反馈；优先靠留白、明度面块和通屏虚线参考线分层，不堆砌多层描边框。
+- 画面够大且缩图可读。产品截图与拉帘对比大胆占屏（竖版 ≥ 80% 宽、横版 60–75% 高），主要文字缩到 320 px 宽仍清晰可辨。
+
+### 音效心法
+
+- **两套声源按需选**：水湖蓝 UI、代码与轻交互默认用程序化 `tl.sound(...)`（`key / click / bump / tone / glide / sheet / sheen / slide`，零外部文件依赖，清脆带音阶）；需要真实纸张摩擦、物理开关或环境气流时，再启用 Wyzowl CC0 采样库 `tl.tap(role, key, at)` / `tl.cue(id, key, at)`（预先设 `OIL_VIDEO_SFX_CACHE` 并跑 `node scripts/sfx-prepare.mjs --pack essentials25 --cache "$OIL_VIDEO_SFX_CACHE"`）。
+- **高频保脆，防发闷和嗡鸣**：点击、敲击类瞬态不要把低通压到 3 kHz 以下（实录样本建议留在 6.5–8 kHz 保持「哒哒」脆感，避开原始键盘样本在 1.6 kHz 的木质嗡鸣；用 `tl.tap` 预设即可避坑）。
+- **声画物理对齐**：确认按钮配 `click + bump` 才有扎实回弹（`tl.click` / `tl.drag` 已自带触点声，避免同拍手动重叠）；相机大推拉和滑屏切景配 `glide` / `sheet` 贴速度峰；连续打字留轻微间距与音高起伏、句读停顿，不写成机械机关枪；勾选、网格进度和像素扫屏用短促上行 `tone`（`rise: 1–3`）推起爽感；结果落地后留 0.3–0.4 秒空气，不把全片塞满。
+- **立体声像（`pan`）跟画面走**：拉帘拖动、斜划选区或横扫转场时，给 `pan` / `endPan`（如 `-0.3 → +0.2`）跟着光标与动势左右移动。
+- **三轨优先级**：旁白（`--audio voice.wav --duck`）最优先，其次操作交互声，配乐最轻。水湖蓝默认纯操作音；加配乐时用 `--bgm clean-pluck --bgm-gain=-8` 并保持 `duck`，绝不让音乐糊掉交互声。
+
 ### 工具速查
 
 | 调用 | 用法 |
@@ -89,7 +105,8 @@ WebGL2 按深度柔焦，中心主体保持清晰。将 depthBlur 设为 0 可�
 | `s.codeCard(x,y,w,lines,{time,starts,end,title})` | 开始秒数逐行对应，可给每行 startFrames 字素帧数组 |
 | `tl.selectText(id,{start,end})`、`s.promptCard(x,y,w,lines,{selection:state.selection(id)})` | 对齐选区与 I 形光标 |
 | `s.pixelWash(u,w,h)`、`tl.scene(t,name,{wash:true})` | 局部像素洗或整屏覆盖换场 |
-| `tl.sound("tone",t,{count:3,interval:.12,freq:490,rise:2})` | 上行音阶。另有 key、click、bump、glide、sheet、sheen |
+| `tl.sound("tone",t,{count:3,interval:.12,freq:490,rise:2})` | 程序化拟音（key/click/bump/tone/glide/sheet/sheen/slide），支持 pan/endPan |
+| `tl.tap(role,key,at)`、`tl.cue(id,key,at,{lowpass,gainDb})` | CC0 真实物理采样（按素材 sync.at 对齐，需 `OIL_VIDEO_SFX_CACHE`） |
 | `tl.click(t,x,y)`、`tl.drag(id,opts)` | 自带按压、放射环或抓手及触点声，避免重复叠音 |
 | fit / device / deck | fitRect 安全区、deviceFrame 设备框、cardDeck 卡组 |
 | orbit / stepped / ornaments | orbitPoses 轨道、onN 停格、microGlyphs 避让装饰 |
@@ -105,8 +122,7 @@ node scripts/render.mjs /tmp/film --export --ratio 16:9 --fps 60 --out /tmp/proo
 ```
 
 逐镜用 `--slow 4` 编码 30 fps 静音 MP4，2 秒变 8 秒。可加 `--handles 0.2` 看跨镜衔接。
-视频原生 Agent 用 `read_file` 直看 0.25× 慢放。按约 2 fps 读取时，相当于原时间每秒看约 8 张大图。
-检查惯性、侧倾、参考线、点击热点、选区和转场。仅能读图时看高密度 strip，把视频交给能看视频的审片方。
-再看并听 1× 带声全片。默认纯操作音，可选 `--bgm clean-pluck --bgm-gain=-8`，有旁白用 `--audio /tmp/voice.wav --duck`。
-两遍 loudnorm 内部 TP 为 −2.0，复测 AAC 目标 −16 ±0.5 LUFS、真峰 ≤ −1.5 dBTP。
+原生支持 `.mp4` 音视频输入的 Agent（如 Antigravity）直接用 `read_file` 看 0.25× 慢放（按约 2 fps 读取时等价原时间 ~8 fps 大图）并直看直听 1× 带声成片；仅支持读图的 CLI（如当前 Codex CLI `view_image`）用高密 `--strip` 核对构图，同时导出 1× 与 `--slow 4` MP4 交给能看视频的审片方或人工核验。
+听片重点核对四项：点击与打字够不够脆（有无发闷）、密集操作音有无糊成嗡鸣、每个动作触点与声音是否严丝合缝、配乐有无盖掉交互声。
+两遍 loudnorm 内部 TP 预留为 −2.0，回解复测 AAC 目标 −16 ± 0.5 LUFS、真峰 ≤ −1.5 dBTP。
 逐张检查每版接触表，读取各目录 check.json 和 probe.json。交付前运行 npm test，保留故障与修正记录。

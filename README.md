@@ -53,10 +53,11 @@ node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 
 | --- | --- |
 | engine/ | IIFE 挂载 OilVideo。motion、timeline、camera、cursors、stage 分别负责运动、事件、投影、光标与绘制 |
 | scripts/ | init 生成工程，chrome 启动隔离 CDP，sound 合成拟音，music 编排配乐与三轨混音，render 服务本地文件并流式编码 |
+| examples/oil-ui-cyan/ | 默认水湖蓝双画幅演示（真实 Oil UI Logo 与 Orvo 三案、storyboard.md 与 film.js） |
 | examples/demo-cyan/ | HTML、film.js、七拍 SRT，共用仓库引擎 |
 | tests/ | node:test 覆盖数学、事件、音频、真实浏览器、故障退出和短片导出 |
 
-默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 probe.json，临时 WAV 在完成后清理。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。体检发现错误返回 1。非严格分镜另采每秒最多 30 帧。严格分镜与导出按输出时钟逐帧检查对象轨迹、曝光、遮罩与原比例亮色差。严格导出在原子替换前复核候选片的帧时间与解码像素，写入 continuity.ndjson、canvas.ndjson 与 sfx-cues.json，仍需目视审片。仅渲染可信工程。
+默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 probe.json，临时 WAV 在完成后清理。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。工程体检（空白帧、JS 异常、越界/重叠/对比度故障、音频削波/持续纯音/失步、循环接缝）发现错误返回 1；导出在原子替换前复核候选片的帧时间与解码音画，仍需配合 `--slow 4` 慢放与 1× 成片审看。仅渲染可信工程。
 
 | --ratio | 像素 |
 | --- | --- |
@@ -66,10 +67,6 @@ node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 
 | 1:1 | 1080×1080 |
 
 固定设计尺寸的时间轴按比例居中。需要横版重排时用目标宽高初始化 timeline，按 draw 的 w、h 定位。WebGL2 不可用时自动降级为平面缩放、旋转和快门叠加，预览可用 ?flat 强制验证。
-
-严格检查在 `check.json` 的 `diagnostics` 下提供折返候选 `pingPong` 与节奏摘要 `rhythmSummary`。逐帧的 `continuity.ndjson` 保留原生 `cameraPose` 和各次快门采样的实际时间、可见对象及内容。
-
-单一画布默认使用 `paper`。需要切换世界时，用 `tl.worldAt(time, state)` 返回绘制所用的世界名，在 `draw` 中读取 `state.world`。另用 `tl.bridge({ id, kind: "worldCut", atFrame, fromWorld, toWorld, intent, shutterIsolation: true })` 声明切点，`atFrame` 为切入首帧。检查器会核对声明、绘制结果与像素变化。
 
 ## 开发约定
 
