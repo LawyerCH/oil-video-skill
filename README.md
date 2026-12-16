@@ -4,6 +4,8 @@
 
 风格子 Skill · [Aurora 深色极光](skills/oil-video-aurora/SKILL.md) 用 WebGL2 合成粒子与高光，共用分镜、审阅、慢放和音画导出。
 
+[Three.js 3D 产品片](skills/oil-video-3d/SKILL.md) 支持离线建模、真实截图贴屏和绝对时间运镜。用 `node scripts/init.mjs /tmp/lens --style 3d` 起片，或查看 [IRIS 镜组拆解](skills/oil-video-3d/examples/iris/storyboard.md)。
+
 ## 快速验证
 
 使用 Node 22.4+（建议 22.19+）、本机 Chrome、带 libx264 和 AAC 的 FFmpeg 与 ffprobe。macOS 自动使用标准安装位置，其他路径可设 CHROME_PATH。字体随系统变化，中文画面建议安装苹方或等宽度中文字体。
