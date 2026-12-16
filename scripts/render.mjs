@@ -46,6 +46,7 @@ const {
     sheet: { type: "boolean" },
     export: { type: "boolean" },
     out: { type: "string" },
+    theme: { type: "string" },
     ratio: { type: "string" },
     fps: { type: "string", default: "60" },
   },
@@ -64,7 +65,7 @@ if (
   (options.ratio && !Object.hasOwn(OilVideo.ratios, options.ratio))
 )
   throw Error(
-    "render.mjs project --sheet | --export | --range a..b | --beat id [--slow factor --export] [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--fps 60] [--out path]",
+    "render.mjs project --sheet | --export | --range a..b | --beat id [--slow factor --export] [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--theme name] [--fps 60] [--out path]",
   );
 const quickDefault = options.compare ? "comparison" : quickStrip ? "strip.jpg" : options.export ? "clip.mp4" : "frames";
 const out = resolve(options.out || (quick ? quickDefault : options.sheet ? "grid.jpg" : "final.mp4"));
@@ -282,6 +283,7 @@ try {
   browser = await launch(errors);
   const evaluate = browser.evaluate;
   const params = new URLSearchParams({ render: "1", fps });
+  if (options.theme) params.set("theme", options.theme);
   if (options.ratio) params.set("ratio", options.ratio);
   await browser.call("Page.navigate", {
     url: "http://127.0.0.1:" + server.address().port + "/?" + params,

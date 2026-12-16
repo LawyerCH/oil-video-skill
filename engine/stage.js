@@ -1,10 +1,27 @@
 (() => {
   const sans = '"Geist", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", sans-serif';
-  function contrastInk(accent, ink = "#070809") {
-    const adjustedLuminance = hex => hex.slice(1).match(/../g).reduce((sum, pair, i) => {
+  function adjustedLuminance(hex) {
+    return hex.slice(1).match(/../g).reduce((sum, pair, i) => {
       const v = parseInt(pair, 16) / 255;
       return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
     }, .05);
+  }
+  function blend(base, tint, fraction) {
+    return "#" + base.slice(1).match(/../g).map((pair, i) => {
+      const a = parseInt(pair, 16), b = parseInt(tint.slice(1 + 2 * i, 3 + 2 * i), 16);
+      return Math.round(a + (b - a) * fraction).toString(16).padStart(2, "0");
+    }).join("");
+  }
+  function darkAccent(accent, surface) {
+    // Check against the brighter active row, including its translucent tint.
+    for (let i = 0; i <= 20; i++) {
+      const color = i ? blend(accent, "#ffffff", i / 20) : accent;
+      const row = blend(surface, color, 26 / 255);
+      if (adjustedLuminance(color) >= 4.5 * adjustedLuminance(row)) return color;
+    }
+    return contrastInk(surface);
+  }
+  function contrastInk(accent, ink = "#070809") {
     const level = adjustedLuminance(accent);
     if (1.05 / level >= 4.5) return "#ffffff";
     return level / adjustedLuminance(ink) >= 4.5 ? ink : "#000000";
@@ -14,6 +31,7 @@
     viewport = { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height },
     { ink = "#070809", background: white = "#ffffff", darkSurface = "#15171a",
       onAccent = contrastInk(accent, ink), world } = {}) {
+    const accentOnDark = darkAccent(accent, darkSurface);
     const area = world ?? { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height };
     if (![area.x, area.y, area.w, area.h].every(Number.isFinite) || area.w <= 0 || area.h <= 0)
       throw RangeError("invalid world bounds");
@@ -161,7 +179,7 @@
     function chrome(x, y, w, title, dark = false) {
       const fg = dark ? white : ink;
       for (let i = 0; i < 3; i++)
-        box(x + 32 + i * 26, y + 35, 16, 16, i ? fg + "40" : accent, 8);
+        box(x + 32 + i * 26, y + 35, 16, 16, i ? fg + "40" : dark ? accentOnDark : accent, 8);
       text(title, x + w / 2, y + 44, 30, fg, "center", w - 260);
       text("•••", x + w - 36, y + 42, 24, fg, "right");
       line(x, y + 86, x + w, y + 86, fg + "25");
@@ -310,7 +328,7 @@
           c.save();
           const length = Math.hypot(w - 244, targetY - Y);
           c.setLineDash([length * progress * 1.2, length * 2]);
-          c.strokeStyle = accent;
+          c.strokeStyle = accentOnDark;
           c.stroke();
           if (progress < 1) {
             c.setLineDash([18, length * 2]);
@@ -338,7 +356,7 @@
       panel(x, y, w, height, true, { key: timing.key });
       chrome(x, y, w, timing.title ?? "Studio.js", true);
       box(x + 24, y + 88, 238, 51, "#ffffff10");
-      box(x + 24, y + 87, 238, 3, accent);
+      box(x + 24, y + 87, 238, 3, accentOnDark);
       text(timing.tab ?? "Studio.js", x + 48, y + 115, 24, white, "left", 190);
       line(x, y + 139, x + w, y + 139, "#ffffff21");
       line(x, y + height - 61, x + w, y + height - 61, "#ffffff21");
@@ -347,7 +365,7 @@
       const explicit = typeof timing === "object";
       lines.forEach((line, i) => {
         const Y = y + 176 + i * 72;
-        text(String(i + 1).padStart(2, "0"), x + 38, Y, 30, "#ffffff77");
+        text(String(i + 1).padStart(2, "0"), x + 38, Y, 30, "#aab3b8");
         if (!line) return;
         c.font = "550 38px " + font;
         const id = (timing.id ?? "code") + "/" + i;
@@ -364,7 +382,7 @@
           : OilVideo.smoothstep((timing - i) * 5) * OilVideo.smoothstep((i + 1 - timing) * 5);
         c.save();
         c.globalAlpha *= active;
-        box(x + 8, Y - 33, w - 16, 66, accent + "1a");
+        box(x + 8, Y - 33, w - 16, 66, accentOnDark + "1a");
         c.restore();
         const pattern = timing.keywords ?? /\b(?:const|let|var|function|export|return|await|for|of|true|false|null)\b|#[\da-f]{6}\b/gi;
         const tokens = [...line.matchAll(new RegExp(pattern.source, pattern.flags.replace("g", "") + "g"))];
@@ -386,7 +404,7 @@
             const highlight = token && start + left >= token.index;
             const end = token ? token.index + (highlight ? token[0].length : 0) - start : g.ch.length;
             text(g.ch.slice(left, end), c.measureText(g.ch.slice(0, left)).width, 0, 38,
-              highlight ? accent : white, "left", w - 154, 550, font);
+              highlight ? accentOnDark : white, "left", w - 154, 550, font);
             left = end;
           }
           c.restore();
@@ -422,6 +440,18 @@
       c.restore();
       return buttonPoint(x, y, w, h);
     }
+    function selectedText(str, x, y, fill, maxWidth = Infinity, height = 60) {
+      // Clip the same shaped line at the selection edge, even mid-glyph.
+      text(str, x, y, 42, ink, "left", maxWidth);
+      if (!(fill > 0)) return;
+      c.save();
+      c.beginPath();
+      c.rect(x, y - height / 2, fill, height);
+      c.clip();
+      box(x, y - height / 2, fill, height, accent);
+      text(str, x, y, 42, onAccent, "left", maxWidth);
+      c.restore();
+    }
     function promptCard(x, y, w, lines, { selection, title, copied = false } = {}) {
       panel(x, y, w, 250 + lines.length * 86);
       if (title) text(title, x + 42, y + 65, 34, ink, "left", w - 280);
@@ -449,8 +479,7 @@
           { host, fraction: p, focus: [cx, cy] });
         lines.forEach((str, i) => {
           const Y = y + 180 + 86 * i;
-          if (fills[i]) box(left, Y - 30, fills[i], 60, accent);
-          text(str, left, Y, 42, ink, "left", w - 84);
+          selectedText(str, left, Y, fills[i], w - 84);
         });
       } else {
         lines.forEach((str, i) => {
@@ -657,7 +686,7 @@
       progressGrid,
       flowNodes,
       codeCard,
-      promptCard,
+      promptCard, selectedText,
       button,
       draggable,
       enter,
@@ -666,7 +695,7 @@
       link,
       scenes,
       pixelWash,
-      accent, onAccent, darkSurface,
+      accent, onAccent, accentOnDark, darkSurface,
       ink,
       white,
     };

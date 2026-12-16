@@ -40,6 +40,9 @@ OilVideo.mount({ tl, ratio, accent: "#5431BA", background: "#FFF6E9",
 
 `background` 同时控制相机底色和亮面板，省略时保留白色渐变。深面板用 `s.darkSurface`，主字用 `s.ink`。按钮、徽章和 `cyanTag` 选中段共用 `s.onAccent`，按相对亮度为深底挑白字、亮底挑深墨字。自绘高亮也用这组颜色。显式 `onAccent` 优先，换色后检查小字对比度至少 4.5∶1。
 
+深窗上用 `s.accentOnDark` 画关键词、连线和进度。引擎会计入活跃行底光，按需提亮主色。亮面划选用 `s.selectedText(str, x, y, fills[i], maxWidth)` 画 42 px 正文，已选字随高亮边缘逐像素改为 `s.onAccent`，光标仍由 `selection.lock` 定位。
+`render.mjs --theme oil-ui` 将主题名传给项目的 `?theme=oil-ui`。主题表由各片定义，例如 `examples/oil-ui-cyan` 省略参数用水湖蓝，选 `oil-ui` 用米白与苔藓绿。保留原始截图中的产品配色。
+
 ## ② 写 storyboard.md，打开白蓝审阅页
 
 开头写片名、秒数、画幅和帧率。镜号按时间递增，相邻镜共用同一切点。
@@ -104,12 +107,16 @@ tl.focus(1.86, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
 - **代码/规范窗与进度**：`codeCard` 带 Tab 栏、活跃行底光、词法高亮与底部状态栏。
 - **1-bit 硬边像素洗**：`washGrid` 默认锐利二值散点（柔边传 `{alpha:true}`），满屏纯蓝时可亮出品牌符号无缝落版。
 
-### 按运动方向选择转场
+### 按内容编排相邻转场
+
+先连看三个镜头，写下每个切点「什么留下、什么移动、落在哪里」。如果连续两次都是整窗滑出、下一窗滑入，试着保留一个内容锚点。一个切点让缩略图脱离原窗飞到下一窗，另一个切点拉远相机展示两个工作区的位置关系。再把交互动作与停顿穿插进去。粗剪时静音连看，检查方向、速度、画面占比和相机推拉有没有连续重复。换画幅后复看中间帧，特别留意两窗之间的空隙。
+
+水湖蓝示例依次使用标题折线展开、第三案移交、双窗移镜、选框收成数字、斜线检查和片尾像素洗。自绘过渡用 `tl.scene(t, name, {cut:true})` 标记场次，在 `draw` 的过渡区间按绝对时间绘制两侧，另配触点音与快门区间。共享物件在两侧暂时让出，由独立图层只画一次。
 
 - 需要交代空间关系时，给 `mount` 传 `world: {x:-200, y:-200, w:3*W, h:2*H}`。排版检查和滑屏裁切沿世界边界执行，相机只拍当前视口。用 `tl.focus` 先拉远到两窗同屏，再沿对角线推近邻窗。光标、点击和抓手一起加上该窗的世界偏移。水湖蓝示例 7.55–8.56 秒在同一层画两窗。
 - 用 `OilVideo.moveContainer(c, from, to, u, paint, arc)` 运送整窗，起止点为 `{x,y}`，正弧高使路径中段上抬。传 `u = OilVideo.ease.whip((t-start)/span)` 蓄力爆发，短促揭晓用 `ease.crisp`。两条曲线分别为 `bezier(.67,0,.18,1)` 和 `bezier(.17,.86,.16,1)`。
 - 同屏让位撑框时，`morphRect(a,b,u)` 同步插值位置、宽高、圆角和旋转，保持容器 key。多卡用 `unpack(fromSlots,toSlots,u,{spread:.18})` 错峰展开。穿窗用 `expandToBleed(box,frontView(pose,W,H),u).apply(c)` 等比放大整个图层。上下接力用 `handoff(u,H,"y")` 的 `out.y` 和 `in.y`。标题接代码窗时，在原位裁切滚字，再把标题缩成左上眉标，给编辑器留出空间。
-- 场景跨度大时，示例用 `tl.scene(4.31,"references",{wash:true,duration:.9})` 和片尾 0.96 秒像素洗。通常留 0.75–1.1 秒给涌出、满蓝、剥落。时间轴自动为两半分配独立种子，24 列方格经屏幕空间 maskGrid 合成。单独编排可用 `tl.wash(a,m).wash(m,b,{reverse:true})`，传相同 `seed` 可精确反向。满蓝时 `mount({overlay(c,t,W,H){…}})` 可按输出坐标画品牌符号，参考示例 17.6 秒。局部装饰可用 `s.pixelWash`。
+- 场景跨度大时可用像素洗，示例把它留给片尾 `tl.scene(17.12,"finish",{wash:true,duration:.96,sound:false})`。通常留 0.75–1.1 秒给涌出、满蓝、剥落。时间轴自动为两半分配独立种子，24 列方格经屏幕空间 maskGrid 合成。单独编排可用 `tl.wash(a,m).wash(m,b,{reverse:true})`，传相同 `seed` 可精确反向。满蓝时 `mount({overlay(c,t,W,H){…}})` 可按输出坐标画品牌符号，参考示例 17.6 秒。局部装饰可用 `s.pixelWash`。
 
 `tl.focus(tl.duration, pose)` 可作为终点。声音触发点放在片尾之前。导出把小数秒向上补到完整帧，音轨同步补齐，最后一帧采样在终点之前。
 
