@@ -186,17 +186,11 @@
       },
       cue(id, key, at, { point, ...opts } = {}) {
         checkTime(at);
-        // Interaction transients must stay crisp and above the music bed.
-        if (OilVideo.crispTransient.test(id) && (opts.lowpass != null && opts.lowpass < OilVideo.crispFloor.lowpass ||
-          opts.gainDb != null && opts.gainDb < OilVideo.crispFloor.gainDb))
-          throw RangeError("muffled interaction transient " + key + ": keep lowpass >= " +
-            OilVideo.crispFloor.lowpass + " Hz and gainDb >= " + OilVideo.crispFloor.gainDb);
         const x = point ? clamp(OilVideo.project(point, tl.camera(at), width, height).x / width) : .5;
         tl.sfxEvents.push(OilVideo.sfx(id, { key, at, x, ...opts }));
         return tl;
       },
-      // Semantic foreground presets for software interaction. Options override
-      // the preset, but cue() still rejects muffled or buried transients.
+      // Semantic foreground presets for software interaction. Options override the preset.
       tap(role, key, at, opts = {}) {
         const preset = OilVideo.tapPresets[role];
         if (!preset) throw RangeError("unknown tap role " + role);

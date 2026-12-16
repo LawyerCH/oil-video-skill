@@ -50,8 +50,6 @@ if ((await readdir(dir)).length) throw Error("target must be empty");
 await cp(new URL("../engine/", import.meta.url), join(dir, "engine"), {
   recursive: true,
 });
-for (const file of ["continuity-v2.lock.json", "scripts/continuity-audit.mjs", "tests/continuity-v2.json"])
-  await cp(new URL("../" + file, import.meta.url), join(dir, file));
 await writeFile(
   join(dir, "index.html"),
   `<!doctype html>

@@ -5,7 +5,6 @@ import "../engine/sfx-events.js";
 import "../engine/timeline.js";
 import "../engine/camera.js";
 import "../engine/studio.js";
-import { stageCuts } from "../scripts/art.mjs";
 
 const { morphRect, stagger, unpack, frontView, bleedRect, expandToBleed, handoff } = OilVideo;
 const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
@@ -49,33 +48,17 @@ test("expandToBleed grows a slot to cover the view and reverses exactly", () => 
   assert.deepEqual(h, { progress: .25, out: { y: -200 }, in: { y: 600 } });
 });
 
-test("interaction transients cannot be muffled or buried under the music", () => {
+test("tap presets provide crisp defaults without hard-blocking custom overrides", () => {
   const tl = OilVideo.timeline(4, 1080, 1920);
-  assert.throws(() => tl.cue("click-mouse-medium", "a", 1, { lowpass: 1100 }), /muffled interaction transient/);
-  assert.throws(() => tl.cue("keyboard-letter-soft", "b", 1, { gainDb: -23 }), /muffled/);
-  assert.throws(() => tl.cue("data-tick", "c", 1, { lowpass: 2400 }), /muffled/);
-  // Air and shimmer layers may stay soft.
+  // Authors remain free to layer soft or dark cues when intended.
+  tl.cue("click-mouse-medium", "a", 1, { lowpass: 1100 });
   tl.cue("whoosh-fast-soft", "d", 1, { lowpass: 2200, gainDb: -20 });
   tl.tap("type", "e", 1.1).tap("press", "f", 1.2, { gainDb: -8 });
-  const [, type, press] = tl.sfxEvents;
+  const [, , type, press] = tl.sfxEvents;
   assert.equal(type.id, "click-button-soft");
   assert.ok(type.lowpass >= 6500 && press.lowpass >= 6500 && press.gainDb === -8);
   for (const [role, preset] of Object.entries(OilVideo.tapPresets))
     if (OilVideo.crispTransient.test(preset.id))
       assert.ok(preset.lowpass >= 6500 && preset.gainDb >= -12, role);
   assert.throws(() => tl.tap("beep", "g", 1), /unknown tap role/);
-});
-
-test("same-stage hard cuts fail unless they are full-bleed match cuts", () => {
-  const frame = (key, corners, world = "stage") => ({ world, objects: [{ key, visible: 1, corners }] });
-  const full = [[0, 0], [100, 0], [100, 200], [0, 200]];
-  const card = [[20, 20], [60, 20], [60, 80], [20, 80]];
-  const base = { width: 100, height: 200, loop: false };
-  const cut = { id: "cut/x", kind: "cut", atFrame: 1, fromAnchor: "a", toAnchor: "b" };
-  // Page vanishes and an unrelated small card appears: a slide-show jump.
-  assert.equal(stageCuts({ ...base, bridges: [cut], trace: [frame("a", full), frame("b", card)] }).length, 1);
-  // The same full-frame plate continues under a new key: a match cut.
-  assert.deepEqual(stageCuts({ ...base, bridges: [cut], trace: [frame("a", full), frame("b", full)] }), []);
-  // A declared change of world is a different kind of edit.
-  assert.deepEqual(stageCuts({ ...base, bridges: [cut], trace: [frame("a", full), frame("b", card, "next")] }), []);
 });

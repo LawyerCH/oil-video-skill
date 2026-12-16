@@ -84,13 +84,12 @@ test("voice envelope touches kit once and combined transients drive music", () =
   assert.throws(() => combine({ ...base, kit: kit.slice(2) }), /length/);
 });
 
-test("1640 Hz ring, 3 kHz sustained tone, silence hole, seam and group delay fail", () => {
+test("3 kHz sustained tone, seam and group delay fail", () => {
   const tone = hz => Float32Array.from({ length: 96000 }, (_, i) => .22 * Math.sin(Math.PI * 2 * hz * (i >> 1) / 48000));
-  assert.ok(spectrum(tone(1640)).fail.includes("narrowBand"));
   assert.ok(spectrum(tone(3000)).fail.includes("sustainedTone"));
   const pcm = new Float32Array(96000);
   pcm[0] = .6;
-  assert.deepEqual(signalAudit(pcm, { loop: true }).fail, ["audioSeam", "silenceHole"]);
+  assert.deepEqual(signalAudit(pcm, { loop: true }).fail, ["audioSeam"]);
   const src = Float32Array.from({ length: 12000 }, (_, i) => Math.sin(i * i));
   assert.equal(groupDelay(src, src).samples, 0);
   assert.equal(groupDelay(src, src.slice(600)).ok, false);

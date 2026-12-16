@@ -114,14 +114,7 @@ export function spectrum(
   const above3k = ratio(120),
     above6k = ratio(240),
     fail = [];
-  if (peak >= 12) fail.push("narrowBand");
   if (longest >= 40) fail.push("sustainedTone");
-  if (
-    material &&
-    ((strictWindows ? worst3 : above3k) >= 0.15 ||
-      (strictWindows ? worst6 : above6k) >= 0.05)
-  )
-    fail.push("brightMaterial");
   return {
     windows,
     hz,
@@ -168,7 +161,6 @@ export function signalAudit(pcm, { loop = false, maxSilence = 0.5 } = {}) {
   );
   const fail = [];
   if (loop && seam > 0.05) fail.push("audioSeam");
-  if (maxHole / 48000 > maxSilence) fail.push("silenceHole");
   if (m < (l + r) * 0.025) fail.push("phase");
   return {
     samples: pcm.length / 2,

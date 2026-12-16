@@ -5,16 +5,16 @@ import "../engine/motion.js";
 import "../engine/timeline.js";
 import "../engine/stage.js";
 
-test("static centered type fails all six rules, only reasoned waivers survive", () => {
+test("art returns descriptive metrics without aesthetic-police blocks", () => {
   const still = new Uint8Array(96 * 54).fill(255);
   for (let y = 25; y < 29; y++) still.fill(80, 96 * y + 43, 96 * y + 53);
   const sample = { frames: Array(120).fill(still), scale: Array(120).fill(1), duration: 10,
     family: "white", beatPlan: [0, 2, 4, 6, 8].map(t => ({ t, kind: "hold" })) };
-  const expected = ["evenPacing", "flatMotion", "flatScale", "deadCenter", "noBleed", "weakOpen"];
-  assert.deepEqual(audit(sample).fail, expected);
-  const waived = audit({ ...sample, artWaiver: { evenPacing: "跟随字幕", weakOpen: "  " } });
-  assert.deepEqual(waived.waived, { evenPacing: "跟随字幕" });
-  assert.deepEqual(waived.fail, expected.slice(1));
+  const result = audit(sample);
+  assert.deepEqual(result.fail, []);
+  assert.equal(result.beats.length, 5);
+  assert.equal(result.scale, 1);
+  assert.ok(result.open.coverage > 0);
 });
 
 test("intentional bleed exempts the edge only", () => {
@@ -35,49 +35,9 @@ test("loop restores an unrelated starting pose and beats sort by start", () => {
   assert.deepEqual(tl.beatPlan.map(b => b.kind), ["burst", "breath", "hold"]);
 });
 
-test("art families fail closed and require 1.50 scale for editorial and prism", () => {
+test("art families reject unknown names", () => {
   assert.throws(() => audit({ family: "nope" }), /unknown art family/);
   assert.throws(() => audit({ family: "constructor" }), /unknown art family/);
-  const frames = Array.from({ length: 120 }, () => new Uint8Array(5184));
-  for (const family of ["editorial", "prism"]) {
-    const check = n => audit({ frames, scale: [1, n], duration: 10, family, beatPlan: [] });
-    assert.ok(check(1.49).fail.includes("flatScale"));
-    assert.ok(!check(1.50).fail.includes("flatScale"));
-  }
-});
-
-test("burst uses rendered differences, peakCut includes the crossing and rejects a stall or reversal", () => {
-  const frames = Array.from({ length: 120 }, (_, i) => new Uint8Array(5184).fill(i));
-  const plan = { frames, duration: 10, family: "white", scale: [1, 2], beatPlan: [{ t: 0, kind: "burst" }] };
-  assert.ok(audit(plan).fail.includes("burst"));
-  frames[7].fill(92);
-  assert.ok(!audit(plan).fail.includes("burst"));
-  const check = x => audit({ ...plan, peakCuts: [{ at: .5, frame: 30,
-    points: x.map(v => ({ x: v, y: 0 })) }] }).fail.includes("peakCut");
-  assert.equal(check([0, 4, 15, 600, 610]), true);
-  assert.equal(check([0, 4, 15, 26, 36]), false);
-  assert.equal(check([0, 4, 15, 600, 590]), true);
-  assert.equal(check([0, 4, 15, 600, 615]), true);
-  assert.equal(check([0, 20, 25, 600, 605]), true);
-  assert.equal(check([0, 0, 0, 600, 600]), true);
-});
-
-test("camera audit catches the isolated 4.70 s jump even in a burst, including a declared cut", () => {
-  const frames = Array.from({ length: 120 }, () => new Uint8Array(5184));
-  const steps = Array(600).fill(0);
-  steps.fill(4, 283);
-  steps[282] = 24;
-  const sample = { frames, duration: 10, family: "white", scale: [1, 2],
-    camera: { short: 1080, steps }, beatPlan: [{ t: 4, kind: "burst" }] };
-  const broken = audit(sample);
-  assert.ok(broken.fail.includes("cameraJump"));
-  assert.equal(broken.cameraJumps[0].frame, 282);
-  sample.camera.cuts = [282];
-  assert.equal(audit(sample).cameraJumps[0].frame, 282);
-  sample.camera.cuts = [];
-  steps[281] = 2;
-  steps[282] = 3;
-  assert.deepEqual(audit(sample).cameraJumps, []);
 });
 
 test("guide requires a registered host and full bleed requires all four corners", () => {

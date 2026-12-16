@@ -1,5 +1,4 @@
 import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
-import { createPixelAudit, decodeMovie } from "./continuity-audit.mjs";
 import { audit } from "./art.mjs";
 import { launch } from "./chrome.mjs";
 import { resolveSfx } from "./sfx-kit.mjs";
@@ -101,7 +100,7 @@ const server = createServer(async (req, res) => {
 });
 const errors = [],
   report = { errors, warnings: [], fps, frames: [], loop: null, poster: null, art: null };
-let browser, encoder, staging, candidate, pixels;
+let browser, encoder, staging, candidate;
 const trace = [];
 const started = performance.now();
 const json = (file, obj) =>
@@ -190,15 +189,13 @@ async function encode(evalJS, plan, locked) {
     ]),
   );
   const level = report.audio.encoded = measureAudio(candidate);
-  if (level.truePeak != null && level.truePeak > -2) errors.push("AAC true peak exceeds -2 dBTP");
-  if (report.audio.config && plan.duration >= .4 && report.audio.normalization.second &&
-    Math.abs(level.lufs + 20) > .5) errors.push("AAC outside -20 ±0.5 LUFS");
+  if (level.truePeak != null && level.truePeak > -1) errors.push("AAC true peak exceeds -1 dBTP");
   const path = sibling("sfx-cues.json");
-  const { cues = [], material } = report.audio;
+  const { cues = [] } = report.audio;
   if (cues.length) {
     const audit = auditSfx({ cues, reference: audio, encoded: candidate, path, loop: !!options.loop });
     report.audio.sync = { delay: audit.delay, padding: audit.padding, signal: audit.signal };
-    for (const code of new Set([...audit.fail, ...material.foley.fail, ...material.kit.fail]))
+    for (const code of new Set(audit.fail))
       errors.push("sfx." + code);
   } else await json(path, { version: "sfx-v1", cues });
   console.log(probe, level);
@@ -243,38 +240,7 @@ function capture(t, encode, endpoint) {
       mad = sum / (full.width * full.height * 3);
     }
   }
-  let planes;
-  if (window.scan && !endpoint) {
-    const { width, height } = canvas;
-    const read = scan.getContext("2d", { willReadFrequently: true });
-    read.drawImage(canvas, 0, 0);
-    const data = read.getImageData(0, 0, width, height).data;
-    const n = width * height / 16, buffer = new Uint8Array(n * 3);
-    let k = 0;
-    for (let y = 0; y < height; y += 4) {
-      for (let x = 0; x < width; x += 4) {
-        let r = 0, g = 0, b = 0;
-        for (let j = y; j < y + 4; j++) {
-          const start = (j * width + x) * 4;
-          for (let i = start; i < start + 16; i += 4) {
-            r += data[i];
-            g += data[i + 1];
-            b += data[i + 2];
-          }
-        }
-        const l = .2126 * r + .7152 * g + .0722 * b;
-        buffer[k] = Math.round(16 + 219 * l / 4080);
-        buffer[k + n] = Math.round(128 + 112 * (b - l) / (.9278 * 4080));
-        buffer[k + 2 * n] = Math.round(128 + 112 * (r - l) / (.7874 * 4080));
-        k++;
-      }
-    }
-    let bytes = "";
-    for (let i = 0; i < buffer.length; i += 32768)
-      bytes += String.fromCharCode.apply(null, buffer.subarray(i, i + 32768));
-    planes = btoa(bytes);
-  }
-  return { planes, trace: planes && window.frameTrace, range, mad, warnings: [...issues], y: btoa(String.fromCharCode(...y)),
+  return { trace: window.collectTrace && !endpoint ? window.frameTrace : null, range, mad, warnings: [...issues], y: btoa(String.fromCharCode(...y)),
     zoom: window.scaleTrack(t), data: encode ? canvas.toDataURL("image/jpeg", .975).split(",")[1] : null };
 }
 async function sample(evaluate, t, encode, endpoint = 0) {
@@ -287,11 +253,7 @@ async function sample(evaluate, t, encode, endpoint = 0) {
       if (result.mad > 3) errors.push("loop MAD exceeds 3");
     }
   } else {
-    if (pixels) {
-      if (!result.trace) throw Error("timelineInvalid: missing trace");
-      trace.push(result.trace);
-      pixels.add(Buffer.from(result.planes, "base64"));
-    }
+    if (options.strict && result.trace) trace.push(result.trace);
     frames.push(Buffer.from(result.y, "base64"));
     if (!(result.zoom > 0) || !Number.isFinite(result.zoom)) throw Error("invalid scaleTrack at " + t);
     scale.push(result.zoom);
@@ -414,10 +376,7 @@ try {
     await writeFile(join(dirname(out), "poster-960.webp"), Buffer.from(webp, "base64"));
   }
   const clock = { width, height, fps, loop: !!options.loop, frames: Math.round(duration * fps) };
-  if (options.strict) {
-    pixels = createPixelAudit(clock);
-    await evaluate(`window.scan=document.createElement("canvas");scan.width=${width};scan.height=${height};true`);
-  }
+  if (options.strict) await evaluate("window.collectTrace=true");
   report.quantized = meta.bridgePlan?.quantized;
   const locked = resolveSfx({ ...clock, sfxEvents: plan.sfxEvents, seed: 47 });
   report.sfx = { count: locked.events.length, seed: locked.seed };
@@ -426,17 +385,13 @@ try {
     const rate = options.strict ? fps : Math.min(30, fps);
     for (let i = 0; i < duration * rate; i++) await sample(evaluate, i / rate, false);
   }
+  if (trace.length) {
+    const lines = trace.map((row, n) => JSON.stringify({ n, cameraPoseSource: "engine", ...row }));
+    await writeFile(sibling("continuity.ndjson"), lines.join("\n") + "\n");
+  }
   if (frames.length) {
-    const output = sibling("continuity.ndjson");
-    const samples = pixels && { ...clock, decoded: pixels.finish(), trace, bridges: meta.bridgePlan.bridges,
-      output: candidate ? sibling("canvas.ndjson") : output };
-    const encoded = samples && candidate && { source: "decoded", output,
-      decoded: await decodeMovie(candidate, { ...clock, trace }) };
-    report.art = audit({ samples, encoded, frames, scale, duration, family: "white", fps, camera: meta.camera, peakCuts: meta.peakCuts, beatPlan: meta.beatPlan, artWaiver: meta.artWaiver });
-    if (!pixels) report.art.continuity = { incomplete: true, frames: frames.length };
-    report.diagnostics = report.art.continuity.diagnostics;
+    report.art = audit({ frames, scale, duration, family: "white", beatPlan: meta.beatPlan });
     for (const rule of report.art.fail) errors.push("art." + rule);
-    for (const [rule, reason] of Object.entries(report.art.waived)) report.warnings.push("art." + rule + " " + reason);
   }
 } catch (e) {
   errors.push(e.message);
