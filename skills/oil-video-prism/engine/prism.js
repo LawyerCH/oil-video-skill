@@ -16,10 +16,16 @@
     })));
   }
 
-  function studio(c, w, h, paper = "#faf6ee") {
+  const defaults = {
+    paper: "#faf6ee", warm: "#eab88e", cool: "#b2afde", card: "#fffcf8",
+    ink: "#292536", line: "#41344c30", accent: "#6754ee", shadow: "#38275e38",
+  };
+
+  function studio(c, w, h, theme = {}) {
+    const { paper, warm, cool } = { ...defaults, ...(typeof theme === "string" ? { paper: theme } : theme) };
     c.fillStyle = paper;
     c.fillRect(0, 0, w, h);
-    for (const [x, y, tint] of [[.12, .85, "#eab88e"], [.88, .15, "#b2afde"]]) {
+    for (const [x, y, tint] of [[.12, .85, warm], [.88, .15, cool]]) {
       const g = c.createRadialGradient(x * w, y * h, 0, x * w, y * h, Math.min(w, h));
       g.addColorStop(0, tint + "88");
       g.addColorStop(1, tint + "00");
@@ -96,11 +102,162 @@
     );
   }
 
-  function spectral(source, target, { seed = 47, focus = [.5, .5] } = {}) {
-    const w = 420, h = Math.max(1, Math.round(w * target.naturalHeight / target.naturalWidth));
+  function dimensions(image) {
+    return {
+      naturalWidth: image.naturalWidth ?? image.width,
+      naturalHeight: image.naturalHeight ?? image.height,
+    };
+  }
+
+  function cover(c, image, rect, focus, original = image) {
+    const { x, y, w, h } = rect;
+    const size = dimensions(original);
+    const [sx, sy, sw, sh] = coverCrop(size, w, h, ...focus);
+    // The 420px band shares the target's crop, in its own pixel coordinates.
+    const scaleX = image === original ? 1 : image.width / size.naturalWidth;
+    const scaleY = image === original ? 1 : image.height / size.naturalHeight;
+    c.drawImage(image, sx * scaleX, sy * scaleY, sw * scaleX, sh * scaleY, x, y, w, h);
+  }
+
+  function context(c, theme) {
+    const palette = { ...defaults, ...theme };
+    function text(label, x, y, size, color, family) {
+      c.save();
+      c.textAlign = "left";
+      c.textBaseline = "alphabetic";
+      c.font = size + "px " + family;
+      c.fillStyle = color;
+      c.fillText(label, x, y);
+      c.restore();
+    }
+    const body = (label, x, y, size, color = palette.ink) =>
+      text(label, x, y, size, color, '"PingFang SC", sans-serif');
+    return {
+      c, palette, body,
+      title: (label, x, y, size, color = palette.ink) =>
+        text(label, x, y, size, color, 'Georgia, "Songti SC", serif'),
+      rule(x, y, width, thickness = 1) {
+        c.save();
+        c.fillStyle = palette.line;
+        c.fillRect(x, y, width, thickness);
+        c.restore();
+      },
+      pill(label, x, y, size, color = palette.accent) {
+        c.save();
+        c.font = size + 'px "PingFang SC", sans-serif';
+        const width = c.measureText(label).width + size * 1.6;
+        rounded(c, x, y, width, size * 1.9, size, color);
+        body(label, x + size * .8, y + size * 1.3, size, contrastInk(color));
+        c.restore();
+        return width;
+      },
+      media(image, rect, focus = [.5, .5]) {
+        c.save();
+        try {
+          c.beginPath();
+          c.roundRect(rect.x, rect.y, rect.w, rect.h, rect.radius ?? 0);
+          c.clip();
+          cover(c, image, rect, focus);
+        } finally {
+          c.restore();
+        }
+      },
+    };
+  }
+
+  function cardSlot(c, rect, opts, slot) {
+    const { x, y, w, h, radius = .05 * Math.min(w, h), rotation = 0 } = rect;
+    const { theme, shadow = .09 * Math.min(w, h), zoom = 1, focus = [.5, .5] } = opts;
+    const ui = context(c, theme);
+    c.save();
+    try {
+      c.translate(x + w / 2, y + h / 2);
+      c.rotate(rotation);
+      c.translate(-w / 2, -h / 2);
+      c.shadowColor = shadow ? ui.palette.shadow : "transparent";
+      c.shadowBlur = shadow;
+      c.shadowOffsetY = shadow * .42;
+      rounded(c, 0, 0, w, h, radius, ui.palette.card);
+      c.shadowColor = "transparent";
+      c.clip();
+      c.translate((1 - zoom) * w * focus[0], (1 - zoom) * h * focus[1]);
+      c.scale(zoom, zoom);
+      slot(ui, { x: 0, y: 0, w, h });
+    } finally {
+      c.restore();
+    }
+  }
+
+  // Outer cards leave the stack first. Keep the centre on top throughout.
+  function cardFan(c, rect, slots, u, opts = {}) {
+    const { spread = .76, angle = .13, lag = .25 } = opts;
+    const middle = (slots.length - 1) / 2;
+    const order = slots.map((slot, i) => ({ slot, side: (i - middle) / (middle || 1) }))
+      .sort((a, b) => Math.abs(b.side) - Math.abs(a.side));
+    order.forEach(({ slot, side }, index) => {
+      const open = OilVideo.velocityCurve(OilVideo.stagger(u, index, order.length, lag));
+      const offset = open * side;
+      const front = index === order.length - 1;
+      if (!front && !open) return;
+      c.save();
+      if (!front) c.globalAlpha *= ease.smooth(open * 6);
+      try {
+        cardSlot(c, {
+          ...rect, x: rect.x + rect.w * spread * offset,
+          y: rect.y + rect.h * .1 * Math.abs(offset),
+          rotation: (rect.rotation ?? 0) + angle * offset,
+        }, opts, slot);
+      } finally {
+        c.restore();
+      }
+    });
+  }
+
+  // One immutable plate per slot. The painter reuses it for every seek.
+  function slotSurface(w, h, drawSlot, theme) {
+    if (![w, h].every(n => Number.isFinite(n) && n >= 1)) throw RangeError("invalid slot size");
+    const canvas = new OffscreenCanvas(Math.round(w), Math.round(h));
+    const c = canvas.getContext("2d", { willReadFrequently: true });
+    const ui = context(c, theme);
+    c.fillStyle = ui.palette.card;
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    drawSlot(ui, { x: 0, y: 0, w: canvas.width, h: canvas.height });
+    return canvas;
+  }
+
+  function plates(a, b, { w, h, theme }) {
+    const reference = typeof b !== "function" ? b : typeof a !== "function" ? a : {};
+    const { naturalWidth = 1200, naturalHeight = 800 } = dimensions(reference);
+    return [a, b].map(value => typeof value === "function"
+      ? slotSurface(w ?? naturalWidth, h ?? naturalHeight, value, theme) : value);
+  }
+
+  function compare(a, b, opts = {}) {
+    const [source, target] = plates(a, b, opts);
+    const focus = opts.focus ?? [.5, .5];
+    return (c, rect, split) => {
+      const { x, y, w, h } = rect;
+      cover(c, target, rect, focus);
+      if (split > 0) {
+        c.save();
+        c.beginPath();
+        c.rect(x, y, w * clamp(split), h);
+        c.clip();
+        cover(c, source, rect, focus);
+        c.restore();
+      }
+    };
+  }
+
+  function spectral(a, b, opts = {}) {
+    const { seed = 47, focus = [.5, .5] } = opts;
+    const [source, target] = plates(a, b, opts);
+    const slider = compare(source, target, opts);
+    const { naturalWidth, naturalHeight } = dimensions(target);
+    const w = 420, h = Math.max(1, Math.round(w * naturalHeight / naturalWidth));
     const band = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
     const mask = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
-    const layer = new OffscreenCanvas(target.naturalWidth, target.naturalHeight).getContext("2d", { willReadFrequently: true });
+    const layer = new OffscreenCanvas(naturalWidth, naturalHeight).getContext("2d", { willReadFrequently: true });
     band.drawImage(target, 0, 0, w, h);
     const tint = band.getImageData(0, 0, w, h), matte = mask.createImageData(w, h);
     const distance = new Float32Array(w * h);
@@ -111,23 +268,10 @@
       for (let k = 0; k < 3; k++)
         tint.data[i + k] = ribbon(.59 * distance[n] + .41 * luma, k) * .82 + luma * 113 - 14;
     }
-    return function paint(c, { x, y, w: width, h: height }, u, split = 0) {
-      const dest = [x, y, width, height];
-      const draw = (image, original) => c.drawImage(image, ...coverCrop(original, width, height, ...focus), ...dest);
-      if (u < 1) draw(source, source);
+    return function paint(c, rect, u, split = 0) {
+      if (u >= 1) return slider(c, rect, split);
+      cover(c, source, rect, focus);
       if (u <= 0) return;
-      if (u >= 1) {
-        draw(target, target);
-        if (split > 0) {
-          c.save();
-          c.beginPath();
-          c.rect(x, y, width * clamp(split), height);
-          c.clip();
-          draw(source, source);
-          c.restore();
-        }
-        return;
-      }
       for (let n = 0; n < distance.length; n++) {
         const d = 1.34 * u - .17 - distance[n];
         matte.data[n * 4 + 3] = 255 * ease.smooth(.5 + d / .12);
@@ -139,10 +283,10 @@
       layer.drawImage(target, 0, 0);
       layer.globalCompositeOperation = "destination-in";
       layer.drawImage(mask.canvas, 0, 0, layer.canvas.width, layer.canvas.height);
-      draw(layer.canvas, target);
-      draw(band.canvas, target);
+      cover(c, layer.canvas, rect, focus, target);
+      cover(c, band.canvas, rect, focus, target);
     };
   }
 
-  OilVideo.prism = { load, studio, prompt, spectral };
+  OilVideo.prism = { load, studio, prompt, slotSurface, cardSlot, cardFan, compare, spectral };
 })();
