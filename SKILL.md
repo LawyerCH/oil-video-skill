@@ -122,7 +122,7 @@ node scripts/render.mjs /tmp/film --export --ratio 16:9 --fps 60 --out /tmp/proo
 ```
 
 逐镜用 `--slow 4` 编码 30 fps 静音 MP4，2 秒变 8 秒。可加 `--handles 0.2` 看跨镜衔接。
-原生支持 `.mp4` 音视频输入的 Agent（如 Antigravity）直接用 `read_file` 看 0.25× 慢放（按约 2 fps 读取时等价原时间 ~8 fps 大图）并直看直听 1× 带声成片；仅支持读图的 CLI（如当前 Codex CLI `view_image`）用高密 `--strip` 核对构图，同时导出 1× 与 `--slow 4` MP4 交给能看视频的审片方或人工核验。
+优先直接用环境提供的视频读取工具（如 Antigravity 的 `read_file`、Codex 的 `video_understanding` / `video_view`）直看 0.25× 慢放片段并直看直听 1× 带声成片；两类工具均可直接输入本地 `.mp4` 并听取完整音轨，视觉侧内部仍按时序抽样，所以快动作、惯性与点击回弹务必配合 `--slow 4` 慢放或高密 `--strip` 复核。无视频工具的环境再退回高密 `--strip` 并交由支持视频的工具或人工核验。
 听片重点核对四项：点击与打字够不够脆（有无发闷）、密集操作音有无糊成嗡鸣、每个动作触点与声音是否严丝合缝、配乐有无盖掉交互声。
 两遍 loudnorm 内部 TP 预留为 −2.0，回解复测 AAC 目标 −16 ± 0.5 LUFS、真峰 ≤ −1.5 dBTP。
 逐张检查每版接触表，读取各目录 check.json 和 probe.json。交付前运行 npm test，保留故障与修正记录。
