@@ -288,29 +288,35 @@ test("portrait keeps coral exposed, export legible and the close-up inside the s
   assert.ok(metrics.white <= .25, JSON.stringify(metrics));
 });
 
-test("White keeps interaction locked through the receipt and cuts directly into the artwork", async t => {
+test("White is one take: zoom only pushes in, and the single edit is a full-bleed match cut", async t => {
   const { browser, errors } = await portrait(t);
-  const { frames, cuts } = await browser.evaluate(`({
-    frames: Array.from({length: 840}, (_, i) => rig.camera(i / 60)),
-    cuts: bridgePlan.bridges.filter(b => b.kind === "cut").map(b => b.atFrame),
-  })`);
-  assert.ok(cuts.length >= 5);
+  const { frames, cuts, seam } = await browser.evaluate(`(() => {
+    const grab = n => {
+      draw(n / 60);
+      const src = document.querySelector("canvas"), dst = document.createElement("canvas");
+      dst.width = 270; dst.height = 480;
+      const c = dst.getContext("2d", { willReadFrequently: true });
+      c.drawImage(src, 0, 0, 270, 480);
+      return c.getImageData(0, 0, 270, 480).data;
+    };
+    const diff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / a.length; };
+    const cuts = bridgePlan.bridges.filter(b => b.kind === "cut").map(b => b.atFrame);
+    const [before, at, after] = [cuts[0] - 2, cuts[0] - 1, cuts[0]].map(grab);
+    return { frames: Array.from({length: 840}, (_, i) => rig.camera(i / 60)), cuts,
+      seam: { across: diff(at, after), inside: diff(before, at) } };
+  })()`);
+  assert.deepEqual(cuts, [540]);
+  // The re-based camera is invisible: the step across the cut is no larger than the step before it.
+  assert.ok(seam.across <= 1.5 * seam.inside + 1, JSON.stringify(seam));
   assert.ok(Math.abs(frames[0].yaw) >= 10 && Math.abs(frames[0].roll) >= 3);
   assert.deepEqual(frames.at(-1), frames[0]);
   for (const [i, p] of frames.entries()) {
-    if (i < cuts.at(-1)) {
-      assert.equal(p.y, 960);
-      assert.equal(p.x, 540);
-    }
-    if (i >= 228 && i < 516) assert.deepEqual(p, frames[228]);
-    if (i >= 228 && i <= 630) {
-      assert.equal(p.yaw, 0);
-      assert.equal(p.roll, 0);
-      assert.equal(p.pitch, 0);
-      assert.ok(p.zoom <= frames[i - 1].zoom || i === 228);
-    }
+    assert.equal(p.y, 960);
+    assert.equal(p.x, 540);
+    if (i >= 228 && i < 540) assert.deepEqual(p, frames[228]);
+    if (i >= 63 && i < 800) assert.ok(p.yaw === 0 && p.roll === 0 && p.pitch === 0);
   }
-  assert.ok(frames[228].zoom >= 1.6 && frames[630].zoom === 1);
+  assert.ok(frames[228].zoom >= 1.6 && frames[600].zoom === 1);
   for (const key of ["yaw", "roll", "pitch", "zoom", "x", "y"]) {
     for (const [j, start] of [0, ...cuts].entries()) {
       const part = frames.slice(start, cuts[j]);
@@ -330,7 +336,7 @@ test("guide stays on the transformed component and disappears on delivery", asyn
       return [o.host, o.corners, target.corners, o.alpha];
     });
   })`);
-  assert.deepEqual(shots.map(s => s.map(g => g[0])), [["cover"], ["cover"], ["cta"], [], []]);
+  assert.deepEqual(shots.map(s => s.map(g => g[0])), [["cover"], ["cover"], ["cta"], [], ["cover"]]);
   for (const [, actual, expected, alpha] of shots.flat()) {
     assert.deepEqual(actual, expected);
     assert.ok(alpha > .8);
@@ -338,9 +344,9 @@ test("guide stays on the transformed component and disappears on delivery", asyn
   assert.deepEqual(errors, []);
 });
 
-test("typography beat is one crisp, resting mark surrounded by pure white", async t => {
+test("typography beat is one crisp, resting mark surrounded by clean stage paper", async t => {
   const { browser, errors } = await portrait(t);
-  const shots = await browser.evaluate(`[2.75, 2.85, 3.24, 3.68].map(t => {
+  const shots = await browser.evaluate(`[2.95, 3.2, 3.3, 3.4].map(t => {
     draw(t);
     const visible = frameTrace.objects.filter(o => o.key !== "plate" && o.visible > .05);
     const src = document.querySelector("canvas"), dst = document.createElement("canvas");
@@ -352,17 +358,19 @@ test("typography beat is one crisp, resting mark surrounded by pure white", asyn
     for (let i = 0; i < a.length; i += 4) {
       const x = (i / 4) % dst.width, y = Math.floor(i / 4 / dst.width);
       if (Math.max(a[i], a[i + 1], a[i + 2]) < 24) black++;
-      if ((x < 100 || x > 980 || y < 740 || y > 1240) && Math.min(a[i], a[i + 1], a[i + 2]) < 255) outside++;
+      // Outside the mark, only the untouched stage paper of the corner pixel remains.
+      if ((x < 100 || x > 980 || y < 740 || y > 1240) && [0, 1, 2].some(k => Math.abs(a[i + k] - a[k]) > 2)) outside++;
     }
     return { black, outside, keys: visible.map(o => o.key), y: visible[0].center[1] };
   })`);
-  for (const shot of shots) {
+  for (const shot of shots.slice(1)) {
     assert.deepEqual(shot.keys, ["wordmark"]);
     assert.ok(shot.black > 30000);
     assert.equal(shot.outside, 0);
   }
-  assert.ok(shots[0].y - shots[1].y > .65 * (shots[0].y - shots[2].y));
-  assert.deepEqual(shots[2], shots[3]);
+  // The mark opens out of the send button below centre, then rests.
+  assert.ok(Math.abs(shots[0].y - shots[1].y) > 20);
+  assert.deepEqual(shots[1], shots[3]);
   assert.deepEqual(errors, []);
 });
 
@@ -403,13 +411,13 @@ test("the receipt stays in the toolbar and both paintings hold for over 1.2 seco
     });
     return { receipt, edit: has(grab(321), "canvas"),
       sameLayout: actual.every((v, i) => Math.abs(v - expected[i]) < 1e-6),
-      // Exclude the shutter straddling each end of the dissolve at 610 and 660.
-      first: still(536, 609, "exhibition", "work/0"),
-      second: still(661, 735, "next", "work/1"),
+      // Exclude the shutter straddling each end of the dissolve at 650 and 690.
+      first: still(576, 649, "exhibition", "work/0"),
+      second: still(691, 764, "next", "work/1"),
       cuts: bridgePlan.bridges.filter(b => b.kind === "cut").map(b => b.atFrame) };
   })()`);
   assert.deepEqual(result, { receipt: true, edit: true, sameLayout: true, first: true, second: true,
-    cuts: [96, 165, 228, 432, 516, 736] });
+    cuts: [540] });
   assert.deepEqual(errors, []);
 });
 

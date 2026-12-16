@@ -16,6 +16,17 @@
       if (key) hosts.set(key, { x, y, w, h, matrix, alpha });
       trace?.record(key, role, x, y, w, h, origin.multiply(matrix), alpha, opts);
     }
+    // Inside s.transit(), shared elements may cross the frame edge on purpose.
+    // Text must still stay legible: the size checks keep running.
+    let transit = 0;
+    function transitLayer(paint) {
+      transit++;
+      try {
+        return paint();
+      } finally {
+        transit--;
+      }
+    }
     function inspect(x, y, w, h, label, type = false, bleed = false) {
       if (!inspecting && !type) return;
       const m = origin.multiply(c.getTransform());
@@ -24,7 +35,7 @@
         if (sx < .88 * sy) bounds.warn("compressed text: " + label);
         if (Math.min(sx, sy) < .7) bounds.warn("small text: " + label);
       }
-      if (!inspecting || bleed) return;
+      if (!inspecting || bleed || transit) return;
       const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e;
       const centerY = m.b * (x + w / 2) + m.d * (y + h / 2) + m.f;
       const rx = (Math.abs(m.a * w) + Math.abs(m.c * h)) / 2;
@@ -499,7 +510,7 @@
       const { crop, radius = 0, key } = opts;
       if (key) entity(key, "image", x, y, w, h, { ...opts, uv: crop });
       if (!asset.complete || !asset.naturalWidth) return;
-      if (bounds && opts.fullBleed) {
+      if (bounds && opts.fullBleed && !transit) {
         // A full-frame artwork has the opposite constraint to an inset:
         // cover the design and the fitted output, including under transforms.
         const local = origin.multiply(c.getTransform()).inverse();
@@ -510,7 +521,7 @@
           if (!(p.x >= x - .01 && p.x <= x + w + .01 && p.y >= y - .01 && p.y <= y + h + .01))
             bounds.warn("incomplete full-bleed image: " + key);
         }
-      } else if (bounds) inspect(x, y, w, h, "image");
+      } else if (bounds && !opts.fullBleed) inspect(x, y, w, h, "image");
       c.save();
       c.beginPath();
       c.roundRect(x, y, w, h, radius);
@@ -552,6 +563,7 @@
       chrome,
       guide,
       typographyBeat,
+      transit: transitLayer,
       badge,
       arrow,
       check,

@@ -66,6 +66,36 @@ export function cameraJumps({ short, steps }, edits = new Set()) {
   return jumps;
 }
 
+// A same-world cut on one white stage must be a match cut: the outgoing and
+// incoming anchors occupy the same screen box, normally a full-bleed plate.
+// Anything else is a slide-show jump and must become a shared-element morph.
+export function stageCuts({ bridges = [], trace = [], width, height, loop } = {}) {
+  const N = trace.length, out = [];
+  const box = (frame, key) => {
+    const o = frame?.objects?.find?.(v => v?.key === key && v.visible > .05);
+    if (!o?.corners?.length) return null;
+    const xs = o.corners.map(p => p[0]), ys = o.corners.map(p => p[1]);
+    const b = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)),
+      Math.min(width, Math.max(...xs)), Math.min(height, Math.max(...ys))];
+    return b[2] > b[0] && b[3] > b[1] ? b : null;
+  };
+  const area = b => (b[2] - b[0]) * (b[3] - b[1]);
+  for (const b of bridges) {
+    if (b.kind !== "cut" || !N) continue;
+    const n = b.atFrame, left = trace[loop ? (n - 1 + N) % N : n - 1], right = trace[n];
+    if (!left || !right || left.world !== right.world) continue;
+    const a = box(left, b.fromAnchor), z = box(right, b.toAnchor);
+    let iou = 0;
+    if (a && z) {
+      const i = [Math.max(a[0], z[0]), Math.max(a[1], z[1]), Math.min(a[2], z[2]), Math.min(a[3], z[3])];
+      const overlap = i[2] > i[0] && i[3] > i[1] ? area(i) : 0;
+      iou = overlap / (area(a) + area(z) - overlap);
+    }
+    if (!(iou >= .9)) out.push({ id: b.id, atFrame: n, iou });
+  }
+  return out;
+}
+
 export function audit({ frames, beatPlan, scale, duration, family, camera, artWaiver = {}, peakCuts = [], fps = 60, samples, encoded }) {
   if (!Object.hasOwn(NEED, family)) throw new Error("unknown art family: " + family);
   const fail = [], waived = {};
@@ -122,8 +152,10 @@ export function audit({ frames, beatPlan, scale, duration, family, camera, artWa
       edits.add(b.atFrame);
   }
   const jumps = camera ? cameraJumps(camera, edits) : [];
+  const slides = samples?.trace ? stageCuts({ ...samples, bridges: samples.bridges }) : [];
+  if (slides.length) fail.push("stageCut");
   if (jumps.length) fail.push("cameraJump");
   for (const code of new Set([...(canvas?.fail ?? []), ...(continuity?.fail ?? [])])) fail.push(code);
-  return { continuity, canvas: encoded ? canvas : undefined, beats, burst, peakCut, cameraJumps: jumps, cameraSteps: camera?.steps, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
+  return { continuity, canvas: encoded ? canvas : undefined, beats, burst, peakCut, cameraJumps: jumps, stageCuts: slides, cameraSteps: camera?.steps, motion: { ratio: p95 / median, hold, median, p95 }, scale: spread(scale), centered, cells, bleed,
     open: { coverage: masks[0].coverage, sigma, bg }, fail, waived };
 }

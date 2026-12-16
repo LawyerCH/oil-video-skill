@@ -1,4 +1,25 @@
 (() => {
+  // Kit keyboard and mouse samples ring near 1.6 kHz once they are opened up,
+  // so the crisp presets use the short plastic and woody ticks instead.
+  const TAPS = Object.freeze({
+    type: { id: "click-button-soft", gainDb: -7, lowpass: 7800 },
+    enter: { id: "data-tick", gainDb: -5, lowpass: 7800 },
+    press: { id: "click-button-soft", gainDb: -3, lowpass: 8000 },
+    lift: { id: "click-hover-soft", gainDb: -7, lowpass: 8000 },
+    tap: { id: "click-button-soft", gainDb: -5, lowpass: 8000 },
+    tick: { id: "click-hover-soft", gainDb: -8, lowpass: 8000 },
+    snap: { id: "data-tick", gainDb: -6, lowpass: 7200 },
+    deal: { id: "foley-paper-touch", gainDb: -11, lowpass: 7000 },
+    knock: { id: "data-tick", gainDb: -3, lowpass: 6500 },
+    glint: { id: "shimmer-short-soft", gainDb: -17, lowpass: 5200 },
+    air: { id: "foley-paper-slide", gainDb: -16, lowpass: 6000, meets: "action-start" },
+    release: { id: "zip-out-soft", gainDb: -13, lowpass: 6500, meets: "release" },
+  });
+  globalThis.OilVideo = Object.assign(globalThis.OilVideo ?? {}, {
+    tapPresets: TAPS,
+    crispTransient: /^(click-|keyboard-|data-tick$)/,
+    crispFloor: Object.freeze({ lowpass: 3000, gainDb: -18 }),
+  });
   const { lerp, quadBezier, velocityCurve, springStep, smoothstep, clamp } =
     OilVideo;
   function timeline(duration, width = 1920, height = 1080) {
@@ -165,9 +186,21 @@
       },
       cue(id, key, at, { point, ...opts } = {}) {
         checkTime(at);
+        // Interaction transients must stay crisp and above the music bed.
+        if (OilVideo.crispTransient.test(id) && (opts.lowpass != null && opts.lowpass < OilVideo.crispFloor.lowpass ||
+          opts.gainDb != null && opts.gainDb < OilVideo.crispFloor.gainDb))
+          throw RangeError("muffled interaction transient " + key + ": keep lowpass >= " +
+            OilVideo.crispFloor.lowpass + " Hz and gainDb >= " + OilVideo.crispFloor.gainDb);
         const x = point ? clamp(OilVideo.project(point, tl.camera(at), width, height).x / width) : .5;
         tl.sfxEvents.push(OilVideo.sfx(id, { key, at, x, ...opts }));
         return tl;
+      },
+      // Semantic foreground presets for software interaction. Options override
+      // the preset, but cue() still rejects muffled or buried transients.
+      tap(role, key, at, opts = {}) {
+        const preset = OilVideo.tapPresets[role];
+        if (!preset) throw RangeError("unknown tap role " + role);
+        return tl.cue(preset.id, key, at, { gainDb: preset.gainDb, lowpass: preset.lowpass, ...opts });
       },
       sceneCuts: () => scenes.filter(s => s.cut).map(s => s.start),
       beat(t, kind = "breath", accent) {

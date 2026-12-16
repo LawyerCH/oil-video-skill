@@ -76,9 +76,29 @@ s.guide("action", {
 
 ### 可运行示例
 
-`examples/showcase-9x16/film.js` 包含相机、布局、手势和画展的所有场景。读 `tl.camera` 查看侧倾与正视锁定，读 `paintFrame` 查看字标和镜头分支。编辑器和成品共用 `hero`，按钮参考线随拖色显隐。封面参考线用于展示版面边界。导出回执直接替换按钮文字，下一镜切到满版作品。两幅画在 `exhibition` 内叠化，标题各有至少 1.2 秒完全静止的阅读时间。
+`examples/showcase-9x16/film.js` 是一条一镜到底的样片，包含相机、布局、手势和画展。成品页三幅画用 unpack 收成扇形三卡，发送键收拢请求后展开成字标，字标与编辑器用 handoff 同向推移。换色完成后画布折成第一张样张，色板胶囊变形为导出工具栏。点击导出后，第二张样张用 expandToBleed 放大铺满，在满版遮挡下做唯一一次匹配剪，把相机倍率重设为 1。两幅画在 `exhibition` 内叠化，标题各有至少 1.2 秒完全静止的阅读时间。最后《水边》满版回到页面，页面绕它收拢成带参考线的侧倾卡片。
 
-切换主体时登记 `tl.bridge({id, kind:"cut", atFrame, fromAnchor, toAnchor, intent, shutterIsolation:true})`。atFrame 取新镜首帧，前后对象须真实可见，每次快门只采同侧。改变帧率时重算帧号。连续动作峰使用 trackCut，勿跨硬切。读 `check.json` 的 diagnostics.pingPong、`continuity.ndjson` 的 cameraPose、objects 和 taps。逐镜比较每个相机轴的总行程与净行程绝对值，另看投影和切点连拍，将手势按压与相机换向分开核对。
+### 同舞台衔接（硬规范）
+
+同一白底舞台上禁止硬切幻灯片：不得在一帧内撤掉整组元素，再换上一批无关元素。主体切换必须由共享元素、容器形变或镜头穿越承接，观众的视线要能一路跟着同一个对象走。`engine/studio.js` 提供以下纯函数，输入均为进度值，任意顺序采样都能复现。
+
+| 原语 | 用途 |
+| --- | --- |
+| `OilVideo.morphRect(from, to, u)` | 同一个 key 在两个布局槽之间移动，插值位置、尺寸、圆角和旋转 |
+| `OilVideo.unpack(froms, tos, u, {spread, curve})` | 一组元素按顺序错开，从容器里解包到新布局，例如页面图片收成扇形卡 |
+| `OilVideo.stagger(u, i, n, spread)` | 组内单个元素的进度 |
+| `OilVideo.expandToBleed(slot, view, u)` | 返回图层变换，让槽位均匀放大到盖满视野，周边元素随之出画。反向传 `1 - u` 即收拢回槽 |
+| `OilVideo.bleedRect(slot, view)`、`OilVideo.frontView(pose, w, h)` | 满版终点框和正视相机的可见世界框，用于匹配剪两侧算出同一个输出框 |
+| `OilVideo.handoff(u, distance, axis)` | 出场层和入场层沿同一向量推移，动量连成一次推送 |
+| `s.transit(draw)` | 声明本帧元素可刻意越过画框。字号与压扁检查照常执行 |
+
+- 共享元素在整段衔接中保持同一个 key。改名会造成可见度突变，被 objectPop 拦下。
+- 衔接曲线两端速度为零（例如 `ease.smooth`）。突然起速会被 motionDiscontinuity 拦下。
+- 文字在缩小到 0.72 倍前淡出。进出画的文字先降透明度，避免一两帧内整块出现。
+- 相机推近只走一个方向。若必须回到 1 倍，只能在满版画面完全遮挡时做匹配剪：登记 `tl.bridge({id, kind:"cut", atFrame, fromAnchor, toAnchor, intent, shutterIsolation:true})`，两侧锚点在输出画面上的外框交并比须 ≥ 0.9。
+- `scripts/art.mjs` 的 stageCuts 逐个检查同世界的 cut，外框交并比低于 0.9 即报 `art.stageCut`。这一项不可豁免。换世界用 worldCut。
+
+读 `check.json` 的 diagnostics.pingPong、art.stageCuts、`continuity.ndjson` 的 cameraPose、objects 和 taps。逐镜比较每个相机轴的总行程与净行程绝对值，另看投影和衔接连拍，将手势按压与相机换向分开核对。
 
 ## 完整示例 · 录制一次波形
 
@@ -126,7 +146,8 @@ node scripts/render.mjs /tmp/oil-rec --export --poster --strict --out /tmp/oil-r
 
 Wyzowl SFX Kit 的 CC0 索引和许可在 `assets/sfx-kit`。预先设 `OIL_VIDEO_SFX_CACHE` 指向已准备的缓存。首次准备可以用 `node scripts/sfx-prepare.mjs --pack essentials25 --cache "$OIL_VIDEO_SFX_CACHE"`，此命令在缺文件时联网，离线环境用 `--import` 指定本地缓存来源。渲染器本身只读缓存，缺失或哈希不符时报错。
 
-- 在编排时调用 `tl.cue("click-mouse-medium", "export/press", at, {point, gainDb:-14, lowpass:1100})`，同一动作只设一条主声。点击设 `sound:false,bump:false`，拖动设 `contacts:false` 可替换原接触声，同时保留连续摩擦。辅声声明 layerOf。
+- 交互声优先用语义预设 `tl.tap(role, key, at, {point})`。role 取 type、enter、press、tap、tick、snap、deal、knock、glint、air、release，预设见 `OilVideo.tapPresets`。点击、打字、吸附的低通在 6500–8000 Hz，电平高于音乐床。需要换素材时用 `tl.cue(id, key, at, {point, gainDb, lowpass})`，同一动作只设一条主声。
+- 点击、键盘和 data-tick 类瞬态不得低通到 3000 Hz 以下，gainDb 不得低于 −18，否则 `tl.cue` 直接报错。打字每个字一声，间隔略有出入，避免机械等距。气流和闪光层可以更轻。音乐用 `bgm.gain` 下调约 6 dB，并保持 duck。点击设 `sound:false,bump:false`，拖动设 `contacts:false` 可替换原接触声，同时保留连续摩擦。辅声声明 layerOf。
 - `tl.projectedPeak([start,end],point,fps)` 取投影速度峰。按素材 sync.meets 对齐，禁把文件峰值当触点。kit 按语音单独避让一次，旧拟音再走 --duck。混合后按实际瞬态压音乐，统一输出 48 kHz 浮点总线。核对 `sfx-cues.json` 的实际样本、速率、声像、频谱和编码延迟。
 
 
