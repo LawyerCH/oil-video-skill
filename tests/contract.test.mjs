@@ -288,7 +288,7 @@ test("portrait keeps coral exposed, export legible and the close-up inside the s
   assert.ok(metrics.white <= .25, JSON.stringify(metrics));
 });
 
-test("White uses isolated cuts, no camera reversal and one continuous export pull", async t => {
+test("White keeps interaction locked through the receipt and cuts directly into the artwork", async t => {
   const { browser, errors } = await portrait(t);
   const { frames, cuts } = await browser.evaluate(`({
     frames: Array.from({length: 840}, (_, i) => rig.camera(i / 60)),
@@ -363,5 +363,73 @@ test("typography beat is one crisp, resting mark surrounded by pure white", asyn
   }
   assert.ok(shots[0].y - shots[1].y > .65 * (shots[0].y - shots[2].y));
   assert.deepEqual(shots[2], shots[3]);
+  assert.deepEqual(errors, []);
+});
+
+test("the receipt stays in the toolbar and both paintings hold for over 1.2 seconds", async t => {
+  const { browser, errors } = await portrait(t);
+  const result = await browser.evaluate(`(() => {
+    const canvas = document.querySelector("canvas");
+    const grab = n => {
+      draw(n / 60);
+      return frameTrace.objects.filter(o => o.visible > .05);
+    };
+    const has = (objects, key) => objects.some(o => o.key === key && o.alpha === 1);
+    const still = (first, last, key, label) => {
+      if (last - first + 1 < 72) return false;
+      const marks = [first, first + 18, first + 37, last - 18, last].map(n => {
+        const objects = grab(n);
+        return { artwork: has(objects, key), caption: has(objects, label),
+          phone: has(objects, "phone"), image: canvas.toDataURL() };
+      });
+      return marks.every(m => m.artwork && m.caption && !m.phone && m.image === marks[0].image);
+    };
+    const site = (n, image) => {
+      const objects = grab(n);
+      const box = k => objects.find(o => o.key === k);
+      const picture = box(image);
+      return ["title", "subtitle", "cta", "cta/label"].flatMap(key => {
+        const o = box(key);
+        return [(o.center[0] - picture.center[0]) / picture.w,
+          (o.center[1] - picture.center[1]) / picture.h, o.w / picture.w, o.h / picture.h];
+      });
+    };
+    const expected = site(80, "painting");
+    const actual = site(409, "canvas");
+    const receipt = Array.from({ length: 18 }, (_, i) => i + 498).every(n => {
+      const visible = grab(n);
+      return ["saved", "toolbar", "export"].every(k => has(visible, k)) &&
+        !has(visible, "export/label") && !has(visible, "cursor");
+    });
+    return { receipt, edit: has(grab(321), "canvas"),
+      sameLayout: actual.every((v, i) => Math.abs(v - expected[i]) < 1e-6),
+      // Exclude the shutter straddling each end of the dissolve at 610 and 660.
+      first: still(536, 609, "exhibition", "work/0"),
+      second: still(661, 735, "next", "work/1"),
+      cuts: bridgePlan.bridges.filter(b => b.kind === "cut").map(b => b.atFrame) };
+  })()`);
+  assert.deepEqual(result, { receipt: true, edit: true, sameLayout: true, first: true, second: true,
+    cuts: [96, 165, 228, 432, 516, 736] });
+  assert.deepEqual(errors, []);
+});
+
+test("dark plates can set wordmark paper, guide lines and handle fills independently", async t => {
+  const { browser, errors } = await portrait(t);
+  const colors = await browser.evaluate(`(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 300;
+    const c = canvas.getContext("2d");
+    const s = OilVideo.stage(c, "#ffffff", null, 500, 300);
+    s.typographyBeat("A", 1, { background: "#101112", color: "#ffffff", size: 80 });
+    s.guide("inactive", { opacity: 0 });
+    s.box(40, 40, 60, 50, "#888888", 0, { key: "frame" });
+    s.guide("frame", { lineColor: "#00ff00", handleFill: "#ff0000" });
+    const rgb = (x, y) => [...c.getImageData(x, y, 1, 1).data].slice(0, 3);
+    return [rgb(5, 5), rgb(40, 40), rgb(40, 20)];
+  })()`);
+  assert.deepEqual(colors[0], [16, 17, 18]);
+  assert.deepEqual(colors[1], [255, 0, 0]);
+  assert.ok(colors[2][1] > 200 && colors[2][0] < 10);
   assert.deepEqual(errors, []);
 });

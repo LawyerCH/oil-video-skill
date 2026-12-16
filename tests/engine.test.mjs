@@ -107,3 +107,24 @@ test("studio tilt enters once, locks level, then reveals the same face", () => {
   for (const [enter, exit, yaw] of [[[1, 1], [5, 6], 12], [[1, 3], [2, 4], 12], [[1, 2], [5, 6], NaN]])
     assert.throws(() => M.studioTilt({ enter, exit, yaw }), RangeError);
 });
+
+test("studio tilt can enter or leave independently with a bounded timing", () => {
+  const level = { yaw: 0, pitch: 0, roll: 0 };
+  const side = { yaw: -12, pitch: 3, roll: -4 };
+  for (const timing of ["symmetric", "snap", "settle"]) {
+    const enter = M.studioTilt({ enter: [1, 2], ...side, timing });
+    const exit = M.studioTilt({ exit: [3, 4], ...side, timing });
+    assert.deepEqual(enter(0), side);
+    assert.deepEqual(enter(8), level);
+    assert.deepEqual(exit(0), level);
+    assert.deepEqual(exit(8), side);
+    for (let i = 1; i <= 60; i++) {
+      const t = i / 60;
+      assert.ok(enter(1 + t).yaw >= enter(1 + t - 1 / 60).yaw);
+      assert.ok(exit(3 + t).yaw <= exit(3 + t - 1 / 60).yaw);
+    }
+  }
+  for (const options of [{}, { enter: [] }, { exit: [2, 2] },
+    { enter: [0, 1], timing: "anticipate" }])
+    assert.throws(() => M.studioTilt(options), RangeError);
+});

@@ -46,19 +46,39 @@ description: 用 Canvas、WebGL 景深、程序化立体声拟音和可选联动
 | 挤压拉伸 | springStep |
 | 节奏 | 跨峰复用同一条运动曲线 |
 
-## White · 竖屏画展
+## 通用镜头原语与调用位置
 
-`examples/showcase-9x16/film.js` 在 60 fps 用首帧号声明切点。先看成品，再从三幅原作发出指令，停一拍字标，拖色后直接切到导出工具栏。导出完成只拉远一次，作品随后占满画幅。片尾保持成品与开场同位，循环时无需倒放。
+用 `node scripts/init.mjs /tmp/oil-guide-demo` 生成可直接运行的模板。只在生成的 `film.js` 编排时序、动作和音效。以下相机代码放在创建 `tl` 后、调用 `mount` 前。区间单位为秒，角度单位为度。
 
-| 意图 | 写法与核对 |
-| --- | --- |
-| 单向入镜、正视操作、同侧收镜 | 在 film.js 给出两个互不重叠的区间。调用 `const tilt = OilVideo.studioTilt({enter, exit, yaw:-14, pitch:4, roll:-5.5})`，在相机位姿里合入 `...tilt(t)`。锁定期间三个角度精确为零。对同一连续镜头逐轴核对总行程与净行程，另查实际投影，防止卡片自身回摆。 |
-| 只标记正在编辑的组件 | 先在 `s.box`、`s.image` 或 `s.entity` 上登记唯一 key，再调用 `s.guide("cover", {opacity, color, handle:12})`。每次曝光都复用宿主边界与局部矩阵，延长线向外画。可用 extension 限制延长量。安全区可先注册为具名矩形。其他控件后画以遮挡交叉线。核对 guide.host、四角及消失时机。 |
-| 一拍纯字标 | 隐藏指针和提示，单独调用 `s.typographyBeat("Oil UI", (t-start)/duration, {size:278})`。snap 在前段迅速到位，随后保留静止的白底单行主标。 |
-| 切换主体 | 登记 `tl.bridge({id, kind:"cut", atFrame, fromAnchor, toAnchor, intent, shutterIsolation:true})`。切点放在新镜首帧，前后对象须真实可见。每次快门只采同侧。改帧率要重算帧号。普通运动峰用 trackCut，勿跨硬切。 |
-| 展示原作 | 使用本地自有图，按原图比例居中裁切。全幅作品用 `s.image` 的 `fullBleed:true`，按 s.viewport 取当前输出在设计空间的范围，画幅与设计区的四角都要落在图内。独立控件继续检查内边界。 |
+```js
+const tilt = OilVideo.studioTilt({
+  enter: [.3, .8], exit: [tl.duration - .8, tl.duration - .3],
+  yaw: -14, pitch: 4, roll: -5.5,
+});
+const cameraAt = tl.camera;
+tl.camera = t => ({ ...cameraAt(t), ...tilt(t) });
+```
 
-逐帧读取 `check.json` 的 `diagnostics.pingPong` 与 `continuity.ndjson` 的 cameraPose、objects 和 taps。导出时复核 4 fps 全片、切点连拍、720 版细线及实机字重。相机停稳后允许手势继续，光标按压与镜头折返要分开归因。
+- `engine/camera.js` 提供 `studioTilt`。只传 enter 会从侧倾回正并锁定，只传 exit 会从正视转向指定侧。两者都传时，入镜结束不得晚于收镜开始，两个区间共用同一侧倾方向。默认 timing 为 `"symmetric"`，切入可用 `"snap"` 或 `"settle"`。循环片逐轴比对首末位姿及速度。
+- `engine/stage.js` 提供 `s.guide` 和 `s.typographyBeat`。以下示例放在 `draw(s, t, state, c)` 内。同一曝光先登记宿主，再画参考线，最后画遮挡参考线的前景。仅控制参考线消失时用 `opacity: 0`。可见参考线找不到宿主会报错。四个数字的旧签名仅用于兼容 demo-cyan。
+
+```js
+s.box(400, 360, 280, 96, "#17202C", 48, { key: "action", role: "button" });
+s.guide("action", {
+  opacity: OilVideo.ease.snap(t / .25), extension: 420,
+  color: "#8DAEFF", lineColor: "#AFCCFF88", handleFill: "#17202C", handle: 12,
+});
+```
+
+字标镜单独绘制。先在时间轴用 `tl.hideCursor(start, end)` 隐藏指针，再在绘制回调中单独调用 `s.typographyBeat("Studio", (t - start) / .4, {background:"#101112", color:"#FFFFFF", size:220})`。背景默认纯白。字标在居中位置按 snap 落定，随后保持到切出。不要在这一拍绘制工具栏或提示。
+
+`engine/studio.js` 只负责等比裁切。`OilVideo.coverCrop(image, w, h, .5, .5)` 返回可直接传给 `s.image` 的 crop。最后两个参数是水平方向和垂直方向的裁切锚点，0 为左或上，1 为右或下。图片解码前先检查 naturalWidth。全幅作品按 `s.viewport` 确定画幅，使用 `fullBleed: true` 并确保设计区和输出画幅的四角都落在图内。
+
+### 可运行示例
+
+`examples/showcase-9x16/film.js` 包含相机、布局、手势和画展的所有场景。读 `tl.camera` 查看侧倾与正视锁定，读 `paintFrame` 查看字标和镜头分支。编辑器和成品共用 `hero`，按钮参考线随拖色显隐。封面参考线用于展示版面边界。导出回执直接替换按钮文字，下一镜切到满版作品。两幅画在 `exhibition` 内叠化，标题各有至少 1.2 秒完全静止的阅读时间。
+
+切换主体时登记 `tl.bridge({id, kind:"cut", atFrame, fromAnchor, toAnchor, intent, shutterIsolation:true})`。atFrame 取新镜首帧，前后对象须真实可见，每次快门只采同侧。改变帧率时重算帧号。连续动作峰使用 trackCut，勿跨硬切。读 `check.json` 的 diagnostics.pingPong、`continuity.ndjson` 的 cameraPose、objects 和 taps。逐镜比较每个相机轴的总行程与净行程绝对值，另看投影和切点连拍，将手势按压与相机换向分开核对。
 
 ## 完整示例 · 录制一次波形
 

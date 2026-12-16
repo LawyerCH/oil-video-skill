@@ -104,3 +104,14 @@ test("guide requires a registered host and full bleed requires all four corners"
   wide.image(image, -420, 0, 1920, 1920, { key: "wide", fullBleed: true });
   assert.equal(warnings.length, 7);
 });
+
+test("cover crop preserves the destination aspect and supports off-centre anchors", async () => {
+  await import("../engine/studio.js");
+  const image = { naturalWidth: 1200, naturalHeight: 900 };
+  assert.deepEqual(OilVideo.coverCrop(image, 600, 600), [150, 0, 900, 900]);
+  assert.deepEqual(OilVideo.coverCrop(image, 600, 600, 1), [300, 0, 900, 900]);
+  assert.deepEqual(OilVideo.coverCrop(image, 600, 300, .5, 0), [0, 0, 1200, 600]);
+  assert.throws(() => OilVideo.coverCrop(image, 0, 600), RangeError);
+  assert.throws(() => OilVideo.coverCrop(image, 2, 3, 2), RangeError);
+  assert.equal(OilVideo.studio, undefined);
+});

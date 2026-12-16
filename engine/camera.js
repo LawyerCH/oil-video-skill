@@ -26,14 +26,21 @@
   }
   // A single side of the working plane. Lock precision gestures to the
   // front view, then reveal the same side once, without spring or drift.
-  function studioTilt({ enter: [a, b], exit: [c, d], yaw, pitch = 0, roll = 0 }) {
-    if (![a, b, c, d, yaw, pitch, roll].every(Number.isFinite) ||
-      !(a < b && b <= c && c < d) || Math.max(Math.abs(yaw), Math.abs(pitch), Math.abs(roll)) >= 90)
+  function studioTilt({ enter, exit, yaw = 0, pitch = 0, roll = 0, timing = "symmetric" }) {
+    const valid = pair => Array.isArray(pair) && pair.length === 2 &&
+      pair.every(Number.isFinite) && pair[0] < pair[1];
+    if ((!enter && !exit) || (enter !== undefined && !valid(enter)) ||
+      (exit !== undefined && !valid(exit)) || (enter && exit && enter[1] > exit[0]) ||
+      ![yaw, pitch, roll].every(v => Number.isFinite(v) && Math.abs(v) < 90) ||
+      !["symmetric", "snap", "settle"].includes(timing))
       throw RangeError("invalid studio tilt");
+    const curve = timing === "symmetric" ? OilVideo.velocityCurve : OilVideo.ease[timing];
+    const progress = (time, [a, b]) => curve((time - a) / (b - a));
     return time => {
-      if (time >= b && time <= c) return { yaw: 0, pitch: 0, roll: 0 };
-      const weight = time < b ? OilVideo.velocityCurve((b - time) / (b - a))
-        : OilVideo.velocityCurve((time - c) / (d - c));
+      let weight;
+      if (enter && time < enter[1]) weight = 1 - progress(time, enter);
+      else if (exit && time > exit[0]) weight = progress(time, exit);
+      else return { yaw: 0, pitch: 0, roll: 0 };
       return { yaw: yaw * weight, pitch: pitch * weight, roll: roll * weight };
     };
   }

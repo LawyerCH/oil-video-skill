@@ -145,7 +145,9 @@
         for (const Y of [y, y + h]) box(X - 10, Y - 10, 20, 20, accent);
       c.restore();
     }
-    function alignment(host, { opacity = 1, extension, color = accent, handle = 12 } = {}) {
+    function alignment(host, { opacity = 1, extension, color = accent, handle = 12,
+      lineColor = "#647C9D55", handleFill = white } = {}) {
+      if (opacity === 0) return;
       const rect = hosts.get(host);
       if (!rect) throw Error("unknown guide host " + host);
       const { x, y, w, h, matrix, alpha } = rect;
@@ -158,20 +160,19 @@
       c.globalAlpha = alpha * OilVideo.clamp(opacity);
       trace?.record(host + "/guide", "guide", x, y, w, h, origin.multiply(matrix), c.globalAlpha, { host });
       // Only extend *outward*. Never cross the selected artwork or text.
-      const hair = "#647C9D55";
       for (const X of [x, x + w]) {
-        line(X, y - length, X, y, hair, stroke);
-        line(X, y + h, X, y + h + length, hair, stroke);
+        line(X, y - length, X, y, lineColor, stroke);
+        line(X, y + h, X, y + h + length, lineColor, stroke);
       }
       for (const Y of [y, y + h]) {
-        line(x - length, Y, x, Y, hair, stroke);
-        line(x + w, Y, x + w + length, Y, hair, stroke);
+        line(x - length, Y, x, Y, lineColor, stroke);
+        line(x + w, Y, x + w + length, Y, lineColor, stroke);
       }
       c.lineWidth = stroke;
       c.strokeStyle = color;
       c.strokeRect(x, y, w, h);
       for (const X of [x, x + w]) for (const Y of [y, y + h]) {
-        c.fillStyle = white;
+        c.fillStyle = handleFill;
         c.fillRect(X - r, Y - r, 2 * r, 2 * r);
         c.lineWidth = 2.5 / scale;
         c.strokeRect(X - r, Y - r, 2 * r, 2 * r);
@@ -179,10 +180,10 @@
       c.restore();
     }
     function typographyBeat(str, u, { key = "wordmark", size = 240, weight = 700,
-      color = ink, rise = 90, tracking = -.06, font = 'Arial, "PingFang SC", sans-serif' } = {}) {
+      color = ink, background = white, rise = 90, tracking = -.06, font = 'Arial, "PingFang SC", sans-serif' } = {}) {
       const rest = 1 - OilVideo.ease.snap(u);
       c.save();
-      c.fillStyle = white;
+      c.fillStyle = background;
       c.fillRect(-2 * width, -2 * height, 5 * width, 5 * height);
       c.letterSpacing = size * tracking + "px";
       text(str, width / 2 - size * tracking / 2, height / 2 + rise * rest,
