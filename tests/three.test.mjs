@@ -108,3 +108,75 @@ test("3d render fails loudly when a local texture is corrupt", t => {
   assert.equal(result.ok, false);
   assert.match(result.errors.join("\n"), /cannot decode local texture: ui/);
 });
+
+test("3d canvasScreen redraws WebGL2 bytes on arbitrary seeks to 300s under every preset", async t => {
+  const dir = scaffold(t);
+  writeFileSync(join(dir, "film.js"), `
+    const preset = new URLSearchParams(location.search).get("preset");
+    OilVideo.three.mount({
+      duration: 300, preset, track: OilVideo.three.rail([[0, 0, 0, 6]]),
+      setup({ canvasScreen, glassCard, pedestal, pillarGroup, ringLayout, hud, lights, scene }) {
+        const panel = canvasScreen({
+          width: 3, pxW: 600, pxH: 300,
+          draw({ ctx, text, rect, palette }, w, h, t) {
+            window.sampled = t;
+            rect(0, 0, w, h, t === 300 ? "#ee3322" : palette.base);
+            text(t.toFixed(4), 22, 90, 58);
+            rect(20, 230, 550 * t / 300, 30, palette.accent, 5);
+            // Deliberately leak transform, clip and alpha to challenge the next draw.
+            ctx.translate(100, 100);
+            ctx.globalAlpha = .1;
+            ctx.clip();
+          },
+        });
+        const cards = [glassCard({ width: .25 }), glassCard({ width: .25 })];
+        ringLayout(cards, 1.75, Math.PI / 2);
+        pedestal({ radius: 1.5 }).position.y = -1.45;
+        const bars = pillarGroup({ heights: [.2, .3, .4, .23], columns: 2 });
+        bars.position.y = -1.36;
+        hud(({ rect }) => rect(0, 0, 40, 40, "#ff00ff"));
+        window.studioInfo = [preset, lights.key.color.getHex(), lights.rim.color.getHex(),
+          scene.environment.image.getContext("2d").getImageData(0, 0, 1, 1).data.join(","),
+          panel.children[0].material.map.colorSpace];
+        return () => {};
+      },
+    });`);
+  const errors = [];
+  const browser = await launch(errors);
+  t.after(browser.close);
+  const samples = [];
+  for (const preset of ["obsidian-studio", "gallery-light", "cobalt-lab", "warm-atelier"]) {
+    const url = new URL("file://" + join(dir, "index.html") + "?render=1&ratio=1:1&preset=" + preset);
+    await browser.call("Page.navigate", { url: url.href });
+    for (let i = 0; i < 120 && !await browser.evaluate(
+      "window.studioInfo?.[0] === " + JSON.stringify(preset)); i++) await wait(50);
+    const result = await browser.evaluate(`assetsReady.then(() => {
+      const canvas = document.querySelector("canvas"), gl = canvas.getContext("webgl2");
+      const { width, height } = canvas;
+      function frame(t) {
+        draw(t);
+        if (sampled !== t) throw Error("wrong slot time " + sampled);
+        const data = new Uint8Array(width * height * 4);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        return data;
+      }
+      const times = [0, .013, 146.75, 300 - 1/60, 300];
+      const refs = times.map(frame);
+      for (const i of [4, 2, 1, 0, 3, 2, 4]) {
+        const data = frame(times[i]);
+        const mismatch = data.findIndex((v, j) => v !== refs[i][j]);
+        if (mismatch !== -1) throw Error("RGBA mismatch at " + times[i] + " byte " + mismatch);
+      }
+      const center = (height / 2 * width + width / 2) * 4;
+      if (refs[4][center] - refs[0][center] < 130) throw Error("stale screen texture");
+      if (!refs[1].some((v, j) => v !== refs[0][j])) throw Error("missing subframe change");
+      const top = ((height - 10) * width + 10) * 4;
+      return [studioInfo, gl.getError(), [...refs[4].slice(top, top + 3)], refs[0].slice(0, 3).join(",")];
+    })`);
+    const [[name, key, rim, wall, encoding], error, hudPixel, background] = result;
+    assert.deepEqual([name, encoding, error, hudPixel], [preset, "srgb", 0, [255, 0, 255]]);
+    samples.push([key, rim, wall, background]);
+  }
+  for (const i of [0, 1, 2, 3]) assert.equal(new Set(samples.map(row => row[i])).size, 4);
+  assert.deepEqual(errors, []);
+});

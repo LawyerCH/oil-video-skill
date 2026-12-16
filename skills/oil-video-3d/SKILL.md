@@ -1,6 +1,6 @@
 ---
 name: oil-video-3d
-description: 用本地 Three.js 制作产品结构拆解、真实界面贴屏和概念展示片。按绝对时间编排镜组、材质反光和音画节点，支持多画幅、逐段慢放与 60 fps 带声导出。
+description: 用本地 Three.js 制作动态软件界面、产品拆解、数据地形、空间拓扑和品牌雕塑短片。按绝对时间编排镜组、材质反光和音画节点，支持多画幅、逐段慢放与 60 fps 带声导出。
 ---
 
 # Oil Video · Three.js 3D
@@ -28,7 +28,71 @@ node scripts/serve.mjs /tmp/lens --watch
 
 让相邻镜使用不同的空间关系。先沿边掠过再过轴拉开，沿光轴拆层后以近景遮挡接特写，最后给标题留出负空间。横屏将拆件斜排，竖屏改滚转角和距离，短边决定取景范围。
 
-## ③ 搭台，慢放，带声导出
+## ③ 选影棚和空间动作
+
+把 `preset` 写在 `mount` 顶层，每次建场选一套。它同时决定背景、全景反射灯箱、半球光、主光和轮廓光。用同一件拉丝银模型轮换试光，先看边缘能否从背景分离，再调 `lighting: { key: 2, rim: 3, fill: .55 }` 中需要覆盖的强度。
+
+| preset | 光色和适用场景 |
+| --- | --- |
+| `obsidian-studio`（默认） | 炭黑底，左上暖白主光，右后冷白轮廓，适合镜组和精密金属 |
+| `gallery-light` | 浅灰渐变，右上大面积柔光，深色反射条勾出浅色模型，适合卡片与空间架构 |
+| `cobalt-lab` | 深蓝底，左前冷白光，青色侧逆光，适合仪表盘与发光曲线 |
+| `warm-atelier` | 琥珀渐变，右上金色主光，左后橙光，适合雕塑和片名 |
+
+按叙事选择空间关系。下列机位用度，具体距离取决于主物尺寸。
+
+| 主题 | 构件与镜头 | 声音落点 |
+| --- | --- | --- |
+| 软件界面 | 65° 掠过屏边，转回 0° 读动态代码，把光标和选区一起画进屏幕 | 侧移配 slide，正读时 click |
+| 硬件拆解 | [IRIS](examples/iris/film.js) 用近距离斜切刻度，过轴后沿 Z 展开子件，再推到中心孔 | 展开配 whoosh，合拢帧落低频 |
+| 数据地形 | [FLUX](examples/flux/film.js) 让曲线和柱群共用样本，末段升到 24° 拉远。多行地形可升到 60° 读分布 | 用稀疏短音标记采样，峰值配 tone |
+| 工作流拓扑 | `ringLayout` 环排玻璃节点，另用 TubeGeometry 连线。同步移动相机目标 Z 和节点高亮，穿过圆心后回望全局 | 流入和流出给相反声像 |
+| 品牌雕塑 | 底座托起自建曲面，低机位从侧后绕到正前，抬高目标 Y 给下方片名腾位置，HUD 淡入 | 轮廓亮起配 sheen，片名落稳留尾音 |
+
+## ④ 组合 3D 构件和动态内容
+
+[脚手架](starter.js) 根据字幕时段更新同一块屏幕。Component 负责尺寸、厚度和空间变换，Slot 是接收绝对秒数的同步绘制函数。在 `setup` 里一次性建模，返回值每次按 t 重算姿态。随后引擎清空各画布的像素和绘图状态、运行各自的 draw、上传 sRGB 纹理、渲染场景，最后合成 HUD。下面的 film.js 可以直接运行。
+
+```js
+const { mount, rail, phase } = OilVideo.three;
+mount({
+  duration: 5, preset: "gallery-light",
+  track: rail([[0, 53, 13, 6, -7], [1.6, 0, 0, 5], [5, 0, 0, 4.8]]),
+  events: [{ type: "slide", t: .45 }, { type: "click", t: 1.6 }],
+  setup({ canvasScreen, hud }) {
+    const panel = canvasScreen({
+      width: 2.75, height: 1.375, pxW: 1440, pxH: 720,
+      edge: .055, depth: .12, glass: true,
+      draw({ text, rect, palette: p }, w, h, t) {
+        const u = phase(t, 1.6, 4);
+        rect(0, 0, w, h, p.base);
+        text("导入素材", 100, 144, 60, { color: p.muted });
+        text(Math.round(100 * u) + "%", 90, 346, 156);
+        rect(100, 530, w - 200, 28, p.line, 14);
+        rect(100, 530, (w - 200) * u, 28, p.accent, 14);
+      },
+    });
+    hud(({ ctx, text, rect, palette }, w, h, t) => {
+      ctx.globalAlpha = .92 * phase(t, 4, 4.4);
+      rect(w / 2 - 110, h - 100, 220, 64, palette.panel, 32);
+      text("已完成", w / 2, h - 68, 32, { align: "center" });
+    });
+    return t => {
+      panel.position.y = -.18 * (1 - phase(t, 0, 1.6));
+    };
+  },
+});
+```
+
+- `canvasScreen` 返回金属框 Mesh，局部 +Z 为正面。默认宽 3，像素 1440 × 810，省略 height 时按像素比例推算。显式宽高与像素比例保持一致。玻璃是低透明度清漆反射层，`glass: false` 便于核对原色。屏幕越斜，正读段越需要给足时间。
+- `ui.ctx` 是原生 2D 上下文。色板有 base、panel、ink、muted、accent、line。`text(value,x,y,size,{ color,weight,align,family,maxWidth })` 以中线定位，代码可设 monospace。`rect(x,y,w,h,color,radius)` 画实心圆角矩形。按最终投影检查最小字号。用 t 求出可见字符数、选区和图表进度，所有依赖素材提前载入。逐帧追加内容、异步回调或读取上一次姿态都会破坏倒拖一致性。
+- `hud(draw)` 沿用相同签名，w、h 为输出像素。它在镜头外按正交投影覆盖全画面，适合短标题和单位。用 globalAlpha 软入软出，正文跟随场景时放到屏幕上。
+- `glassCard({ width, height, depth, radius, color, opacity })` 返回带倒角的透明 Mesh。`ringLayout(items, radius, angle)` 按弧度重排同一父级的物体，保留 Y，正面朝外，从 +Z 向 +X 环绕。每帧可传 `t * .3` 计算公转。
+- `pillarGroup({ heights: [.3,.8,.5,1], columns: 2, size: .25, gap: .06, color: 0x87bafc })` 按行排布，默认单行，底部 Y=0。用 `group.children[i].scale.y = heights[i] * phase(t, a, b)` 锚定底部生长。柱子共用材质，突出单柱时单独换材质。
+- `pedestal({ radius: 2, height: .18, color: 0x344360 })` 返回顶面位于 Y=0 的圆台，反射来自影棚环境。接触阴影可参照 FLUX 的径向渐变。屏幕、玻璃卡、柱群和底座都接受可选 parent，默认加入 scene。
+
+## ⑤ 贴真实截图，慢放，带声导出
+
 
 动作和声音都在 film.js。下例用真实截图替换脚手架字屏，示范由倾斜到正读。将图片放到上一步约定的位置。
 
@@ -56,6 +120,7 @@ mount({
 - `events` 用秒，`sfxEvents` 可用 `OilVideo.sfx` 的 atFrame。让滑音跟随位移，咬合声贴合落位帧。用 `beatPlan` 和 `bgm` 安排配乐呼吸。四倍慢放为静音检查片，回到原速听接点。
 
 ```sh
+node scripts/render.mjs skills/oil-video-3d/examples/flux --sheet --strict --out /tmp/proof/flux/grid.jpg
 P=skills/oil-video-3d/examples/iris
 node scripts/render.mjs "$P" --sheet --strict --out /tmp/proof/wide/grid.jpg
 node scripts/render.mjs "$P" --ratio 9:16 --sheet --strict --out /tmp/proof/tall/grid.jpg
