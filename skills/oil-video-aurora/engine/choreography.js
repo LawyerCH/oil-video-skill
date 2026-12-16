@@ -383,10 +383,94 @@
     s.layer({scale:k,y:dy},()=>paint(key));
   };
 
-  // The wave is centred on the beat. Its position and velocity agree on
-  // both sides, even when the new subject has a different local clock.
+  // Each join owns the tail of the preceding shot and the head of this
+  // one. Only the current painter runs, even at fractional shutter times.
+  const {min,sin,cos,PI} = Math;
+  const hash = i => { const v = sin(77.123*i)*43758.5453; return v-Math.floor(v); };
+  const joins = {
+    wave(s, paint, before, phase, power, color) {
+      s.layer({ alpha: 1 - power, y: (before ? 1 : -1) * power * .118 * s.d,
+        scale: 1 + (before ? -.09 : .12) * power }, paint);
+      const x = s.w * (1.65 * phase - .325);
+      s.glow(x, s.h * (.78 - .56 * phase), s.w * 1.16, s.h * .83, color, .64 * power);
+      s.glow(x + .48*s.d, s.h * .34, s.w * .82, s.h * .7, s.colors.at(-1), .52 * power);
+      s.ctx.save();
+      s.ctx.translate(x, s.h * (.91 - .82 * phase));
+      s.ctx.rotate(-.38);
+      s.glow(0, 0, s.w * 1.21, s.d * .24, color, .59 * power);
+      s.glow(.23*s.d, 0, s.w * .8, s.d * .068, "#DBFFF9", .21 * power);
+      s.ctx.restore();
+    },
+    rack(s, paint, before, phase, power, color) {
+      s.layer({ alpha: 1 - power, blur: .034*s.d*power, scale: 1 + .12*power }, paint);
+      s.glow(.5*s.w, s.h*(.68-.48*phase), s.w, .39*s.d, color, .26*power);
+    },
+    pan(s, paint, before, phase, power, color) {
+      // A close vertical mullion crosses faster than the recessed print.
+      const x = (1.3 - 1.6*phase)*s.w;
+      s.layer({ alpha: 1-power**6, x: (before ? 1 : -1)*s.w*power, blur: .008*s.d*power }, paint);
+      s.glow(x, .5*s.h, .14*s.d, s.h, color, .25*power);
+      s.glow(x, .5*s.h, .004*s.d, .68*s.h, color, .74*power);
+    },
+    slit(s, paint, before, phase, power, color) {
+      const h = s.h*(1-power);
+      if (h > 0) s.layer({clip:{x:s.w/2,y:s.h/2,w:s.w,h}}, paint);
+      for (const y of [(s.h-h)/2, (s.h+h)/2]) {
+        s.glow(.5*s.w, y, .63*s.w, .05*s.d, color, .2*power);
+        s.glow(.5*s.w, y, .44*s.w, .003*s.d, color, .52*power);
+      }
+    },
+    iris(s, paint, before, phase, power, color) {
+      const {ctx:c,w,h,d} = s;
+      const r = .5*Math.hypot(w,h)*(1-power);
+      c.save();
+      try {
+        c.beginPath();
+        c.arc(w/2,h/2,r,0,2*PI);
+        c.clip();
+        if (r > 0) paint();
+      } finally { c.restore(); }
+      c.save();
+      c.strokeStyle = color;
+      c.globalAlpha *= .72*power;
+      c.lineWidth = .002*d;
+      c.beginPath();
+      c.arc(w/2,h/2,r,0,2*PI);
+      c.stroke();
+      c.restore();
+      s.glow(w/2,h/2,.22*d,.22*d,color,.55*power**4);
+    },
+    dive(s, paint, before, phase, power, color) {
+      s.layer({ scale: 1 + (before ? -.46 : .72)*power, alpha: 1-power**3 }, paint);
+      const {ctx:c,w,h,d} = s;
+      c.save();
+      c.translate(w/2,h/2);
+      c.strokeStyle = color;
+      c.lineWidth = .0016*d;
+      for (let i=0; i<96; i++) {
+        const a = 2*PI*hash(i+1), r = d*(.04+hash(i+101))*(.25+phase**2*1.8);
+        c.globalAlpha = power*(.15+.62*hash(i+201));
+        c.beginPath();
+        c.moveTo(r*cos(a),r*sin(a));
+        c.lineTo(r*(1+.5*power)*cos(a),r*(1+.5*power)*sin(a));
+        c.stroke();
+      }
+      c.restore();
+      s.glow(w/2,h/2,.52*d,.52*d,color,.31*power);
+    },
+  };
+
   O.lightSequence = (beats, fps = 60) => {
     if (!Array.isArray(beats) || !beats.length || !Number.isSafeInteger(fps) || fps < 1) throw RangeError("invalid light sequence");
+    const links = beats.map(({ join, relay, wash, light, frames }, i) => {
+      const kind = join ?? (relay ? "relay" : "wave");
+      if (typeof kind !== "string" || (kind !== "relay" && !Object.hasOwn(joins,kind)) ||
+          (relay && kind !== "relay") || (light != null && !/^#[a-f0-9]{6}$/i.test(light)))
+        throw RangeError("invalid light join " + i);
+      if (!i || kind === "relay") return null;
+      return { apply: joins[kind], light,
+        span: min(wash ?? .32, frames/(2*fps), beats[i-1].frames/(2*fps)) };
+    });
     return { scenes: beats.map(({ frames, key, title, plate, draw, ...shot }, i) => {
       const duration = frames / fps;
       if (!Number.isSafeInteger(frames) || frames < 1 || [title, plate, draw].filter(Boolean).length !== 1 ||
@@ -396,29 +480,14 @@
       const paint = draw ?? (s => (title ? O.opticalBeat : O.opticalStage)(s, {
         ...(title ?? plate), key, duration,
       }));
-      function span(j) {
-        if (!j || j >= beats.length || beats[j].relay) return 0;
-        return Math.min(beats[j].wash ?? .32, beats[j].frames / fps / 2, beats[j-1].frames / fps / 2);
-      }
-      const enter = span(i), exit = span(i + 1);
+      const enter = links[i], exit = links[i+1];
       return { ...shot, duration, transition: "continuous", world: "aurora", still: shot.still ?? !shot.camera,
         draw(s, t, u) {
-          const before = enter && t < enter, after = exit && duration - t < exit;
-          if (!before && !after) return paint(s, t, u);
-          const phase = O.clamp(.5 + .5 * (before ? t / enter : (t - duration) / exit));
-          const power = Math.sin(Math.PI * phase) ** 2;
-          s.layer({ alpha: 1 - power, y: (before ? 1 : -1) * power * .118 * s.d,
-            scale: 1 + (before ? -.09 : .12) * power }, () => paint(s, t, u));
-          const x = s.w * (1.65 * phase - .325);
-          const color = beats[before ? i : i+1].light ?? s.colors[0];
-          s.glow(x, s.h * (.78 - .56 * phase), s.w * 1.16, s.h * .83, color, .64 * power);
-          s.glow(x + .48*s.d, s.h * .34, s.w * .82, s.h * .7, s.colors.at(-1), .52 * power);
-          s.ctx.save();
-          s.ctx.translate(x, s.h * (.91 - .82 * phase));
-          s.ctx.rotate(-.38);
-          s.glow(0, 0, s.w * 1.21, s.d * .24, color, .59 * power);
-          s.glow(.23*s.d, 0, s.w * .8, s.d * .068, "#DBFFF9", .21 * power);
-          s.ctx.restore();
+          const before = !!enter && t < enter.span;
+          if (!before && (!exit || duration-t >= exit.span)) return paint(s,t,u);
+          const link = before ? enter : exit;
+          const phase = O.clamp(.5 + .5*(before ? t : t-duration)/link.span);
+          link.apply(s, () => paint(s,t,u), before, phase, sin(PI*phase)**2, link.light ?? s.colors[0]);
         } };
     }) };
   };

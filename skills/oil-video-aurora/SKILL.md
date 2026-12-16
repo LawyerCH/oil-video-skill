@@ -32,20 +32,38 @@ node scripts/serve.mjs "$film" --watch
 
 ## ③ 编排光学镜头，慢放验收，带声导出
 
-优先使用 `OilVideo.lightSequence(beats)`。每拍给整数 frames，选择 draw、title 或 plate。让极光和尘埃沿全片绝对时间推进。同一空间里，用光浪遮住物件交接，用连续形变保留同一物件。所有动作和声音登记在 film.js，等待 assetsReady 后按绝对秒采样。
+优先使用 `OilVideo.lightSequence(beats)`。每拍给整数 frames，选择 draw、title 或 plate。让极光和尘埃沿全片绝对时间推进。先找下一拍还看得见的物件或亮边，再决定相机怎么走。所有动作和声音登记在 film.js，等待 assetsReady 后按绝对秒采样。
 
 ```js
 const beats = [
   { frames: 90, draw: opening },
-  { frames: 120, draw: product, wash: .32, light: "#50E9D7", accent: true },
-  { frames: 60, draw: product, relay: true },
+  { frames: 120, draw: product, join: "dive", wash: .28, light: "#50E9D7", accent: true },
+  { frames: 60, draw: product, join: "relay" },
 ];
 OilVideo.mount({ ...OilVideo.lightSequence(beats), ratio: "9:16", images,
   aurora: { strength: .34 }, dust: { density: 86 }, bloom: { strength: .105, threshold: .63 } });
 ```
 
-- **极光光浪过桥**。入镜拍的 `wash` 表示切点每侧的秒数，默认各 .32 秒，短拍收至半拍。上一件向上退远，下一件从下方滑入，亮带峰值覆盖交接。用 `light` 选主色，bloom 控制光晕。节奏需要明确断句时再用 `opticalSequence`，为硬切提供 world、intent 与锚点，隔离快门。
-- **连续空间形变**。给接力拍设置 `relay:true`，两拍共用绘制函数、相机轨迹和 `s.at`。示例 10.5–11.95 秒按相同点编号把热流折成门框，保留速度和受光方向。镜内时间 `t` 会在拍头清零，用它安排局部动作。
+### 逐个切点选择接法
+
+在**入镜拍**写 `join`，`wash` 是切点每侧的秒数，默认 .32，最多取前后两拍各自时长的一半。比如第 04 拍从 4.30 秒开始，`wash:.28` 的穿行覆盖 4.02–4.58 秒。两侧共用同一条相位曲线，每个采样只调用所在拍的画法。`light` 取六位十六进制色，默认沿用场景首色。旧片省略 `join` 仍走 `wave`，新片建议逐处标明。
+
+| join | 画面关系和动作 | 图鉴里的落点 |
+| --- | --- | --- |
+| `rack` | 切换焦面，前景失焦溶入散射光，新字在近处回清 | 日出 → 潮汐 |
+| `dive` | 沿纵深加速，近点拉成长迹，远处物件继续放大 | 潮汐球 → 星盘 |
+| `pan` | 相机横移，近处竖向亮边越过画心，两侧作品依次出入画 | 星盘 → 青瓷 |
+| `wave` | 斜向光浪上下交接，用在色温或段落转折 | 静水 → 暖色字拍 |
+| `slit` | 上下遮片合成一条水平亮线，再从中间打开 | 金色弧光 → 熔岩图表 |
+| `iris` | 圆形视野收成一点再打开，周围留出暗场 | 折叠门 → 品牌 |
+| `relay` | 原位延续，交给镜内绘制共享物件，不占用 wash 时间 | 字下长出球面、曲线抽丝、丝束折框、门面显影 |
+
+**连续形变**也可写 `relay:true`。两拍的局部时间 `t` 分别计时，共享物件按 `s.at` 计算。示例 02–03 拍共用 `flow`，前拍用 `cameraOffset:-.8` 对齐球面相机。07 拍末先让热流从图表升起，08–09 拍按相同编号把点束折成框，10 拍在框内显出原作。检查切点前后一个采样的中心、大小、速度和受光，留意局部时钟归零带来的跳动。
+
+**连看三拍，再回看全片**。分镜先记每次留下的轮廓、移动轴、速度峰值与读图停顿。如果相邻两次都是整窗退场再入场，挑一处让内容留在原位生长，或沿一个明确的空间方向穿过去。换色或改角度仍算同一手法。连续使用 relay 时也要逐拍看物件具体做了什么。静音看运动，开声核对到达点和音乐重拍，慢放复查遮片边缘、字形叠影和切点两侧。
+
+### 画面与声音
+
 - **真实物料入场**。保留截图信息与布局，容器、光影、色温和聚焦跟随极光。示例第 04、07 拍用 `s.frame({src:"page",glass:.94,edgeLight:.92,ambient:"#50E9D7",spill:.39,scan:{at:.1,duration:1.2,gain:.12},tint:.14,exposure:.82,falloff:.32,focus:.45})`。玻璃边框托住原图，环境色染亮近侧，反光延伸到外部。白底先压曝光并收暗焦外，再减小 aperture 让细字回清。用 zoom、panY 从图表近景拉回全页。
 
 - **暗场和光学**。从近黑 `#020205`、冷青轮廓和一处暖色高光试起。先让主体遮住背光，再用窄亮线交代边缘，最后叠宽而淡的辉光。Canvas 画底片，WebGL2 在线性光中合成曝光和高光。可从 `bloom: {strength: .105, threshold: .63}`、`shutter: {angle: 126, taps: 7}` 起步。小字发灰时先抬高阈值，再看背景是否需要降亮度。

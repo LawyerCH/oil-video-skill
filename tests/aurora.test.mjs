@@ -37,7 +37,7 @@ test("Aurora watch preview reproduces unordered WebGL2 frames and isolates cuts"
   const data = await browser.evaluate(`assetsReady.then(() => {
     const canvas = document.querySelector("canvas");
     const gl = canvas.getContext("webgl2");
-    const frames = [0, 132, 213, 257, 258, 675, 716, 717, 880];
+    const frames = [0, 132, 213, 257, 258, 675, 716, 717, 880, 84, 374, 375, 441, 519, 630, 801, 810];
     function pixels(n) {
       draw(n / 60);
       if (frameTrace.taps.some(t => t.world !== frameTrace.world)) throw Error("mixed cut " + n);
@@ -47,7 +47,7 @@ test("Aurora watch preview reproduces unordered WebGL2 frames and isolates cuts"
       return bytes;
     }
     const refs = frames.map(pixels);
-    for (const i of [4, 0, 6, 3, 8, 2, 5, 1, 7]) {
+    for (const i of [4, 0, 6, 3, 8, 2, 5, 1, 7, 16, 9, 11, 14, 13, 10, 15, 12]) {
       const actual = pixels(frames[i]);
       for (let j = 0; j < actual.length; j++)
         if (actual[j] !== refs[i][j]) throw Error("RGBA mismatch at F" + frames[i] + " byte " + j);
@@ -58,6 +58,8 @@ test("Aurora watch preview reproduces unordered WebGL2 frames and isolates cuts"
   })`);
   assert.deepEqual(errors, []);
   assert.deepEqual(data, ["WebGL2", "aurora-pulse", board.beats.map(b => b.startFrame), 7]);
+  const joins = await browser.evaluate(`beats.slice(1).map(b => b.join ?? (b.relay ? "relay" : "wave"))`);
+  assert.deepEqual(joins, ["rack", "relay", "dive", "pan", "wave", "slit", "relay", "relay", "relay", "iris"]);
   await assert.rejects(browser.evaluate('OilVideo.lens({getContext:()=>null})'), /WebGL2 unavailable/);
 });
 
