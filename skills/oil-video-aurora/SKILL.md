@@ -5,7 +5,7 @@ description: 为 AI 产品发布、数据演示和交互流程制作流动暗幕
 
 # Oil Video Aurora · 深色极光
 
-从 [Aurora Studio 旗舰分镜](examples/aurora-studio/storyboard.md) 和 [film.js](examples/aurora-studio/film.js) 开始。15 秒讲清一句话如何变成可发布的界面。外层决定材质和镜头，内层只画业务状态。替换提问、选项、数据与截图，就能迁移到语音助手、分析工具或开发工作台。
+按题材挑选 3–4 种光学 join，构图与节奏自定，不必照抄示例 7 镜结构。参考 [Aurora Studio](examples/aurora-studio/film.js) 与 [Optical Gallery](examples/optical-gallery/film.js) 了解外层材质镜头与内层业务状态的分层方式。
 
 沿用[根 Skill](../../SKILL.md) 的审阅和交付流程，需要支持 WebGL2 的 Chrome。以下命令从仓库根目录执行。
 
@@ -44,7 +44,7 @@ function metric(s,t) {
 }
 ```
 
-`s.glassSlot` 为 s.frame 预设磨砂边框、受光边缘、环境反光、扫光和阅读焦面。回调同步画在独立 Canvas 上，按两倍分辨率取样，长边上限 4096。纹理跟随三维投影与景深，再由 WebGL2 合成曝光。外框 x、y 是中心，rect 是扣除 pad 后的局部区域，左上角为 (0,0)。回调使用逻辑像素，无需自行缩放。返回的映射函数把局部点 [x,y] 投影到外层，适合对齐触点。
+`s.glassSlot` 为 s.frame 预设磨砂边框、受光边缘、环境反光、扫光和阅读焦面，默认宽度按画幅自适应 `min(.84*s.w, 1.35*s.d)`、高度 `min(.72*s.h, w*.625)`，并按 `key + 尺寸` 复用离屏画布避免长片逐帧分配。需要暖色、浅色或品牌自定义 Slot 配色时，传 `palette: { white, muted, accent, ink, surface, inputBg, pillBg, rowBg }` 覆盖默认色板。回调同步画在独立 Canvas 上，按两倍分辨率取样，长边上限 4096。纹理跟随三维投影与景深，再由 WebGL2 合成曝光。外框 x、y 是中心，rect 是扣除 pad 后的局部区域，左上角为 (0,0)。回调使用逻辑像素，无需自行缩放。返回的映射函数把局部点 [x,y] 投影到外层，适合对齐触点。
 
 | 内容 | 调用和取值 |
 | --- | --- |
@@ -69,6 +69,18 @@ function metric(s,t) {
 | rack | 焦面散开再回清 | 从数据回到发布键 |
 | iris | 收成圆点再打开 | 落版 |
 | relay | 保留同一个物件、轨迹和焦面，省去遮片 | 见[连续镜头示例](examples/optical-gallery/film.js)的节点读数 |
+
+### 构图多样性（避免整片「上标题 + 中卡 + 下编号」）
+
+同一支片或同系列多支片应交替使用不同构图，防止镜头趋同：
+
+| 构图 | 布局要点 | 适用拍型 |
+| --- | --- | --- |
+| 偏置大字 + 小卡 | 左侧大号 `kineticText`（`align: "left"`），右侧偏置 `glassSlot` 实时指标或状态 | 功能亮点、数据结论 |
+| 全屏截图出血 | `s.frame({ src, w: s.w, h: s.h, bleed: true, zoom, panY })` 局部微距推扫 | 产品界面细节展示 |
+| 双卡对位 | 两张 `glassSlot` 左右或上下错位透视（反向 `yaw`），用 `ambient` 区分对比项 | 前后对比、双端协同 |
+| 纯字拍 / 粒子拍 | 仅 `opticalBeat` 或 `s.points` 占据主画幅，不强加玻璃卡片 | 章节开场、核心观点、落版 |
+| 居中玻璃卡 | 大占比横/竖卡（横屏高 60–72%），顶部标题留足 `≥ 6%` 安全边距 | 交互演示、核心面板 |
 
 relay 也可写 relay:true。绝对时间 s.at 穿过拍界，局部 t 会归零。相机跨拍用 cameraOffset 对齐。按编号和时间独立推导每颗点的位置；用同一规则处理手势、字幕与控件，确保从 300 秒附近回跳仍可逐像素复现。扫光默认使用局部 t，跨拍延续时调整 scan.at 或设 scan:false。
 

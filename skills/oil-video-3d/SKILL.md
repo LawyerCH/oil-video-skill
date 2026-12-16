@@ -56,7 +56,7 @@ node scripts/serve.mjs /tmp/lens --watch
 ```js
 const { mount, rail, phase } = OilVideo.three;
 mount({
-  duration: 5, preset: "gallery-light",
+  duration: 5, preset: "gallery-light", accent: "#2563EB",
   track: rail([[0, 53, 13, 6, -7], [1.6, 0, 0, 5], [5, 0, 0, 4.8]]),
   events: [{ type: "slide", t: .45 }, { type: "click", t: 1.6 }],
   setup({ canvasScreen, hud }) {
@@ -84,8 +84,8 @@ mount({
 });
 ```
 
-- `canvasScreen` 返回金属框 Mesh，局部 +Z 为正面。默认宽 3，像素 1440 × 810，省略 height 时按像素比例推算。显式宽高与像素比例保持一致。玻璃是低透明度清漆反射层，`glass: false` 便于核对原色。屏幕越斜，正读段越需要给足时间。
-- `ui.ctx` 是原生 2D 上下文。色板有 base、panel、ink、muted、accent、line。`text(value,x,y,size,{ color,weight,align,family,maxWidth })` 以中线定位，代码可设 monospace。`rect(x,y,w,h,color,radius)` 画实心圆角矩形。按最终投影检查最小字号。用 t 求出可见字符数、选区和图表进度，所有依赖素材提前载入。逐帧追加内容、异步回调或读取上一次姿态都会破坏倒拖一致性。
+- `canvasScreen` 返回金属框 Mesh，局部 +Z 为正面。默认宽 3，像素 1440 × 810，省略 height 时按像素比例推算。显式宽高与像素比例保持一致。玻璃是低透明度清漆反射层，`glass: false` 便于核对原色。屏幕越斜，正读段越需要给足时间。**长片性能约定**：每帧渲染会自动跳过 `visible = false`（或其祖先不可见）的 `canvasScreen` 与 `hud`，不出镜的屏直接设 `visible = false` 即可省去重绘与纹理上传。
+- `ui.ctx` 是原生 2D 上下文。屏面色板 `ui.palette`（`base / panel / ink / muted / accent / line`）默认随 `preset` 影棚自动协调配色，可在 `mount({ accent, palette })` 全局覆盖，或在单个 `canvasScreen({ palette })` 局部覆盖。`text(value,x,y,size,{ color,weight,align,family,maxWidth })` 以中线定位，默认使用 Geist / Helvetica Neue / HarmonyOS Sans SC / PingFang SC 字体栈，代码可设 monospace。`rect(x,y,w,h,color,radius)` 画实心圆角矩形。按最终投影检查最小字号。用 t 求出可见字符数、选区和图表进度，所有依赖素材提前载入。逐帧追加内容、异步回调或读取上一次姿态都会破坏倒拖一致性。
 - `hud(draw)` 沿用相同签名，w、h 为输出像素。它在镜头外按正交投影覆盖全画面，适合短标题和单位。用 globalAlpha 软入软出，正文跟随场景时放到屏幕上。
 - `glassCard({ width, height, depth, radius, color, opacity })` 返回带倒角的透明 Mesh。`ringLayout(items, radius, angle)` 按弧度重排同一父级的物体，保留 Y，正面朝外，从 +Z 向 +X 环绕。每帧可传 `t * .3` 计算公转。
 - `pillarGroup({ heights: [.3,.8,.5,1], columns: 2, size: .25, gap: .06, color: 0x87bafc })` 按行排布，默认单行，底部 Y=0。用 `group.children[i].scale.y = heights[i] * phase(t, a, b)` 锚定底部生长。柱子共用材质，突出单柱时单独换材质。
@@ -115,9 +115,9 @@ mount({
 
 - `setup` 在字体和贴图就绪后运行一次。用 `mesh(geometry, material(color, metalness, roughness), parent)` 搭建层级，parent 默认 scene。环境灯箱提供反射，`lights.key` 打出主体亮边，`lights.rim` 勾轮廓。银边可从 .89、.23 起调，消光握柄提高粗糙度。用少量倒角接住高光。
 - `screen(map, width, edge, depth)` 保留原比例和 sRGB，发光面与金属边框分材质。先调边框反射与倾角，让阅读段正对相机。小字可推近到局部，避免拉伸或重绘原图。
-- `rail` 每行依次是秒、方位角、仰角、距离、滚转角、目标 x/y/z，后三个目标值及滚转默认零，角度用度。距离按比例变化，关键位减速。持续运动时减少中间停点。正面为 +Z，Y 向上。
+- `rail(keys, { smooth, continuous })` 每行依次是秒、方位角、仰角、距离、滚转角、目标 x/y/z，后三个目标值及滚转默认零，角度用度。距离按比例变化，默认在关键位减速停稳；长片或穿越式连续运镜传 `{ smooth: "catmull" }` 或 `{ continuous: true }` 启用 Catmull-Rom 连续样条避免中间停顿。正面为 +Z，Y 向上。
 - 返回的函数每次按 t 赋绝对值。`phase(t, a, b)` 平滑地从 0 到 1。令 `u = phase(t, 1, 2) - phase(t, 3, 3.6)`，各件按 `part.position.z = home + gap * u` 展开、停留、合拢。用同一个 u 带动反光，给各层保留厚度。逐帧累加会造成倒拖差异。
-- `events` 用秒，`sfxEvents` 可用 `OilVideo.sfx` 的 atFrame。让滑音跟随位移，咬合声贴合落位帧。用 `beatPlan` 和 `bgm` 安排配乐呼吸。四倍慢放为静音检查片，回到原速听接点。
+- `events` 用秒，`sfxEvents` 可用 `OilVideo.sfx` 的 atFrame。让滑音跟随位移，咬合声贴合落位帧。用 `beatPlan` 和 `bgm` 安排配乐呼吸。拟音增益对齐根仓默认约定：纯拟音 `masterGain = .30`、带配乐或旁白 `mixedGain = .85`，显式传 `masterGain` 可固定两种模式。四倍慢放为静音检查片，回到原速听接点。
 
 ```sh
 node scripts/render.mjs skills/oil-video-3d/examples/flux --sheet --strict --out /tmp/proof/flux/grid.jpg

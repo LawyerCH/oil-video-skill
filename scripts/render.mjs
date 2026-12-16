@@ -5,7 +5,7 @@ import { audit, reviewNotes } from "./art.mjs";
 import { launch } from "./chrome.mjs";
 import { resolveSfx } from "./sfx-kit.mjs";
 import { auditAudio, auditSfx, loudnessReview } from "./sfx-audit.mjs";
-import { validate, synthPCM } from "./sound.mjs";
+import { validate, synthPCM, synthMaster } from "./sound.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, realpath, stat, rename, rm, mkdtemp } from "node:fs/promises";
 import { resolve, dirname, extname, join, sep, basename } from "node:path";
@@ -53,11 +53,20 @@ const {
     fps: { type: "string", default: "60" },
   },
 });
-const quick = options.slow != null || !!(options.range || options.beat || options.strip || options.compare || options["sample-fps"]);
 const fastSheet = options["fast-sheet"];
 if (fastSheet) options.sheet = true;
+const rangeSheet = !!(options.sheet && options.range && !options.strip && !options.compare &&
+  options.slow == null && !options.beat && !options["sample-fps"] && !options.export);
+const quick = !rangeSheet && (options.slow != null || !!(options.range || options.beat || options.strip || options.compare || options["sample-fps"]));
 const quickStrip = quick && (options.strip || options.sheet);
 const fps = Number(options.fps);
+function parseSheetRange(value) {
+  const [start, end, ...rest] = value.split("..");
+  if (rest.length || !start || !end || !(+start >= 0 && +end > +start && Number.isFinite(+end)))
+    throw Error("expected start..end in seconds");
+  return [+start, +end];
+}
+const sheetRange = rangeSheet ? parseSheetRange(options.range) : null;
 if (
   (options.slow != null && (!options.export || quickStrip || fps !== 60 ||
     !Number.isFinite(+options.slow) || +options.slow <= 0)) ||
@@ -70,7 +79,7 @@ if (
   (options.ratio && !Object.hasOwn(OilVideo.ratios, options.ratio))
 )
   throw Error(
-    "render.mjs project --sheet [--fast-sheet] | --export | --range a..b | --beat id [--slow factor --export] [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--theme name] [--fps 60] [--out path] [--report path.json]",
+    "render.mjs project --sheet [--range a..b] [--fast-sheet] | --export | --range a..b | --beat id [--slow factor --export] [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--theme name] [--fps 60] [--out path] [--report path.json]",
   );
 const quickDefault = options.compare ? "comparison" : quickStrip ? "strip.jpg" : options.export ? "clip.mp4" : "frames";
 const out = resolve(options.out || (quick ? quickDefault : options.sheet ? "grid.jpg" : "final.mp4"));
@@ -134,10 +143,12 @@ async function encode(evalJS, plan, locked) {
   const audio = join(staging, "mix.wav");
   const masterGain = (options.audio || report.bgm) ? plan.mixedGain ?? plan.masterGain : plan.masterGain;
   report.foleyGain = masterGain;
-  const effects = synthPCM({ ...plan, masterGain, loop: !!options.loop });
+  const { pcm: effects, trim: foleyTrim, windowTrims } = synthMaster({ ...plan, masterGain, loop: !!options.loop });
   const synth = ({ duration, events }) => synthPCM({ duration, bank: plan.bank, loop: !!options.loop,
     events: events.map(({ kind, at, x, db }) => ({ type: kind, t: at, pan: 2 * x - 1, gain: 10 ** (db / 20) })) });
   report.audio = mixAudio({ plan, options, effects, locked, synth, out: audio });
+  report.audio.trim = foleyTrim;
+  if (windowTrims.length > 1) report.audio.windowTrims = windowTrims;
   const apple = process.platform === "darwin" &&
     execFileSync("ffmpeg", ["-hide_banner", "-encoders"], { encoding: "utf8" }).includes("aac_at ");
   // Drop the encoder padding packet and trim the last packet to the movie timebase.
@@ -339,7 +350,13 @@ async function renderFull(evaluate) {
     : Object.values(OilVideo.ratios);
   if (!sizes.some(([w, h]) => width === w && height === h))
     throw Error("invalid canvas dimensions");
-  const times = await evaluate("window.sheetTimes??null");
+  const times = rangeSheet ? null : await evaluate("window.sheetTimes??null");
+  if (sheetRange) {
+    const [a, b] = sheetRange;
+    if (a >= duration || b > duration + 1e-6)
+      throw Error(`--range ${options.range} exceeds duration ${duration}`);
+    report.range = [a, Math.min(b, duration)];
+  }
   if (times !== null) {
     if (!Array.isArray(times)) throw Error("window.sheetTimes must be an array of 16 times");
     if (times.length !== 16) throw Error(`window.sheetTimes: got ${times.length}, expected 16`);
@@ -364,8 +381,9 @@ async function renderFull(evaluate) {
   await evaluate(
     `window.contact=document.createElement('canvas');contact.width=1440;contact.height=4*Math.round(360*${height / width});true`,
   );
+  const [rangeStart, rangeEnd] = report.range ?? [0, duration];
   for (let i = 0; i < 16; i++) {
-    const t = times?.[i] ?? ((i + 0.5) * duration) / 16;
+    const t = times?.[i] ?? (rangeStart + ((i + 0.5) * (rangeEnd - rangeStart)) / 16);
     const { range, warnings, covered } = await evaluate(`(()=>{
  const issues=new Set()
  draw(${t},issues)
@@ -398,7 +416,7 @@ async function renderFull(evaluate) {
       "base64",
     ),
   );
-  if (fastSheet) return;
+  if (fastSheet || rangeSheet) return;
   await evaluate(`window.thumbnail=document.createElement("canvas");thumbnail.width=96;thumbnail.height=54;
     window.capture=${capture.toString()};true`);
   await sample(evaluate, 0, false, options.loop ? 1 : -1);

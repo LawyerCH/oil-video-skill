@@ -132,7 +132,18 @@ next.draw(c, () => {
 })
 ```
 
-白窗可省略 `dark`。用 `ui.surface / foreground / accent` 取面色、字色和强调色，配合 `ui.box / line / text / image / button / check`。拖拽用 `next.drag(id, opts)`，起终点和控制点随窗口平移，抓手 `anchor` 保持物件局部坐标。在 `next.draw` 内绘制拖拽物件时传 `s.draggable(next.localDrag(state.drag(id)), paint)`。自绘选区用 `next.lock(state.selection(id), x, y)`，内置 `s.promptCard` 直接传原始 selection，它会自行读取画布变换。
+白窗可省略 `dark`。用 `ui.surface / foreground / accent` 取面色、字色和强调色，配合 `ui.box / line / text / image / button / check`。暗窗下 `ui.button` 默认使用 `accentOnDark` 与高对比文字色。拖拽用 `next.drag(id, opts)`，起终点和控制点随窗口平移，抓手 `anchor` 保持物件局部坐标。在 `next.draw` 内绘制拖拽物件时传 `s.draggable(next.localDrag(state.drag(id)), paint)`。自绘选区用 `next.lock(state.selection(id), x, y)`，内置 `s.promptCard` 直接传原始 selection，它会自行读取画布变换。
+
+#### 四套 Slot 文字与基线速查表
+
+跨风格写片时务必按目标 Skill 传参，注意 `y` 基线差异（中线 vs 字母基线差约 0.35 em）：
+
+| Skill / Slot | 文字调用签名 | `y` 基线 |
+| --- | --- | --- |
+| 水湖蓝 `s.cardSlot` | `ui.text(str, x, y, size=36, color, align, maxWidth, weight, font)`（位置参数） | `middle`（字行中线） |
+| Aurora `s.glassSlot` | `ui.text(value, { x, y, size, color, weight, width, align })`（对象参数） | `middle`（字行中线） |
+| Prism `prism.cardSlot` | `ui.title(label, x, y, size, color, { weight, align, maxWidth })` / `ui.body(...)` | `alphabetic`（字母基线） |
+| 3D `canvasScreen` / `hud` | `text(value, x, y, size, { color, weight, align, family, maxWidth })` | `middle`（字行中线） |
 
 ### 按内容编排相邻转场
 
@@ -187,6 +198,7 @@ next.draw(c, () => {
 
 ```sh
 node scripts/render.mjs /tmp/film --sheet --fast-sheet --out /tmp/proof/fast.jpg --report /tmp/proof/fast.json
+node scripts/render.mjs /tmp/film --sheet --range 0..60 --out /tmp/proof/seg-01.jpg --report /tmp/proof/seg-01.json
 node scripts/render.mjs /tmp/film --beat 01 --slow 4 --export --out /tmp/proof/slow/01.mp4 --report /tmp/proof/slow/01.json
 node scripts/render.mjs /tmp/film --range 0.3..1.8 --sample-fps 30 --strip --out /tmp/proof/strip.jpg
 node scripts/render.mjs /tmp/film --sheet --ratio 3:4 --out /tmp/proof/sheet/grid.jpg
@@ -194,7 +206,7 @@ node scripts/render.mjs /tmp/film --export --ratio 3:4 --fps 60 --out /tmp/proof
 node scripts/render.mjs /tmp/film --export --ratio 16:9 --fps 60 --out /tmp/proof/wide/final.mp4
 ```
 
-自定接触表时，`window.sheetTimes` 恰好填 16 个有限秒数，含 0、早于片尾。省略时自动等分取样。`--fast-sheet` 只画 16 格，跳过全片统计与音频计划，适合改布局。验收用普通 `--sheet`，严格或循环检查也走完整模式。同目录反复慢放或出条带时用 `--report 路径.json` 分开保存，默认仍用 `check.json` 和原有前缀规则。
+自定接触表时，`window.sheetTimes` 恰好填 16 个有限秒数，含 0、早于片尾。省略时自动等分取样。`--fast-sheet` 只画 16 格，跳过全片统计与音频计划，适合改布局。长片（如 180–300 秒）按每 60 秒分段执行 `--sheet --range 0..60`、`--sheet --range 60..120` 依次出 16 格分段接触表，避免全片 16 格漏镜；关键动作再配合 `--range a..b --sample-fps 15 --strip` 或 `--slow 4` 细看。验收用普通 `--sheet`，严格或循环检查也走完整模式。同目录反复慢放或分段出表时用 `--report 路径.json` 分开保存（`--report` 路径必须以 `.json` 结尾），默认仍用 `check.json` 和原有前缀规则。长片或 4K 单帧耗时较长时，可用环境变量 `OIL_VIDEO_CDP_TIMEOUT_MS` 调高 CDP 超时（默认 30000 ms）。
 
 带声导出后看 `audio.sync` 的声道、采样率、时长、母带和回解折单声道能量、延迟与填充。短静音没有相关峰，延迟标空。配乐或旁白片达到 3 秒后，查看 `audio.encoded.normalization_type` 与 `deviationLU`，超出 −16 ± 0.5 LUFS 会有试听提示。纯拟音按峰值复核。
 

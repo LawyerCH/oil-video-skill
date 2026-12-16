@@ -3,18 +3,47 @@
   const mix = T.MathUtils.lerp;
   const phase = (t, a, b) => T.MathUtils.smootherstep(t, a, b);
 
+  const defaultSans = '"Geist", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", sans-serif';
+
+  function catmull(p0, p1, p2, p3, u) {
+    const u2 = u * u, u3 = u2 * u;
+    return 0.5 * (
+      2 * p1 +
+      (-p0 + p2) * u +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * u3
+    );
+  }
+
   // [seconds, azimuth, elevation, distance, roll, targetX, targetY, targetZ]
   // Angles are continuous (in degrees), distances interpolate geometrically.
-  function rail(keys) {
+  function rail(keys, { smooth = "stop", continuous = false } = {}) {
+    if (!["stop", "catmull"].includes(smooth)) throw Error("invalid rail smooth mode: " + smooth);
     if (!keys.length || keys.some(([time, , , d], i) =>
       !(d > 0) || (i && time <= keys[i - 1][0]))) throw Error("invalid camera rail");
+    const spline = continuous || smooth === "catmull";
     return t => {
       const i = keys.findIndex(k => k[0] > t);
-      const a = keys[i < 0 ? keys.length - 1 : Math.max(0, i - 1)];
-      const b = i > 0 ? keys[i] : a;
-      const u = a === b ? 0 : phase(t, a[0], b[0]);
-      const v = j => mix(a[j] ?? 0, b[j] ?? 0, u);
+      const bIndex = i < 0 ? keys.length - 1 : i;
+      const aIndex = i < 0 ? keys.length - 1 : Math.max(0, i - 1);
+      const a = keys[aIndex];
+      const b = i > 0 ? keys[bIndex] : a;
       const rad = Math.PI / 180;
+      if (a === b) {
+        return { yaw: (a[1] ?? 0) * rad, pitch: (a[2] ?? 0) * rad, roll: (a[4] ?? 0) * rad,
+          distance: a[3], target: [a[5] ?? 0, a[6] ?? 0, a[7] ?? 0] };
+      }
+      if (spline && keys.length >= 3) {
+        const u = T.MathUtils.clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
+        const k0 = keys[Math.max(0, aIndex - 1)];
+        const k3 = keys[Math.min(keys.length - 1, bIndex + 1)];
+        const v = j => catmull(k0[j] ?? 0, a[j] ?? 0, b[j] ?? 0, k3[j] ?? 0, u);
+        const logDist = catmull(Math.log(k0[3]), Math.log(a[3]), Math.log(b[3]), Math.log(k3[3]), u);
+        return { yaw: v(1) * rad, pitch: v(2) * rad, roll: v(4) * rad,
+          distance: Math.exp(logDist), target: [v(5), v(6), v(7)] };
+      }
+      const u = phase(t, a[0], b[0]);
+      const v = j => mix(a[j] ?? 0, b[j] ?? 0, u);
       return { yaw: v(1) * rad, pitch: v(2) * rad, roll: v(4) * rad,
         distance: a[3] * (b[3] / a[3]) ** u, target: [v(5), v(6), v(7)] };
     };
@@ -37,24 +66,40 @@
       boxes: ["#fff8ef", "#ffffff", "#9acbff", "#ffffff", "#dacabb", "#697586"],
       sky: 0xfffaff, floor: 0x667799, fill: .55,
       key: [0xfff6e7, 2, -4, 5, 3], rim: [0xc0dbff, 3, 3, 2, -4],
+      palette: {
+        base: "#12151c", panel: "#202530", ink: "#f7f8fa", muted: "#a2acb9",
+        accent: "#e4ecf7", line: "#363e4d",
+      },
     },
     "gallery-light": {
       background: ["#ffffff", "#b4c1cf"], wall: "#8b919d",
       boxes: ["#ffffff", "#fffef7", "#303949", "#fafcff", "#fff7e7", "#454c59"],
       sky: 0xffffff, floor: 0xcac2bb, fill: 1.05,
       key: [0xfff9f2, 1.55, 2, 6, 4], rim: [0xe0eeff, 2, -5, 1, -2],
+      palette: {
+        base: "#1d2733", panel: "#2c3a4b", ink: "#f8fafc", muted: "#b0c0d0",
+        accent: "#60a5fa", line: "#42556b",
+      },
     },
     "cobalt-lab": {
       background: ["#215cb2", "#04091b"], wall: "#071642",
       boxes: ["#489aff", "#e5faff", "#31e9ff", "#ffffff", "#3348ff", "#1b3d88"],
       sky: 0xb7dbff, floor: 0x182383, fill: .72,
       key: [0xeafaff, 2.4, -5, 3, 4], rim: [0x2feaff, 4, 5, 1, -2],
+      palette: {
+        base: "#071329", panel: "#142949", ink: "#f5faff", muted: "#aec7e8",
+        accent: "#56f1db", line: "#375378",
+      },
     },
     "warm-atelier": {
       background: ["#e3a662", "#351611"], wall: "#381e1a",
       boxes: ["#ffe2b2", "#fff5df", "#ff9049", "#ffc679", "#faba93", "#784835"],
       sky: 0xffeed5, floor: 0xa04e30, fill: .67,
       key: [0xffd799, 2.6, 5, 4, 2], rim: [0xff8c46, 3.5, -4, 3, -3],
+      palette: {
+        base: "#24130f", panel: "#3c2119", ink: "#fff6ea", muted: "#e0bfa0",
+        accent: "#ff9b4a", line: "#643b2c",
+      },
     },
   };
 
@@ -92,22 +137,26 @@
     return { key: light(p.key, key), rim: light(p.rim, rim) };
   }
 
-  const palette = Object.freeze({
-    base: "#071329", panel: "#142949", ink: "#f5faff", muted: "#aec7e8",
-    accent: "#56f1db", line: "#375378",
-  });
+  const defaultPalette = presets["cobalt-lab"].palette;
 
-  function slot(pxW, pxH, draw, updates) {
+  function isVisible(obj) {
+    for (let cur = obj; cur; cur = cur.parent) {
+      if (!cur.visible) return false;
+    }
+    return true;
+  }
+
+  function slot(pxW, pxH, draw, updates, activePalette = defaultPalette) {
     if (![pxW, pxH].every(n => Number.isInteger(n) && n > 0) || typeof draw !== "function")
       throw Error("slot requires positive integer pixel dimensions and draw()");
     const canvas = document.createElement("canvas");
     canvas.width = pxW;
     canvas.height = pxH;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const ctx = canvas.getContext("2d");
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
-    function text(value, x, y, size, { color = palette.ink, weight = 600, align = "left",
-      family = "sans-serif", maxWidth = pxW } = {}) {
+    function text(value, x, y, size, { color = activePalette.ink, weight = 600, align = "left",
+      family = defaultSans, maxWidth = pxW } = {}) {
       ctx.save();
       ctx.font = weight + " " + size + "px " + family;
       ctx.textAlign = align;
@@ -116,20 +165,24 @@
       ctx.fillText(value, x, y, maxWidth);
       ctx.restore();
     }
-    function rect(x, y, w, h, color = palette.panel, radius = 0) {
+    function rect(x, y, w, h, color = activePalette.panel, radius = 0) {
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.roundRect(x, y, w, h, radius);
       ctx.fill();
     }
-    const ui = Object.freeze({ ctx, palette, text, rect });
-    updates.push(t => {
-      // Clear the clip, path, state stack and pixels, even on repeated seeks.
-      ctx.reset();
-      draw(ui, pxW, pxH, t);
-      map.needsUpdate = true;
-    });
-    return map;
+    const ui = Object.freeze({ ctx, palette: activePalette, text, rect });
+    const entry = {
+      target: null,
+      fn(t) {
+        // Clear the clip, path, state stack and pixels, even on repeated seeks.
+        ctx.reset();
+        draw(ui, pxW, pxH, t);
+        map.needsUpdate = true;
+      },
+    };
+    updates.push(entry);
+    return { map, entry };
   }
 
   // Keep the outer dimensions exact including the bevel.
@@ -167,9 +220,12 @@
   }
 
   function mount({ ratio = "16:9", duration, images = {}, track, events = [], sfxEvents = [],
-    beatPlan = [], bgm, bpm, masterGain = 1, lighting, preset = "obsidian-studio", setup }) {
+    beatPlan = [], bgm, bpm, masterGain, lighting, preset = "obsidian-studio",
+    palette: customPalette, accent, setup }) {
     const params = new URLSearchParams(location.search);
-    const [width, height] = OilVideo.ratios[params.get("ratio") || ratio];
+    const targetRatio = params.get("ratio") || ratio;
+    if (!Object.hasOwn(OilVideo.ratios, targetRatio)) throw Error("invalid ratio: " + targetRatio);
+    const [width, height] = OilVideo.ratios[targetRatio];
     const canvas = document.querySelector("canvas");
     const context = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
     if (!context) throw Error("WebGL2 unavailable");
@@ -181,6 +237,13 @@
       aspect, .025, 120);
     const scene = new T.Scene();
     const lights = studio(scene, preset, lighting);
+    const screenPalette = Object.freeze({
+      ...presets[preset].palette,
+      ...customPalette,
+      ...(accent ? { accent } : {}),
+    });
+    const pureGain = masterGain ?? .3;
+    const mixedGain = masterGain ?? .85;
     const material = (color, metalness = .8, roughness = .27) =>
       new T.MeshStandardMaterial({ color, metalness, roughness });
     function mesh(geometry, surface, parent = scene) {
@@ -205,12 +268,14 @@
         flatCamera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
         flatCamera.position.z = 1;
       }
-      const map = slot(width, height, draw, updates);
+      const { map, entry } = slot(width, height, draw, updates, screenPalette);
       map.generateMipmaps = false;
       map.minFilter = T.LinearFilter;
-      return mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({
+      const plane = mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({
         map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
       }), overlay);
+      entry.target = plane;
+      return plane;
     }
 
     function glassCard({ width = 2, height = 1, depth = .06, radius = .1,
@@ -222,10 +287,11 @@
     }
 
     function canvasScreen({ width: w = 3, pxW = 1440, pxH = 810, height: h = w * pxH / pxW,
-      edge = .055, depth = .12, glass = true, draw, parent = scene }) {
+      edge = .055, depth = .12, glass = true, draw, parent = scene, palette: localPalette }) {
       if (![w, h, edge, depth].every(v => Number.isFinite(v) && v > 0))
         throw Error("invalid canvasScreen dimensions");
-      const map = slot(pxW, pxH, draw, updates);
+      const activePalette = localPalette ? Object.freeze({ ...screenPalette, ...localPalette }) : screenPalette;
+      const { map, entry } = slot(pxW, pxH, draw, updates, activePalette);
       map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       const frame = mesh(slab(w + 2 * edge, h + 2 * edge, depth, edge),
         material(0xadb7c9, .91, .2), parent);
@@ -236,6 +302,7 @@
           radius: edge / 2, opacity: .065, parent: frame });
         cover.position.z = face.position.z + .009;
       }
+      entry.target = frame;
       return frame;
     }
 
@@ -284,7 +351,10 @@
       camera.lookAt(...target);
       camera.rotateZ(roll);
       pose(t);
-      for (const update of updates) update(t);
+      for (const update of updates) {
+        if (update.target && !isVisible(update.target)) continue;
+        update.fn(t);
+      }
       renderer.render(scene, camera);
       if (overlay) {
         renderer.autoClear = false;
@@ -295,13 +365,14 @@
     const assetsReady = Promise.all([document.fonts.ready, ...Object.entries(images).map(load)])
       .then(([, ...entries]) => {
         pose = setup({ T, scene, camera, lights, mesh, screen, material, aspect, paint,
-          canvasScreen, glassCard, pillarGroup, pedestal, ringLayout, hud,
+          canvasScreen, glassCard, pillarGroup, pedestal, ringLayout, hud, palette: screenPalette,
           maps: Object.fromEntries(entries) });
         draw(0);
       });
     Object.assign(window, { draw, duration, assetsReady, beatPlan,
       scaleTrack: t => track(0).distance / track(t).distance,
-      exportAudioPlan: () => ({ duration, events, sfxEvents, beatPlan, bgm, bpm, masterGain }) });
+      exportAudioPlan: () => ({ duration, events, sfxEvents, beatPlan, bgm, bpm,
+        masterGain: pureGain, mixedGain }) });
   }
   OilVideo.three = { rail, phase, mount, paint };
 })();

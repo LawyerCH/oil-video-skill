@@ -9,11 +9,14 @@ function title(s,text,y,size=.1,key="title") {
 
 function listen(s,t) {
   const rise = snap(t/.76);
+  const exit = smooth((t-1.66)/.28);
   const {w,h,d} = s;
-  title(s,"说出你的设计",s.portrait ? .26 : .17,.106);
-  const y = h*.57+d*.12*(1-rise);
+  O.fade(s, 1 - exit, () => {
+    title(s,"说出你的设计",s.portrait ? .215 : .19,.102);
+  });
+  const y = h*(s.portrait ? .595 : .59)+d*.1*(1-rise);
   s.glow(w*.5,y,d*.47,d*.43,"#1256FF",.24);
-  s.points({key:"voice",x:w*.5,y,radius:d*(.217+.062*rise+.12*smooth((t-1.55)/.6)),
+  s.points({key:"voice",x:w*.5,y,radius:d*(.21+.058*rise+.11*smooth((t-1.55)/.6)),
     count:4896,bleed:true,colors:[mint,"#41BFFF",violet],intensity:1.06,
     shape(i,n) {
       const lat = (Math.floor(i/96)-25)*Math.PI/54;
@@ -29,10 +32,12 @@ function listen(s,t) {
 const levels = [.05,.18,.34,.85,.6,.32,.13,.48,.96,.72,.46,.23,.17,.37,.67,.42,.21,.1,.22,.63,.97,.43,.53,.2,.29,.48,.71,.4,.12,.22,.35,.19,.1,.05];
 function dictate(s,t) {
   const phrase = "做一个深色数据看板";
-  const u = snap(t/.78), d = s.d;
+  const u = snap(t/.78), d = s.d, wide = !s.portrait;
   const progress = O.clamp((t-.22)/1.34);
-  title(s,"描述需求",s.portrait ? .28 : .19);
-  s.glassSlot({key:"prompt",w:.85*d,h:.47*d,y:.56*s.h,
+  const cardW = wide ? Math.min(.78*s.w, 1.18*d) : .85*d;
+  const cardH = wide ? cardW*.54 : .47*d;
+  title(s,"描述需求",wide ? .155 : .28);
+  s.glassSlot({key:"prompt",w:cardW,h:cardH,y:s.h*(wide ? .57 : .56),
     yaw:21-24*u,roll:4-5*u,aperture:.62-.55*u,focus:.32+.24*u,
     slot(ui,{w}) {
       ui.eqBars({x:w*.075,y:w*.064,w:w*.85,h:w*.133,
@@ -45,14 +50,16 @@ function dictate(s,t) {
 }
 
 function choose(s,t) {
-  const u = smooth((t-.72)/.39), d = s.d;
-  title(s,"选择风格",s.portrait ? .26 : .15);
-  s.glassSlot({key:"choice",w:.84*d,h:.596*d,y:.56*s.h,
+  const u = smooth((t-.72)/.39), d = s.d, wide = !s.portrait;
+  const cardW = wide ? Math.min(.72*s.w, 1.04*d) : .84*d;
+  const cardH = wide ? cardW*.65 : .596*d;
+  title(s,"选择风格",wide ? .13 : .26);
+  s.glassSlot({key:"choice",w:cardW,h:cardH,y:s.h*(wide ? .565 : .56),
     yaw:-14+18*snap(t/1.3),roll:-2+3*u,focus:.38+.25*u,
     slot(ui,{w}) {
-      ui.text("配色方案",{x:w*.08,y:w*.102,size:ui.type.small,color:ui.palette.muted});
+      ui.text("配色方案",{x:w*.08,y:w*.095,size:ui.type.small,color:ui.palette.muted});
       ["单色","极光","暖调"].forEach((label,i)=>ui.row({
-        x:w*.06,y:w*(.17+i*.17),w:w*.88,h:w*.14,label,
+        x:w*.06,y:w*(.155+i*.16),w:w*.88,h:w*.135,label,
         active:[1-u,u,0][i],detail:["Mono","Aurora","Solar"][i],
       }));
     }});
@@ -61,26 +68,28 @@ function choose(s,t) {
 function preview(src,number,color) {
   return (s,t,u)=>{
     const k = snap(t/1.24), wide = !s.portrait;
-    const w = s.d*(wide ? .93 : .866);
+    const w = wide ? Math.min(.76*s.w, 1.15*s.d) : s.d*.866;
     const zoom = src==="astrom" ? 1+1.42*(1-smooth((t-.3)/1.2)) : 1+1.36*smooth((u-.29)/.69);
-    title(s,src==="astrom" ? "Astrom" : "Ignis",wide ? .124 : .257,.112);
-    s.glassSlot({key:src,w,h:w*.625,y:s.h*(wide ? .545 : .505),ambient:color,
+    title(s,src==="astrom" ? "Astrom" : "Ignis",wide ? .115 : .257,.104);
+    s.glassSlot({key:src,w,h:w*.60,y:s.h*(wide ? .53 : .505),ambient:color,
       yaw:(src==="astrom" ? -1 : 1)*(20-17*k),pitch:6-5*k,roll:-3+3*k,
       aperture:.49-.425*k,spill:.23,focus:.47,scan:{at:.22,gain:.065,duration:1.22},
       slot(ui) {
         ui.media({src,panY:.73,panX:.46,zoom,dim:.16+.16*(zoom-1),feather:.049});
       }});
-    title(s,number,wide ? .908 : .735,.037,"index");
+    title(s,number,wide ? .915 : .735,.037,"index");
   };
 }
 
 function publish(s,t) {
-  const d = s.d, k = smooth((t-.48)/.32);
-  title(s,"一键发布",s.portrait ? .28 : .18);
-  s.glassSlot({key:"live",w:.8*d,h:.43*d,y:s.h*.55,yaw:8-8*snap(t/.7),
+  const d = s.d, k = smooth((t-.48)/.32), wide = !s.portrait;
+  const cardW = wide ? Math.min(.78*s.w, 1.22*d) : .8*d;
+  const cardH = wide ? cardW*.52 : .43*d;
+  title(s,"一键发布",wide ? .155 : .28);
+  s.glassSlot({key:"live",w:cardW,h:cardH,y:s.h*(wide ? .565 : .55),yaw:8-8*snap(t/.7),
     roll:0,pitch:0,ambient:ember,scan:{at:.37,gain:.11,duration:.72},
     slot(ui,{w}) {
-      ui.media({src:"ignis",x:w*.055,y:w*.07,w:w*.32,h:w*.39,radius:w*.025,panY:0,dim:.12});
+      ui.media({src:"ignis",x:w*.055,y:w*.065,w:w*.33,h:w*.39,radius:w*.025,panY:0,dim:.12});
       ui.text("Ignis",{x:w*.44,y:w*.17,size:w*.082,weight:600});
       ui.pill({x:w*.44,y:w*.3,w:w*.38,h:w*.115,label:k>.5 ? "✓   已发布" : "发布网站",active:k>.5});
     }});
@@ -99,7 +108,7 @@ const beats = [
   {frames:120,join:"pan",draw:choose,wash:.25,light:blue,
     sounds:[[.93,"click",{gain:.67}]]},
   {frames:138,join:"wave",draw:preview("astrom","01   /   02     ·     预测分析",mint),
-    wash:.32,accent:true,sounds:[[.15,"sheen",{duration:.86,gain:.36}]]},
+    wash:.15,accent:true,sounds:[[.15,"sheen",{duration:.86,gain:.36}]]},
   {frames:144,join:"slit",draw:preview("ignis","02   /   02     ·     算力监控",ember),
     wash:.27,light:ember},
   {frames:102,join:"rack",draw:publish,wash:.23,light:ember,
@@ -130,5 +139,5 @@ O.mount({
     O.sfx("reverse-whoosh-short-soft",{key:"generate",atFrame:373,duration:.32,gainDb:-13,lowpass:2600}),
     O.sfx("boom-hit-soft",{key:"brand",atFrame:781,gainDb:-15,lowpass:1660}),
   ],
-  sheetTimes:[0,70,117,152,208,241,298,346,389,424,493,553,610,651,727,855].map(f=>f/60),
+  sheetTimes:[0,70,117,152,208,241,298,346,374,424,493,553,610,651,727,855].map(f=>f/60),
 });

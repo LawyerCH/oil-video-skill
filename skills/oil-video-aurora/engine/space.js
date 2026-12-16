@@ -7,6 +7,66 @@
     return a - Math.floor(a);
   };
   const surface = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
+  const scratchPool = new Map();
+  function acquireSurface(width, height, readback = false) {
+    const k = width + "x" + height + (readback ? ":r" : "");
+    const list = scratchPool.get(k);
+    const entry = list?.pop();
+    if (entry) {
+      entry.ctx.reset();
+      return entry;
+    }
+    const canvas = surface(width, height);
+    const ctx = canvas.getContext("2d", readback ? { willReadFrequently: true } : undefined);
+    return { canvas, ctx, key: k };
+  }
+  function releaseSurface(entry) {
+    let list = scratchPool.get(entry.key);
+    if (!list) {
+      if (scratchPool.size >= 16) scratchPool.clear();
+      scratchPool.set(entry.key, list = []);
+    }
+    if (list.length < 8) list.push(entry);
+  }
+  const slotPool = new Map();
+  function getSlotEntry(cacheKey, width, height, readback = false) {
+    const id = cacheKey + ":" + width + "x" + height + (readback ? ":r" : "");
+    let entry = slotPool.get(id);
+    if (!entry) {
+      if (slotPool.size >= 32) slotPool.clear();
+      const img = surface(width, height);
+      const ctx = img.getContext("2d", readback ? { willReadFrequently: true } : undefined);
+      const levelCache = [img, null, null];
+      const levelDirty = [false, true, true];
+      img.levels = [img];
+      for (const i of [1, 2]) {
+        Object.defineProperty(img.levels, i, {
+          get() {
+            if (levelDirty[i] || !levelCache[i]) {
+              const lw = Math.max(1, Math.ceil(entry.logicalW / 3));
+              const lh = Math.max(1, Math.ceil(entry.logicalH / 3));
+              if (!levelCache[i] || levelCache[i].width !== lw || levelCache[i].height !== lh) {
+                levelCache[i] = surface(lw, lh);
+              }
+              const c = levelCache[i].getContext("2d", readback ? { willReadFrequently: true } : undefined);
+              c.reset();
+              c.filter = "blur(" + ((i === 1 ? 6 : 14) * levelCache[i].height) / 1080 + "px)";
+              c.drawImage(img, 0, 0, levelCache[i].width, levelCache[i].height);
+              levelDirty[i] = false;
+            }
+            return levelCache[i];
+          },
+        });
+      }
+      entry = { img, ctx, levelDirty, logicalW: 0, logicalH: 0 };
+      slotPool.set(id, entry);
+    } else {
+      entry.ctx.reset();
+      entry.levelDirty[1] = true;
+      entry.levelDirty[2] = true;
+    }
+    return entry;
+  }
   const disks = new Map();
   function sprites(color) {
     if (disks.has(color)) return disks.get(color);
@@ -121,13 +181,24 @@
   };
   // Each exposure owns its local texture. The callback sees logical pixels,
   // independent of backing resolution, shutter order and the parent camera.
-  function slotTexture(s, asset, slot, w, h, accent) {
+  function slotTexture(s, asset, slot, w, h, accent, key, customPalette) {
     if (typeof slot !== "function" || !(w > 0 && h > 0)) throw Error("invalid glass slot");
     const scale = min(2, 4096 / max(w,h));
-    const img = surface(Math.ceil(w*scale), Math.ceil(h*scale));
-    const ctx = img.getContext("2d", { willReadFrequently:true });
-    ctx.scale(img.width/w, img.height/h);
-    const palette = { white:"#F6F9FF", muted:"#B6C1D5", accent, ink:"#080E1B" };
+    const pw = Math.ceil(w * scale), ph = Math.ceil(h * scale);
+    const readback = !!s.ctx?.getContextAttributes?.().willReadFrequently;
+    const entry = getSlotEntry(key ?? "__anon__", pw, ph, readback);
+    entry.logicalW = w;
+    entry.logicalH = h;
+    const { img, ctx } = entry;
+    ctx.scale(img.width / w, img.height / h);
+    const palette = {
+      white: "#F6F9FF", muted: "#B6C1D5", accent, ink: "#080E1B",
+      surface: "#0b1021cb", inputBg: "#02071588", inputBorder: "#ffffff44",
+      pillBg: "#ffffff13", pillBorder: "#ffffff2b",
+      rowBg: "#ffffff09", rowBorder: "#ffffff15",
+      ...customPalette,
+    };
+    const slotAccent = palette.accent;
     const type = { title:w*.069, body:w*.052, small:w*.039 };
     const box = (x,y,w,h,r,fill,line) => {
       ctx.beginPath();
@@ -153,35 +224,35 @@
     const ui = {
       ctx, palette, type, text, t:s.t, at:s.at ?? s.t,
       pill({x,y,w,h,label,active=false}) {
-        box(x,y,w,h,h/2,active ? accent : "#ffffff13","#ffffff2b");
+        box(x,y,w,h,h/2,active ? slotAccent : palette.pillBg, palette.pillBorder);
         text(label,{x:x+w/2,y:y+h/2,size:min(type.small,h*.52),align:"center",
           width:w*.86,color:active ? palette.ink : palette.white,weight:600});
       },
       input({x,y,w,h,value,caret=true,size=type.body}) {
-        box(x,y,w,h,h*.23,"#02071588","#ffffff44");
+        box(x,y,w,h,h*.23,palette.inputBg,palette.inputBorder);
         const length = text(value,{x:x+h*.28,y:y+h/2,width:w-h*.56,size});
-        if (caret) box(x+h*.31+length,y+(h-size)/2,size*.06,size,1,accent);
+        if (caret) box(x+h*.31+length,y+(h-size)/2,size*.06,size,1,slotAccent);
       },
       row({x,y,w,h,label,detail="",active=0}) {
         const a = O.clamp(Number(active));
-        box(x,y,w,h,h*.23,"#ffffff09","#ffffff15");
+        box(x,y,w,h,h*.23,palette.rowBg,palette.rowBorder);
         ctx.save();
         ctx.globalAlpha *= a;
-        box(x,y,w,h,h*.23,accent+"22",accent+"cc");
-        box(x+h*.25,y+h*.42,h*.16,h*.16,h,accent);
+        box(x,y,w,h,h*.23,slotAccent+"22",slotAccent+"cc");
+        box(x+h*.25,y+h*.42,h*.16,h*.16,h,slotAccent);
         ctx.restore();
         text(label,{x:x+h*.56,y:y+h*.5,width:w*(detail ? .43 : .76)});
         if (detail) text(detail,{x:x+w-h*.23,y:y+h*.5,size:type.small,
-          width:w*.36,align:"right",color:a>.5 ? accent : palette.muted});
+          width:w*.36,align:"right",color:a>.5 ? slotAccent : palette.muted});
       },
-      eqBars({x,y,w,h,values,color=accent}) {
+      eqBars({x,y,w,h,values,color=slotAccent}) {
         const step = w/values.length;
         values.forEach((v,i)=>{
           const height = max(step*.42,h*O.clamp(v));
           box(x+(i+.29)*step,y+(h-height)/2,step*.42,height,step,color);
         });
       },
-      sparkline({x,y,w,h,values,color=accent}) {
+      sparkline({x,y,w,h,values,color=slotAccent}) {
         ctx.save();
         ctx.beginPath();
         values.forEach((v,i)=>ctx.lineTo(x+i*w/max(1,values.length-1),y+h*(1-O.clamp(v))));
@@ -214,29 +285,15 @@
       },
     };
     const frost = ctx.createLinearGradient(0,0,w,h);
-    frost.addColorStop(0,accent+"32");
+    frost.addColorStop(0,slotAccent+"32");
     frost.addColorStop(.56,"#dfeaff07");
     frost.addColorStop(1,s.colors.at(-1)+"21");
-    ctx.fillStyle = "#0b1021cb";
+    ctx.fillStyle = palette.surface;
     ctx.fillRect(0,0,w,h);
     ctx.fillStyle = frost;
     ctx.fillRect(0,0,w,h);
     slot(ui,{x:0,y:0,w,h});
-    img.average = accent;
-    // Generate defocus levels at reduced resolution, only on first use.
-    img.levels = [img];
-    for (const i of [1,2]) {
-      let level;
-      Object.defineProperty(img.levels,i,{get() {
-        if (!level) {
-          level = surface(Math.ceil(w/3),Math.ceil(h/3));
-          const c = level.getContext("2d",{willReadFrequently:true});
-          c.filter = "blur(" + (i===1 ? 6 : 14)*level.height/1080 + "px)";
-          c.drawImage(img,0,0,level.width,level.height);
-        }
-        return level;
-      }});
-    }
+    img.average = slotAccent;
     return img;
   }
   O.volume = (s, { asset, glow, own, glyphMask, bounds, checkColors }) => {
@@ -757,13 +814,19 @@
         }
       });
     };
-    s.glassSlot = options => s.frame({
-      glass:.92, edgeLight:.77, spill:.19, scan:{at:.08,duration:1.1,gain:.08},
-      focus:.5, aperture:.14, exposure:1, falloff:.15, yaw:-9, pitch:3, roll:-1,
-      ...options,
-    });
+    s.glassSlot = (options = {}) => {
+      const defaultW = min(0.84 * w, 1.35 * d);
+      const slotW = options.w ?? defaultW;
+      const defaultH = min(0.72 * h, slotW * 0.625);
+      return s.frame({
+        w: slotW, h: defaultH,
+        glass:.92, edgeLight:.77, spill:.19, scan:{at:.08,duration:1.1,gain:.08},
+        focus:.5, aperture:.14, exposure:1, falloff:.15, yaw:-9, pitch:3, roll:-1,
+        ...options,
+      });
+    };
     s.frame = ({
-      src, slot, key, reveal=1, sampleOnly=false,
+      src, slot, key, reveal=1, sampleOnly=false, palette: slotPalette,
       x = cx,
       y = cy,
       w: a = w * 0.84,
@@ -794,9 +857,11 @@
       a -= 2 * pad;
       b -= 2 * pad;
       if (slot != null && src != null) throw Error("use ui.media for a screenshot inside a slot");
-      const img = slot != null ? slotTexture(s,asset,slot,a,b,ambient) : asset(src),
+      const readback = !!s.ctx?.getContextAttributes?.().willReadFrequently;
+      const img = slot != null ? slotTexture(s, asset, slot, a, b, ambient, key, slotPalette) : asset(src),
         dest = s.ctx,
-        c = feather || reveal < 1 ? surface(w, h).getContext("2d", { willReadFrequently:true }) : dest,
+        scratch = feather || reveal < 1 ? acquireSurface(w, h, readback) : null,
+        c = scratch ? scratch.ctx : dest,
         angle = yaw * rad;
       const k = max(a / img.width, b / img.height) * (macro.zoom ?? zoom);
       const left = clamp(macro.x ?? panX) * (img.width - a / k),
@@ -806,7 +871,11 @@
       const map=([u,v])=>plane.project(
         ((slot ? u*img.width/a : u)-left)*k/a,
         ((slot ? v*img.height/b : v)-top)*k/b);
-      if (sampleOnly) return map;
+      if (sampleOnly) {
+        if (scratch) releaseSurface(scratch);
+        return map;
+      }
+      try {
       s.record(key,"screen",x,y,a,b,{corners:plane.corners,contentKey:src ?? key ?? "slot",coverage:reveal,
         uv:[left,top,a/k,b/k],focus:plane.project(focus,.5)});
       if (glass) glow(x - .32*a, y - .28*b, a, b, ambient, spill * glass);
@@ -971,6 +1040,9 @@
         c.lineTo(R, V - J / 2);
         c.stroke();
       });
+      } finally {
+        if (scratch) releaseSurface(scratch);
+      }
       return map;
     };
     s.cloud = (key,role="particles")=>s.trace && cloud(s,key,role);

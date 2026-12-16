@@ -192,9 +192,14 @@
           rect.w <= 0 || rect.h <= 0 || (title && w <= 260))
         throw RangeError("invalid cardSlot dimensions or padding");
       const foreground = dark ? white : ink;
+      const slotAccent = dark ? accentOnDark : accent;
+      const slotOnAccent = dark ? contrastInk(accentOnDark, ink) : onAccent;
       const ui = {
-        box, line, button, check, image, onAccent, ink, white, darkSurface,
-        surface: dark ? darkSurface : white, foreground, accent: dark ? accentOnDark : accent,
+        box, line, check, image, onAccent: slotOnAccent, ink, white, darkSurface,
+        surface: dark ? darkSurface : white, foreground, accent: slotAccent,
+        button: (bx, by, bw, bh, label, color = slotAccent, size = 42,
+          fg = color === slotAccent ? slotOnAccent : foreground) =>
+          button(bx, by, bw, bh, label, color, size, fg),
         text: (str, x, y, size, color = foreground, ...rest) => text(str, x, y, size, color, ...rest),
       };
       c.save();

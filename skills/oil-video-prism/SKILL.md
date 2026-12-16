@@ -45,18 +45,18 @@ node scripts/serve.mjs "$film" --watch
 在 film.js 用根仓的 timeline、mount、morphRect 与下列 `OilVideo.prism` 方法。时间、节拍和音效只写在片内。把加载与显影准备挂入 `window.assetsReady`，等待解码后补画首帧。
 
 - `load({ a: "assets/A01.webp", b: "assets/A02.webp" })` 返回图片字典的 Promise。解码错误会带上编号和路径。
-- `studio(c, w, h, theme)` 接受纸色字符串或主题对象。默认暖杏与粉紫。可设 `{ warm: "#f6b873", cool: "#abcabb", accent: "#365e53" }` 换成琥珀与鼠尾草。主题还可调 paper、card、ink、line、shadow。光晕和强调色用六位十六进制。
-- `prompt(c, { x, y, w, h, label, count, press, accent: theme.accent })` 先量整行，再按已输入字数显示，按压量取 0–1。
+- `studio(c, w, h, theme)` 接受纸色字符串或主题对象。默认暖杏与粉紫，可配 `{ warm, cool, glows: [[x, y, tint], ...], paper, card, ink, line, shadow, accent, rim: [c1, c2, ...], serif, sans, promptBg, promptText }` 完整换肤。光晕与强调色必须为六位十六进制（`#RRGGBB`），非法色值会直接抛错。
+- `prompt(c, { x, y, w, h, label, count, press, accent, theme })` 读取 `theme` 的 `rim / promptBg / promptText / sans / accent`；先量整行再按 `count` 显示，长字幕字号缩放下限 `0.55×` 并自动折行截断保护。
 
 ### 让画框、内容与时序分开
 
-Slot 是同步函数 `(ui, rect) => ...`，局部原点在左上角，rect 含 x、y、w、h。用 ui.c 画任意内容，ui.palette 读取合并后的主题。以下初始化放在 draw 外，字体与图片就绪后执行。
+Slot 是同步函数 `(ui, rect) => ...`，局部原点在左上角，rect 含 x、y、w、h。用 ui.c 画任意内容，ui.palette 读取合并后的主题。`ui.title(label, x, y, size, color, { weight, align, maxWidth })` 与 `ui.body(...)` 均以 `y` 为字母基线，支持防溢出 `maxWidth` 与对齐。**务必在字体与图片就绪后再创建离屏画布**，通过 `window.assetsReady` 串接（避免 Web 字体未加载时把回退字体永久烤进画布）：
 
 ```js
-const theme = { accent: "#514596" };
+const theme = { accent: "#514596", serif: 'Georgia, "Songti SC", serif' };
 const options = { w: 1200, h: 800, theme, focus: [.5, .5] };
 const before = (ui, r) => {
-  ui.title("Field Notes", 72, 150, 86);
+  ui.title("Field Notes", 72, 150, 86, ui.palette.ink, { maxWidth: r.w - 144 });
   ui.rule(72, 211, r.w - 144, 2);
   ui.body("春季特刊", 72, 304, 42);
 };
@@ -64,13 +64,16 @@ const after = (ui, r) => {
   before(ui, r);
   ui.pill("本期精选", 72, 360, 32);
 };
-const a = prism.slotSurface(1200, 800, before, theme);
-const b = prism.slotSurface(1200, 800, after, theme);
-const paint = prism.spectral(a, b, options);
-const wipe = prism.compare(a, b, options);
+let paint, wipe;
+window.assetsReady = document.fonts.ready.then(() => {
+  const a = prism.slotSurface(1200, 800, before, theme);
+  const b = prism.slotSurface(1200, 800, after, theme);
+  paint = prism.spectral(a, b, options);
+  wipe = prism.compare(a, b, options);
+});
 ```
 
-两个工厂的任一端也能直接传函数或已解码 Image，例如 `prism.spectral(photo, after, options)`。传函数时自动准备并复用离屏画布，双函数默认 1200 × 800，混合时默认跟随图片尺寸。显式创建的 surface 可在多个工厂间共享，初始化后保持内容不变。需要实时数字、选中态或动效时，在 cardSlot 内按 t 叠画。长片按镜头分组复用画面，避免逐帧创建显影器。
+两个工厂的任一端也能直接传函数或已解码 Image，例如 `prism.spectral(photo, after, options)`。传函数时自动准备并复用离屏画布，双函数默认 1200 × 800，混合时默认跟随图片尺寸。显式创建的 surface 可在多个工厂间共享，初始化后保持内容不变。需要实时数字、选中态或动效时，在 cardSlot 内按 t 叠画。**长片内存规范**：`spectral` / `slotSurface` 按镜头懒建或复用（不要一次为 20 个镜头预建全尺寸显影器），传入 `spectral` 的原图先缩放到 `≤ 2×` 画框像素（如画框 1200×800 则原图长边 `≤ 2400px`），避免 4000×3000 照片反复占用大量显存与内存。
 
 ```js
 // draw 内，frame 取自当前画幅，t 是片内绝对秒数。

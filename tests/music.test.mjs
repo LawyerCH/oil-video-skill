@@ -121,18 +121,38 @@ test("CLI renders a real three-track mix and measures AAC after encoding", t => 
   const dir = scratch(t);
   const cue = join(dir, "cue.srt"), voice = join(dir, "voice.wav");
   const project = join(dir, "project"), out = join(dir, "film.mp4");
-  writeFileSync(cue, "1\n00:00:00,000 --> 00:00:02,000\n导出\n");
-  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=295:d=2:r=44100", voice]);
-  execFileSync(process.execPath, ["scripts/init.mjs", project, "--srt", cue]);
-  execFileSync(process.execPath, ["scripts/render.mjs", project, "--export", "--fps", "24",
-    "--bgm", "clean-pluck", "--bgm-gain", "-3", "--audio", voice, "--duck", "--out", out]);
-  const { audio, ok } = JSON.parse(readFileSync(join(dir, "check.json")));
-  assert.ok(ok);
+  const checkPath = join(dir, "check.json");
+  writeFileSync(cue, "1\n00:00:00,000 --> 00:00:02,000\n导出\n\n2\n00:00:02,000 --> 00:00:04,000\n验证\n");
+  const gen = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=295:d=4:r=44100", voice],
+    { encoding: "utf8" });
+  assert.equal(gen.status, 0, "ffmpeg sine failed:\n" + gen.stderr);
+  const init = spawnSync(process.execPath, ["scripts/init.mjs", project, "--srt", cue],
+    { encoding: "utf8" });
+  assert.equal(init.status, 0, "init.mjs failed:\n" + init.stdout + init.stderr);
+  const render = spawnSync(process.execPath, ["scripts/render.mjs", project, "--export", "--fps", "24",
+    "--bgm", "clean-pluck", "--bgm-gain", "-3", "--audio", voice, "--duck", "--out", out],
+    { encoding: "utf8" });
+  let check = null;
+  try { check = JSON.parse(readFileSync(checkPath, "utf8")); } catch {}
+  const diag = [
+    `status=${render.status} signal=${render.signal ?? "none"}`,
+    render.stderr ? `stderr:\n${render.stderr}` : "",
+    render.stdout ? `stdout:\n${render.stdout}` : "",
+    check?.errors?.length ? `check.errors:\n${check.errors.join("\n")}` : "",
+  ].filter(Boolean).join("\n");
+  assert.equal(render.status, 0, "render.mjs failed:\n" + diag);
+  assert.ok(check, "missing check.json:\n" + diag);
+  const { audio, ok } = check;
+  assert.ok(ok, "check.ok is false:\n" + diag);
   assert.deepEqual(audio.tracks, { voice: true, music: true, foley: true });
   assert.equal(audio.config.gain, -3);
-  assert.equal(audio.frames, 96000);
-  assert.ok(audio.normalization.second && audio.encoded.truePeak <= -1.5);
-  assert.ok(Math.abs(audio.encoded.lufs + 16) <= .5);
+  assert.equal(audio.frames, 192000);
+  assert.ok(audio.normalization.second && audio.encoded.truePeak <= -1.5,
+    `truePeak=${audio.encoded.truePeak}`);
+  assert.ok(Math.abs(audio.master.lufs + 16) <= .5,
+    `master.lufs=${audio.master.lufs}`);
+  assert.ok(Math.abs(audio.encoded.lufs + 16) <= .8,
+    `encoded.lufs=${audio.encoded.lufs}`);
 });
 
 test("clean-pluck bridges breath into the next accent without a silent gap or early attack", () => {

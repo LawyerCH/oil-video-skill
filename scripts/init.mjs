@@ -25,8 +25,14 @@ if (
   [accent, ink, background, darkSurface, onAccent].some(v => v != null && !/^#[\da-f]{6}$/i.test(v))
 )
   throw Error(
-    'init.mjs target [--style cyan|aurora|prism|3d] [--ratio 16:9] [--accent "#00C4FF"] [--srt path]',
+    'init.mjs target [--style cyan|aurora|prism|3d] [--ratio 16:9] [--accent "#00C4FF"] [--ink "#070809"] [--background "#ffffff"] [--darkSurface "#15171a"] [--onAccent "#070809"] [--srt path]',
   );
+if (style === "aurora" && (darkSurface != null || onAccent != null))
+  throw Error("style aurora does not support --darkSurface/--onAccent; use --accent, --background, --ink");
+if (style === "prism" && (darkSurface != null || onAccent != null))
+  throw Error("style prism does not support --darkSurface/--onAccent; use --accent, --background, --ink");
+if (style === "3d" && onAccent != null)
+  throw Error("style 3d does not support --onAccent; use --accent, --ink, --background, --darkSurface");
 const dir = resolve(target);
 const seconds = (s) =>
   s.split(":").reduce((a, b) => a * 60 + Number(b.replace(",", ".")), 0);
@@ -78,7 +84,7 @@ ${modules.map((k) => '<script src="engine/' + k + '.js"></script>').join("\n")}
 <script src="film.js"></script>
 <script>
 if(!new URLSearchParams(location.search).has('render')){
- ${dark || depth ? "window.assetsReady.then(() => draw(0))" : ""}
+ ${dark || depth || glass ? "window.assetsReady.then(() => draw(0))" : ""}
  const bar=document.querySelector('input')
  bar.max=window.duration
  let play=false,previous
@@ -97,11 +103,35 @@ if(!new URLSearchParams(location.search).has('render')){
 }
 </script></html>`,
 );
+const stylePreamble = (() => {
+  if (dark) {
+    const lines = [];
+    if (background != null) lines.push(`const background = ${JSON.stringify(background)};`);
+    if (ink != null) lines.push(`const slotPalette = ${JSON.stringify({ ink })};`);
+    return lines.join("\n") + (lines.length ? "\n" : "");
+  }
+  if (glass) {
+    const overrides = {};
+    if (background != null) overrides.paper = background;
+    if (ink != null) overrides.ink = ink;
+    return Object.keys(overrides).length
+      ? `const themeOverrides = ${JSON.stringify(overrides)};\n` : "";
+  }
+  if (depth) {
+    const overrides = {};
+    if (background != null) overrides.base = background;
+    if (darkSurface != null) overrides.panel = darkSurface;
+    if (ink != null) overrides.ink = ink;
+    return Object.keys(overrides).length
+      ? `const palette = ${JSON.stringify(overrides)};\n` : "";
+  }
+  return "";
+})();
 await writeFile(
   join(dir, "film.js"),
   child ? `const cues = ${JSON.stringify(cues, null, 2)};
 const ratio = "${ratio}", accent = "${accent}";
-${await readFile(join(child, "starter.js"), "utf8")}` : `const cues = ${JSON.stringify(cues, null, 2)}
+${stylePreamble}${await readFile(join(child, "starter.js"), "utf8")}` : `const cues = ${JSON.stringify(cues, null, 2)}
 const ratio = new URLSearchParams(location.search).get("ratio") || "${ratio}"
 const [w, h] = OilVideo.ratios[ratio]
 const tl = OilVideo.timeline(Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60, w, h)

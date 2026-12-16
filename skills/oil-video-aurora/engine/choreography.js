@@ -292,7 +292,9 @@
         ![size,travel,spacing,weight].every(Number.isFinite) || size<=0)
       throw RangeError("invalid optical title");
     const {d,h,w}=s, x=w*cx, v=1-arrival(s.t,seconds);
-    const baseline=h*y+d*travel*v, em=d*size;
+    const em=d*size;
+    const margin = Math.max(h * 0.06, em * 0.6);
+    const baseline = Math.min(h - margin, Math.max(margin, h*y+d*travel*v));
     if (beam) {
       // A grazing highlight outside the ink, independently braked after the word.
       const u=arrival(s.t,seconds+.08), a=x+d*(.44*u-.25);
@@ -389,7 +391,7 @@
   const hash = i => { const v = sin(77.123*i)*43758.5453; return v-Math.floor(v); };
   const joins = {
     wave(s, paint, before, phase, power, color) {
-      s.layer({ alpha: 1 - power, y: (before ? 1 : -1) * power * .118 * s.d,
+      s.layer({ alpha: 1 - power ** 3, y: (before ? 1 : -1) * power * .118 * s.d,
         scale: 1 + (before ? -.09 : .12) * power }, paint);
       const x = s.w * (1.65 * phase - .325);
       s.glow(x, s.h * (.78 - .56 * phase), s.w * 1.16, s.h * .83, color, .64 * power);

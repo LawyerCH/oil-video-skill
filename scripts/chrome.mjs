@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 export async function launch(errors) {
+  const rawTimeout = process.env.OIL_VIDEO_CDP_TIMEOUT_MS;
+  const cdpTimeout = rawTimeout == null || rawTimeout === "" ? 30000 : Number(rawTimeout);
+  if (!Number.isFinite(cdpTimeout) || cdpTimeout <= 0)
+    throw Error("invalid OIL_VIDEO_CDP_TIMEOUT_MS: " + rawTimeout);
   const dir = await mkdtemp(join(tmpdir(), "oil-video-cdp-"));
   const exe =
     process.env.CHROME_PATH ||
@@ -58,7 +62,7 @@ export async function launch(errors) {
         timer = setTimeout(() => {
           pending.delete(key);
           reject(Error("CDP timeout " + method));
-        }, 30000);
+        }, cdpTimeout);
       pending.set(key, (msg) => {
         clearTimeout(timer);
         msg.error ? reject(Error(msg.error.message)) : resolve(msg.result);

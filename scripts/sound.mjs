@@ -91,15 +91,60 @@ function voice(e, start, n) {
   return { wave, trim: peak / Math.max(1e-6, max) };
 }
 
+const WINDOW_SECONDS = 10;
+const RAMP_FRAMES = 2400; // 50 ms cosine ramp at 48 kHz
+
 function master(mix, masterGain) {
-  let peak = 0, sum = 0;
-  for (let i = 0; i < mix.length; i++) {
-    if (!Number.isFinite(mix[i])) throw Error("non-finite audio sample");
-    peak = Math.max(peak, Math.abs(mix[i]));
-    sum += mix[i] ** 2;
+  const frames = mix.length / 2;
+  const blockFrames = WINDOW_SECONDS * rate;
+  const blocks = Math.max(1, Math.ceil(frames / blockFrames));
+  const trims = new Array(blocks);
+  for (let b = 0; b < blocks; b++) {
+    const startSample = b * blockFrames * 2;
+    const endSample = Math.min(mix.length, (b + 1) * blockFrames * 2);
+    let peak = 0, sum = 0;
+    for (let i = startSample; i < endSample; i++) {
+      if (!Number.isFinite(mix[i])) throw Error("non-finite audio sample");
+      const a = Math.abs(mix[i]);
+      if (a > peak) peak = a;
+      sum += mix[i] * mix[i];
+    }
+    const count = endSample - startSample;
+    const rms = count > 0 ? Math.sqrt(sum / count) : 0;
+    trims[b] = peak === 0 ? 1 : Math.min(1, .86 / peak, .085 / rms);
   }
-  const trim = Math.min(1, .86 / peak, .085 / Math.sqrt(sum / mix.length));
-  for (let i = 0; i < mix.length; i++) mix[i] *= masterGain * trim;
+  if (blocks === 1) {
+    const gain = masterGain * trims[0];
+    for (let i = 0; i < mix.length; i++) mix[i] *= gain;
+    return { trim: trims[0], windowTrims: trims };
+  }
+  // Apply each window's local trim, ramping smoothly only into/out of a lower
+  // neighbor so peak never exceeds 0.86 and distant events never shift gain.
+  for (let b = 0; b < blocks; b++) {
+    const startFrame = b * blockFrames;
+    const endFrame = Math.min(frames, (b + 1) * blockFrames);
+    const len = endFrame - startFrame;
+    const prev = b > 0 ? trims[b - 1] : trims[b];
+    const curr = trims[b];
+    const next = b + 1 < blocks ? trims[b + 1] : trims[b];
+    const rampIn = prev < curr ? Math.min(RAMP_FRAMES, Math.floor(len / 2)) : 0;
+    const rampOut = next < curr ? Math.min(RAMP_FRAMES, Math.floor(len / 2)) : 0;
+    for (let f = 0; f < len; f++) {
+      let local = curr;
+      if (rampIn && f < rampIn) {
+        const u = .5 - .5 * Math.cos(Math.PI * f / rampIn);
+        local = prev + (curr - prev) * u;
+      } else if (rampOut && f >= len - rampOut) {
+        const u = .5 - .5 * Math.cos(Math.PI * (len - 1 - f) / rampOut);
+        local = next + (curr - next) * u;
+      }
+      const g = masterGain * local;
+      const idx = (startFrame + f) * 2;
+      mix[idx] *= g;
+      mix[idx + 1] *= g;
+    }
+  }
+  return { trim: Math.min(...trims), windowTrims: trims };
 }
 
 function mixPCM(plan) {
@@ -123,16 +168,21 @@ function mixPCM(plan) {
       mix[j + 1] += level * Math.sin(angle);
     }
   }
-  master(mix, plan.masterGain ?? 1);
-  return mix;
+  const info = master(mix, plan.masterGain ?? 1);
+  return { mix, ...info };
+}
+
+export function synthMaster(plan) {
+  const { mix, trim, windowTrims } = mixPCM(plan);
+  return { pcm: Float32Array.from(mix), trim, windowTrims };
 }
 
 export function synthPCM(plan) {
-  return Float32Array.from(mixPCM(plan));
+  return Float32Array.from(mixPCM(plan).mix);
 }
 
 export function synth(plan) {
-  const mix = mixPCM(plan), frames = mix.length / 2;
+  const { mix } = mixPCM(plan), frames = mix.length / 2;
   const wav = Buffer.alloc(44 + frames * 4);
   wav.write("RIFF");
   wav.writeUInt32LE(wav.length - 8, 4);

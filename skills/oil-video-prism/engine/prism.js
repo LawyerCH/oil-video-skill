@@ -19,13 +19,27 @@
   const defaults = {
     paper: "#faf6ee", warm: "#eab88e", cool: "#b2afde", card: "#fffcf8",
     ink: "#292536", line: "#41344c30", accent: "#6754ee", shadow: "#38275e38",
+    rim: ["#b8a3ff", "#96dffa", "#fffcec", "#ffbf94", "#ffacce"],
+    glows: null,
+    serif: 'Georgia, "Songti SC", serif',
+    sans: '"PingFang SC", "HarmonyOS Sans SC", sans-serif',
+    promptBg: "#fffffff5",
+    promptText: "#201e27",
   };
 
+  function checkHex(color, name = "color") {
+    if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color))
+      throw Error("prism " + name + " requires 6-digit #RRGGBB hex: " + color);
+    return color;
+  }
+
   function studio(c, w, h, theme = {}) {
-    const { paper, warm, cool } = { ...defaults, ...(typeof theme === "string" ? { paper: theme } : theme) };
-    c.fillStyle = paper;
+    const pal = { ...defaults, ...(typeof theme === "string" ? { paper: theme } : theme) };
+    c.fillStyle = pal.paper;
     c.fillRect(0, 0, w, h);
-    for (const [x, y, tint] of [[.12, .85, warm], [.88, .15, cool]]) {
+    const glows = pal.glows ?? [[.12, .85, pal.warm], [.88, .15, pal.cool]];
+    for (const [x, y, tint] of glows) {
+      checkHex(tint, "glow tint");
       const g = c.createRadialGradient(x * w, y * h, 0, x * w, y * h, Math.min(w, h));
       g.addColorStop(0, tint + "88");
       g.addColorStop(1, tint + "00");
@@ -41,23 +55,47 @@
     c.fill();
   }
 
+  function wrapLines(c, text, maxWidth) {
+    const chars = Array.from(text);
+    const lines = [];
+    let current = "";
+    for (const ch of chars) {
+      if (current && c.measureText(current + ch).width > maxWidth) {
+        lines.push(current);
+        current = ch;
+      } else {
+        current += ch;
+      }
+    }
+    if (current || !lines.length) lines.push(current);
+    return lines;
+  }
+
   // Keep the full line measured even when only a prefix is visible.
-  function prompt(c, { x, y, w, h, label, count, press = 0, accent = "#6754ee" }) {
+  function prompt(c, { x, y, w, h, label, count, press = 0, accent, theme = {},
+    rim: customRim, promptBg, promptText, sans }) {
+    const pal = { ...defaults, ...theme };
+    const btnAccent = checkHex(accent ?? pal.accent, "accent");
+    const rimColors = customRim ?? pal.rim;
+    if (!Array.isArray(rimColors) || rimColors.length < 2)
+      throw Error("prism rim requires at least 2 colors");
+    const bg = promptBg ?? pal.promptBg;
+    const textColor = promptText ?? pal.promptText;
+    const fontSans = sans ?? pal.sans;
     c.save();
     const rim = c.createLinearGradient(x, y, x + w, y + h);
-    ["#b8a3ff", "#96dffa", "#fffcec", "#ffbf94", "#ffacce"].forEach((color, i) =>
-      rim.addColorStop(i / 4, color));
-    c.shadowColor = "#38275e35";
+    rimColors.forEach((color, i) => rim.addColorStop(i / (rimColors.length - 1), color));
+    c.shadowColor = pal.shadow;
     c.shadowBlur = h * .36;
     c.shadowOffsetY = h * .12;
     rounded(c, x, y, w, h, h / 2, rim);
     c.shadowColor = "transparent";
     const inset = h * .035;
-    rounded(c, x + inset, y + inset, w - 2 * inset, h - 2 * inset, h / 2, "#fffffff5");
+    rounded(c, x + inset, y + inset, w - 2 * inset, h - 2 * inset, h / 2, bg);
     const button = x + w - h / 2, cy = y + h / 2;
     const radius = h * (.38 - .07 * clamp(press));
-    rounded(c, button - radius, cy - radius, radius * 2, radius * 2, radius, accent);
-    c.strokeStyle = contrastInk(accent);
+    rounded(c, button - radius, cy - radius, radius * 2, radius * 2, radius, btnAccent);
+    c.strokeStyle = contrastInk(btnAccent);
     c.lineCap = c.lineJoin = "round";
     c.lineWidth = .095 * radius;
     c.beginPath();
@@ -68,14 +106,43 @@
     c.lineTo(button + radius * .37, cy - radius * .04);
     c.stroke();
     c.translate(x + h * .4, cy);
-    c.font = '500 ' + h * .37 + 'px "PingFang SC", sans-serif';
+    const baseSize = h * .37;
+    c.font = "500 " + baseSize + "px " + fontSans;
     c.textBaseline = "middle";
-    const scale = Math.min(1, (w - h * 1.7) / (c.measureText(label).width || 1));
-    c.scale(scale, scale);
-    const text = Array.from(label).slice(0, count).join("");
-    c.fillStyle = "#201e27";
-    c.fillText(text, 0, 0);
-    if (text !== label) rounded(c, c.measureText(text).width + 5, -.22 * h, 4, .44 * h, 2, accent);
+    const available = Math.max(1, w - h * 1.7);
+    const rawScale = Math.min(1, available / (c.measureText(label).width || 1));
+    const scale = Math.max(0.55, rawScale);
+    const chars = Array.from(label);
+    const visibleCount = count == null ? chars.length : Math.max(0, Math.min(chars.length, count));
+    const text = chars.slice(0, visibleCount).join("");
+    c.fillStyle = textColor;
+    if (rawScale >= 0.55) {
+      c.scale(scale, scale);
+      c.fillText(text, 0, 0);
+      if (text !== label) rounded(c, c.measureText(text).width + 5, -.22 * h, 4, .44 * h, 2, btnAccent);
+    } else {
+      const size = baseSize * scale;
+      c.font = "500 " + size + "px " + fontSans;
+      const lines = wrapLines(c, text, available);
+      const shown = lines.slice(0, 2);
+      if (lines.length > 2) {
+        let last = shown[1];
+        while (last.length > 1 && c.measureText(last + "…").width > available)
+          last = Array.from(last).slice(0, -1).join("");
+        shown[1] = last + "…";
+      }
+      const lh = size * 1.18;
+      shown.forEach((line, idx) => {
+        const ly = (idx - (shown.length - 1) / 2) * lh;
+        c.fillText(line, 0, ly, available);
+      });
+      if (text !== label && lines.length <= 2) {
+        const lastIdx = shown.length - 1;
+        const lastY = (lastIdx - (shown.length - 1) / 2) * lh;
+        const caretX = Math.min(available - 4, c.measureText(shown[lastIdx]).width + 4);
+        rounded(c, caretX, lastY - size * .55, Math.max(2, 3 * scale), size * 1.1, 2, btnAccent);
+      }
+    }
     c.restore();
   }
 
@@ -121,21 +188,31 @@
 
   function context(c, theme) {
     const palette = { ...defaults, ...theme };
-    function text(label, x, y, size, color, family) {
+    function text(label, x, y, size, color, family, opts) {
+      const { weight, align = "left", maxWidth } = opts ?? {};
       c.save();
-      c.textAlign = "left";
+      c.textAlign = align;
       c.textBaseline = "alphabetic";
-      c.font = size + "px " + family;
+      c.font = (weight ? weight + " " : "") + size + "px " + family;
       c.fillStyle = color;
-      c.fillText(label, x, y);
+      if (maxWidth != null && Number.isFinite(maxWidth)) c.fillText(label, x, y, maxWidth);
+      else c.fillText(label, x, y);
       c.restore();
     }
-    const body = (label, x, y, size, color = palette.ink) =>
-      text(label, x, y, size, color, '"PingFang SC", sans-serif');
+    function resolveArgs(colorOrOpts, maybeOpts) {
+      if (colorOrOpts && typeof colorOrOpts === "object") return [palette.ink, colorOrOpts];
+      return [colorOrOpts ?? palette.ink, maybeOpts];
+    }
+    const body = (label, x, y, size, color, opts) => {
+      const [fill, o] = resolveArgs(color, opts);
+      text(label, x, y, size, fill, palette.sans, o);
+    };
     return {
       c, palette, body,
-      title: (label, x, y, size, color = palette.ink) =>
-        text(label, x, y, size, color, 'Georgia, "Songti SC", serif'),
+      title: (label, x, y, size, color, opts) => {
+        const [fill, o] = resolveArgs(color, opts);
+        text(label, x, y, size, fill, palette.serif, o);
+      },
       rule(x, y, width, thickness = 1) {
         c.save();
         c.fillStyle = palette.line;
@@ -143,8 +220,9 @@
         c.restore();
       },
       pill(label, x, y, size, color = palette.accent) {
+        checkHex(color, "pill color");
         c.save();
-        c.font = size + 'px "PingFang SC", sans-serif';
+        c.font = size + "px " + palette.sans;
         const width = c.measureText(label).width + size * 1.6;
         rounded(c, x, y, width, size * 1.9, size, color);
         body(label, x + size * .8, y + size * 1.3, size, contrastInk(color));

@@ -45,7 +45,27 @@
       throw Error("expected #RRGGBB hex color: " + c);
     return c;
   };
-  const masks = new WeakMap(), schedules = new Map();
+  const masks = new WeakMap(), schedules = new Map(), layerPool = new Map();
+  function acquireLayer(width, height, readback) {
+    const key = width + "x" + height + (readback ? ":r" : "");
+    const list = layerPool.get(key);
+    const entry = list?.pop();
+    if (entry) {
+      entry.ctx.reset();
+      return entry;
+    }
+    const canvas = Object.assign(document.createElement("canvas"), { width, height });
+    const ctx = canvas.getContext("2d", readback ? { willReadFrequently: true } : undefined);
+    return { canvas, ctx, key };
+  }
+  function releaseLayer(entry) {
+    let list = layerPool.get(entry.key);
+    if (!list) {
+      if (layerPool.size >= 16) layerPool.clear();
+      layerPool.set(entry.key, list = []);
+    }
+    if (list.length < 8) list.push(entry);
+  }
   const faceFont = (size, weight) =>
     weight + " " + size + 'px "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", sans-serif';
   function glyphMask(image, text, style) {
@@ -413,19 +433,14 @@
           previousSpace = layerSpace, prior = parentSpace, previousAlpha = parentAlpha;
         // Isolate overlapping children so opacity and blur apply once.
         const group = blur > 0 || alpha < 1;
+        let pooled = null;
         if (group) {
           parentAlpha *= alpha * ctx.globalAlpha;
           parentSpace = prior ? prior.multiply(ctx.getTransform()) : ctx.getTransform();
           const local = s.localTransform?.() ?? ctx.getTransform();
           layerSpace = previousSpace ? previousSpace.multiply(local) : local;
-          const surface = Object.assign(document.createElement("canvas"), {
-            width: w,
-            height: h,
-          });
-          ctx = s.ctx = surface.getContext("2d", {
-            willReadFrequently:
-              parent.getContextAttributes().willReadFrequently,
-          });
+          pooled = acquireLayer(w, h, parent.getContextAttributes().willReadFrequently);
+          ctx = s.ctx = pooled.ctx;
         }
         try {
           own(() => {
@@ -439,16 +454,20 @@
             fn(s);
           });
         } finally {
-          const surface = ctx.canvas;
           ctx = s.ctx = parent;
           layerSpace = previousSpace;
           parentSpace = prior;
           parentAlpha = previousAlpha;
-          if (group)
-            own(() => {
-              if (blur) ctx.filter = "blur(" + blur + "px)";
-              ctx.drawImage(surface, 0, 0);
-            }, alpha);
+          if (group) {
+            try {
+              own(() => {
+                if (blur) ctx.filter = "blur(" + blur + "px)";
+                ctx.drawImage(pooled.canvas, 0, 0);
+              }, alpha);
+            } finally {
+              releaseLayer(pooled);
+            }
+          }
         }
       },
       imageAspect(src) {
