@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { launch } from "../scripts/chrome.mjs";
 
-test("Chrome drags the demo I-beam diagonally top-left to bottom-right aligned with the active selection edge", async (t) => {
+test("Chrome drags the demo I-beam row by row aligned with the active selection edge", async (t) => {
   const errors = [];
   const browser = await launch(errors);
   t.after(browser.close);
@@ -58,17 +58,25 @@ test("Chrome drags the demo I-beam diagonally top-left to bottom-right aligned w
   assert.deepEqual(errors, []);
   const steps = result.slice(1).map(({ x, y }, i) => Math.hypot(x - result[i].x, y - result[i].y));
   t.diagnostic("60 fps step range " + Math.min(...steps) + " to " + Math.max(...steps));
-  assert.ok(Math.min(...steps) > 0.5 && Math.max(...steps) < 30);
+  let wraps = 0;
   for (let i = 1; i < result.length; i++) {
-    assert.ok(result[i].lx > result[i - 1].lx, "I-beam must move monotonically right");
-    assert.ok(result[i].ly > result[i - 1].ly, "I-beam must move monotonically down");
+    const dy = result[i].ly - result[i - 1].ly;
+    if (Math.abs(dy) < .001) {
+      assert.ok(result[i].lx > result[i - 1].lx);
+      assert.ok(steps[i - 1] > .5 && steps[i - 1] < 30);
+    } else {
+      wraps++;
+      assert.ok(Math.abs(dy - 86) < .001);
+      assert.ok(result[i].lx >= 134 && result[i].lx < 164);
+    }
   }
+  assert.equal(wraps, 3);
   assert.equal(Math.round(result.at(-1).ly - result[0].ly), 3 * 86);
   const maxX = Math.max(...result.map((s) => s.xError));
   const maxY = Math.max(...result.map((s) => s.yOffset));
   t.diagnostic(result.length + " Chrome samples, max X error " + maxX + " px, max row Y offset " + maxY + " px");
   assert.ok(maxX < 0.001);
-  assert.ok(maxY <= 43 + 0.001);
+  assert.ok(maxY < 0.001);
 });
 
 test("Chrome keeps the rotated card under the hand and titles are opt-in", async (t) => {

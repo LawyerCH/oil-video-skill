@@ -1,4 +1,5 @@
 (() => {
+  const sans = '"Geist", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", sans-serif';
   const ink = "#070809",
     white = "#ffffff";
   const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
@@ -106,13 +107,13 @@
       color = ink,
       align = "left",
       maxWidth = Infinity,
-      weight = 750,
-      font = 'Arial, "PingFang SC", sans-serif',
+      weight = 540,
+      font = sans,
       options = {},
     ) {
       if (typeof font === "object") {
         options = font;
-        font = 'Arial, "PingFang SC", sans-serif';
+        font = sans;
       }
       c.font = weight + " " + size + "px " + font;
       c.textAlign = align;
@@ -181,7 +182,7 @@
       c.save();
       c.setTransform(matrix);
       c.globalAlpha = alpha * OilVideo.clamp(opacity);
-      if (draft) c.setLineDash([4 / scale, 7 / scale]);
+      if (draft) c.setLineDash([1.3 / scale, 2.7 / scale]);
       if (host) trace?.record(host + "/guide", "guide", x, y, w, h, origin.multiply(matrix), c.globalAlpha, { host });
       // Only extend *outward*. Never cross the selected artwork or text.
       for (const X of [x, x + w]) {
@@ -206,8 +207,8 @@
       }
       c.restore();
     }
-    function typographyBeat(str, u, { key = "wordmark", size = 240, weight = 700,
-      color = ink, background = white, rise = 90, tracking = -.06, font = 'Arial, "PingFang SC", sans-serif' } = {}) {
+    function typographyBeat(str, u, { key = "wordmark", size = 240, weight = 600,
+      color = ink, background = white, rise = 90, tracking = -.06, font = sans } = {}) {
       const rest = 1 - OilVideo.ease.snap(u);
       c.save();
       c.fillStyle = background;
@@ -220,7 +221,7 @@
     // Brackets mark the highlighted runs. Coordinates anchor the whole title.
     function cyanTag(label, x, y, size = 52, { u = 1, align = "left", color = ink } = {}) {
       c.save();
-      c.font = '900 ' + size + 'px Arial, "PingFang SC", sans-serif';
+      c.font = '610 ' + size + 'px ' + sans;
       const runs = label.split(/(\[[^\]]+\])/).filter(Boolean).map(part => {
         const active = part.startsWith("[");
         const value = active ? part.slice(1, -1) : part;
@@ -234,7 +235,7 @@
       c.clip();
       for (const { value, active, w } of runs) {
         if (active) box(left, y - size * .66, w, size * 1.32, accent);
-        text(value, left + w / 2, y + size * .04, size, active ? ink : color, "center", Infinity, 900);
+        text(value, left + w / 2, y + size * .04, size, active ? ink : color, "center", Infinity, 610);
         left += w;
       }
       c.restore();
@@ -318,12 +319,19 @@
       }
     }
     function codeCard(x, y, w, lines, timing = 0) {
-      panel(x, y, w, 210 + lines.length * 72, true);
+      const height = 210 + lines.length * 72;
+      panel(x, y, w, height, true, { key: timing.key });
       chrome(x, y, w, timing.title ?? "Studio.js", true);
+      box(x + 24, y + 88, 238, 51, "#ffffff10");
+      box(x + 24, y + 87, 238, 3, accent);
+      text(timing.tab ?? "Studio.js", x + 48, y + 115, 24, white, "left", 190);
+      line(x, y + 139, x + w, y + 139, "#ffffff21");
+      line(x, y + height - 61, x + w, y + height - 61, "#ffffff21");
+      text(timing.status ?? "UTF-8    JavaScript", x + w - 30, y + height - 30, 22, "#c4ccd0", "right");
       const font = "Menlo,monospace";
       const explicit = typeof timing === "object";
       lines.forEach((line, i) => {
-        const Y = y + 165 + i * 72;
+        const Y = y + 176 + i * 72;
         text(String(i + 1).padStart(2, "0"), x + 38, Y, 30, "#ffffff77");
         if (!line) return;
         c.font = "550 38px " + font;
@@ -340,14 +348,32 @@
           OilVideo.smoothstep(((timing.starts[i + 1] ?? timing.end) - time) / .1)
           : OilVideo.smoothstep((timing - i) * 5) * OilVideo.smoothstep((i + 1 - timing) * 5);
         c.save();
+        c.globalAlpha *= active;
+        box(x + 8, Y - 33, w - 16, 66, accent + "1a");
+        c.restore();
+        const pattern = timing.keywords ?? /\b(?:const|let|var|function|export|return|await|for|of|true|false|null)\b|#[\da-f]{6}\b/gi;
+        const tokens = [...line.matchAll(new RegExp(pattern.source, pattern.flags.replace("g", "") + "g"))];
+        let offset = 0;
+        c.save();
         c.translate(x + 122, Y);
         for (const g of state.glyphs) {
+          const start = offset;
+          offset += g.ch.length;
           if (!g.alpha) continue;
           c.save();
           c.globalAlpha *= g.alpha;
           c.translate(g.x + g.dx, g.y + g.dy);
           c.scale(g.scale, g.scale);
-          text(g.ch, 0, 0, 38, i % 2 ? white : accent, "left", w - 154, 550, font);
+          // Atomic legacy rows may span several tokens.
+          let left = 0;
+          while (left < g.ch.length) {
+            const token = tokens.find(m => start + left < m.index + m[0].length);
+            const highlight = token && start + left >= token.index;
+            const end = token ? token.index + (highlight ? token[0].length : 0) - start : g.ch.length;
+            text(g.ch.slice(left, end), c.measureText(g.ch.slice(0, left)).width, 0, 38,
+              highlight ? accent : white, "left", w - 154, 550, font);
+            left = end;
+          }
           c.restore();
         }
         c.globalAlpha *= active;
@@ -356,11 +382,11 @@
           trace?.types.push({ ...state, caret: true });
           c.globalAlpha *= state.caretAlpha / (active || 1);
           box(state.caretX, -21, 4, 42, white);
-        } else box(-110, -34, w - 24, 68, accent + "24");
+        }
         c.restore();
       });
     }
-    function button(x, y, w, h, label, color = accent, size = 42) {
+    function button(x, y, w, h, label, color = accent, size = 42, foreground = ink) {
       c.save();
       if (rings.length) {
         const local = origin.multiply(c.getTransform()).inverse();
@@ -377,7 +403,7 @@
         }
       }
       box(x, y, w, h, color, 15);
-      text(label, x + w / 2, y + h / 2, size, ink, "center", w * 0.68);
+      text(label, x + w / 2, y + h / 2, size, foreground, "center", w * 0.78);
       c.restore();
       return buttonPoint(x, y, w, h);
     }
@@ -391,20 +417,15 @@
       const last = selection?.toLine ?? lines.length - 1;
       if (selection && (first > last || last >= lines.length))
         throw RangeError("selection outside prompt");
-      c.font = '750 42px Arial, "PingFang SC", sans-serif';
-      // Drag diagonally from the start of the first line to the end of the last line.
-      // Completed lines stay fully highlighted while the active line tracks the I-beam X.
+      c.font = '540 42px ' + sans;
       const widths = lines.map((str) => Math.min(w - 84, c.measureText(str).width));
       let edge;
       if (selection) {
         const p = OilVideo.clamp(selection.progress);
         const startY = y + 180 + 86 * first;
         const endY = y + 180 + 86 * last;
-        const cx = left + widths[last] * p;
-        const cy = startY + (endY - startY) * p;
-        const active = first === last
-          ? first
-          : Math.min(last, Math.max(first, Math.round(first + (last - first) * p)));
+        const { row, offset, fills } = selection.rows(widths);
+        const cx = left + offset, cy = y + 180 + 86 * row;
         edge = { x: cx, y: cy };
         const host = selection.id ?? "prompt/" + (title ?? lines[0]);
         entity(host, "text", left, startY - 30, Math.max(...widths), endY - startY + 60,
@@ -413,12 +434,7 @@
           { host, fraction: p, focus: [cx, cy] });
         lines.forEach((str, i) => {
           const Y = y + 180 + 86 * i;
-          if (i >= first && i < active) {
-            if (widths[i] > 0) box(left, Y - 30, widths[i], 60, accent);
-          } else if (i === active) {
-            const fill = Math.min(widths[i], Math.max(0, cx - left));
-            if (fill > 0) box(left, Y - 30, fill, 60, accent);
-          }
+          if (fills[i]) box(left, Y - 30, fills[i], 60, accent);
           text(str, left, Y, 42, ink, "left", w - 84);
         });
       } else {
@@ -431,7 +447,14 @@
         selection.lock(m.a * edge.x + m.c * edge.y + m.e,
           m.b * edge.x + m.d * edge.y + m.f);
       }
-      arrow(x + w - 132, y + 180 + 86 * lines.length, 80);
+      const footer = y + 180 + 86 * lines.length;
+      line(left, footer - 52, x + w - 42, footer - 52, "#e5e9ec");
+      line(left, footer, left + 30, footer, ink, 3);
+      line(left + 15, footer - 15, left + 15, footer + 15, ink, 3);
+      box(x + w - 110, footer - 31, 62, 62, accent, 31);
+      line(x + w - 79, footer + 14, x + w - 79, footer - 13, ink, 4);
+      for (const side of [-1, 1])
+        line(x + w - 79, footer - 14, x + w - 79 + side * 12, footer - 2, ink, 4);
       return hit;
     }
     function draggable({ x, y, rotation, anchor, lift = 0, press = 0 }, draw) {
@@ -492,7 +515,7 @@
       c.restore();
     }
     // Trace the same S path at every progress, including reverse seeks.
-    function link(x, y, X, Y, u = 1, color = accent) {
+    function link(x, y, X, Y, u = 1, color = accent, { pulse } = {}) {
       const p = OilVideo.clamp(u);
       if (!p) return;
       c.save();
@@ -502,9 +525,15 @@
       c.bezierCurveTo(x + dx / 3, y, x + 2 * dx / 3, y + (Y - y) * p * p,
         x + dx, OilVideo.lerp(y, Y, OilVideo.smoothstep(p)));
       c.strokeStyle = color;
-      c.lineWidth = 5;
+      c.lineWidth = 4;
       c.lineCap = "round";
       c.stroke();
+      if (pulse >= 0 && pulse <= p) {
+        const px = OilVideo.lerp(x, X, pulse), py = OilVideo.lerp(y, Y, OilVideo.smoothstep(pulse));
+        c.shadowBlur = 12;
+        c.shadowColor = color;
+        box(px - 6, py - 6, 12, 12, white, 6);
+      }
       c.restore();
     }
     function scenes(state, views) {
@@ -729,8 +758,8 @@
         if (pointer && !state.hideCursor) {
           const { x, y, opacity, handMix = 0, beamMix = 0 } = pointer;
           const host = pointer.target ?? "plate";
-          const left = x - 7 - 40 * handMix - 4 * beamMix, top = y - 6 - 28 * (handMix + beamMix);
-          s.entity("cursor", "pointer", left, top, 70 + 34 * handMix - 48 * beamMix, 94 - 28 * beamMix,
+          const left = x - 5 - 18 * handMix - 6 * beamMix, top = y - 4 - 12 * handMix - 27 * beamMix;
+          s.entity("cursor", "pointer", left, top, 36 + 9 * handMix - 14 * beamMix, 48 - 6 * handMix + 14 * beamMix,
             { host, focus: [x, y], fraction: opacity, shape: { handMix, beamMix } });
           OilVideo.drawCursor(c, { ...pointer, rings: state.rings, accent: s.accent });
         }

@@ -251,8 +251,11 @@ function ffmpeg(args, pcm) {
   return { log: result.stderr.toString(), bytes: result.stdout };
 }
 export function measureAudio(file) {
-  const { log } = ffmpeg(["-i", file, "-map", "0:a:0", "-af",
-    "ebur128=peak=true:framelog=verbose", "-f", "null", "-"]);
+  return measure(["-i", file]);
+}
+function measure(input, pcm) {
+  const { log } = ffmpeg([...input, "-map", "0:a:0", "-af",
+    "ebur128=peak=true:framelog=verbose", "-f", "null", "-"], pcm);
   const lufs = Number(log.match(/I:\s+([-\d.]+) LUFS/)?.[1]);
   const truePeak = Number(log.match(/Peak:\s+([-\d.]+) dBFS/)?.[1]);
   if (!Number.isFinite(lufs)) throw Error("unreadable loudness report");
@@ -282,7 +285,15 @@ function decode(file, frames, repeat, warnings) {
   return pcm;
 }
 
-function normalize(pcm, frames, out) {
+function normalize(pcm, frames, out, pure) {
+  if (pure) {
+    const input = [...raw, "-i", "pipe:0"];
+    const { truePeak } = measure(input, pcm);
+    const gainDb = truePeak == null ? 0 : -11 - truePeak;
+    ffmpeg(["-y", ...input, "-af", "volume=" + gainDb + "dB", "-c:a", "pcm_f32le", out], pcm);
+    return { mode: truePeak == null || frames < .4 * rate ? "short-or-silent" : "linear-peak",
+      truePeak, gainDb };
+  }
   const fixed = "loudnorm=I=-16:TP=-2.0:LRA=11:print_format=json";
   const run = (filter, sink) => {
     const { log } = ffmpeg(["-y", ...raw, "-i", "pipe:0", "-af",
@@ -372,7 +383,7 @@ export function mixAudio({ plan, options = {}, effects, locked, synth, out }) {
   }
   const { pcm, ...ducking } = combine({ voice, foley, kit: kit?.pcm, music, duckVoice: !!options.duck,
     duckMusic: !!config?.duck, loop });
-  const normalization = normalize(pcm, frames, out);
+  const normalization = normalize(pcm, frames, out, !voice && !music);
   return { frames, tracks: { voice: !!voice, foley: !!plan.events.length, music: !!music },
     cues: kit?.cues, material: kit && { foley: spectrum(foley, { material: true }),
       kit: spectrum(kit.pcm, { material: true }) },

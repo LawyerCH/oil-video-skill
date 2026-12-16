@@ -103,7 +103,13 @@ for (const [i, cue] of cues.entries()) {
   const t = i ? cue.start : 0
   const [x, y, zoom, yaw] = shots[i % shots.length]
   if (i) tl.bridge("cue/" + i, t, { key: "recorder", pre: 12, post: 12 })
-  tl.focus(t, { x: w * x, y: h * y, zoom, yaw, pitch: -.72 * yaw, roll: .38 * yaw })
+  // 相邻目标连续插值。阅读时微推，跨镜运动集中在文案交接前后。
+  const next = cues[i + 1]?.start ?? tl.duration
+  const arrival = t + (i ? Math.min(.18, (next - t) * .25) : 0)
+  tl.focus(arrival, { x: w * x, y: h * y, zoom, yaw, pitch: -.72 * yaw, roll: .38 * yaw })
+  const depart = next - (i + 1 === cues.length && tl.loop ? .8 : .29)
+  if (depart > arrival + .24)
+    tl.focus(depart, { zoom: zoom * 1.018, yaw: yaw * .91 }, { sound: false })
   tl.beat(t, i === 4 ? "hold" : i % 2 ? "breath" : "burst")
   if (cue.end - cue.start >= .5) {
     const contact = { x: w * x + d * .07, y: h * y + d * .04 }
@@ -146,7 +152,7 @@ OilVideo.mount({
     const cx = lerp(a.x, b.x, mix), cy = lerp(a.y, b.y, mix)
     const width = Math.exp(lerp(Math.log(a.width), Math.log(b.width), mix))
     const sway = Math.sin(2 * Math.PI * t / 1.44) * ease.smooth(t / .5) * ease.smooth((tl.duration - t) / .6)
-    const split = lerp(a.split, b.split, mix) + .065 * sway
+    const split = lerp(a.split, b.split, mix) + .035 * sway
     s.box(w * (split - .84), -h, .84 * w, 3 * h, s.ink, 0, { bleed: true, key: "split" })
     s.box(cx - width / 2, cy - d * .098, width, d * .196, s.accent, d * .098,
       { material: true, key: "recorder", role: "button" })
@@ -158,7 +164,7 @@ OilVideo.mount({
       ctx.save()
       ctx.globalAlpha *= alpha
       ctx.translate(0, offset * d * .06)
-      s.text(label, cx, cy, size, s.ink, "center", Infinity, 750, { key: "label/" + index })
+      s.text(label, cx, cy, size, s.ink, "center", Infinity, 580, { key: "label/" + index })
       ctx.restore()
     }
     caption(i, 1 - ease.smooth(mix / .55), -mix)

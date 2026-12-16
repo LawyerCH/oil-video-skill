@@ -227,7 +227,8 @@ void main(){
       const motion = tl.slideVelocity(t);
       const active = plan.activeAt(t).length || tl.blurring(t);
       const count = shutter(t, pose, fps, active, Math.hypot(motion.x, motion.y) / fps).length;
-      const taps = plan.shutter({ t, taps: count });
+      const sliding = count > 1 && Boolean(motion.x || motion.y);
+      const taps = plan.shutter({ t, taps: count, angle: sliding ? 96 : 180 });
       // Keep the shader's flow estimates on the same side as each exposure.
       const cuts = plan.bridges.filter(b => b.kind === "cut" || b.kind === "worldCut");
       for (const [i, tap] of taps.entries()) {
@@ -248,9 +249,10 @@ void main(){
         ctx.restore();
         tap.evaluated = state.time;
         if (mask) tap.mask = { key: mask.key, coverage: mask.coverage, minimum: Math.min(...mask.blocks) };
-        const v = tl.slideVelocity(time);
+        // Temporal taps already integrate slide motion. Do not smear the plate twice.
+        const v = sliding ? { x: 0, y: 0 } : tl.slideVelocity(time);
         output(plate, p, i, taps, neighbor(-.5 / fps), neighbor(.5 / fps),
-          { x: v.x / fps, y: v.y / fps }, .5 / count, mask, tl.depthBlur ?? 0);
+          { x: v.x / fps, y: v.y / fps }, sliding ? 0 : .5 / count, mask, sliding ? 0 : tl.depthBlur ?? 0);
       }
       return taps;
     };

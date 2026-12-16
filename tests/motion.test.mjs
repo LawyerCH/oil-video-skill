@@ -35,7 +35,7 @@ function drawing() {
   return { ctx, boxes, pixels, paths };
 }
 
-test("diagonal selection moves monotonically top-left to bottom-right and tracks active row edge", () => {
+test("selection advances monotonically in reading order and tracks active row edge", () => {
   const tl = M.timeline(4).selectText("q", { start: 1, end: 3, fromLine: 1, toLine: 2 });
   const seen = new Set();
   let prevX = Infinity, prevY = Infinity;
@@ -53,15 +53,17 @@ test("diagonal selection moves monotonically top-left to bottom-right and tracks
     const y = (8 - cursor.x) / 2;
     const fill = (cursor.y - 10) / 2 - 42;
     assert.ok(y >= 266 && y <= 352);
-    assert.ok(fill <= prevX + 1e-9 && y <= prevY + 1e-9);
-    prevX = fill;
+    const total = fill + (y === 352 ? 84 : 0);
+    assert.ok(Math.abs(total - 204 * state.selection("q").progress) < 1e-9);
+    assert.ok(total <= prevX + 1e-9 && y <= prevY + 1e-9);
+    prevX = total;
     prevY = y;
     const rects = boxes.filter((b) => b[3] === 60);
     const activeY = y < 309 ? 266 : 352;
     const activeBox = rects.find((b) => Math.abs(b[1] - (activeY - 30)) < 1e-9);
     assert.ok(Math.abs(fill - (activeBox ? activeBox[0] + activeBox[2] - 42 : 0)) < 1e-9);
     if (activeY === 352) assert.equal(rects[0][2], 84);
-    assert.ok(Math.abs(y - activeY) <= 43 + 1e-9);
+    assert.ok(Math.abs(y - activeY) < 1e-9);
     seen.add(y + "/" + fill);
     if (tick === 480) assert.equal(fill, 120);
     if (tick === 0) assert.equal(fill, 0);
@@ -106,7 +108,7 @@ test("reverse wash complements forward cells and has closed endpoints", () => {
   assert.equal(tl.at(1.5).washes[0].reverse, true);
   function cells(u, reverse) {
     const { ctx, pixels } = drawing();
-    M.stage(ctx).pixelWash(u, 1200, 1200, undefined, { reverse });
+    M.stage(ctx).pixelWash(u, 1200, 1200, undefined, { reverse, alpha: true });
     return new Set(pixels.map(String));
   }
   const full = cells(1, false);
@@ -218,7 +220,7 @@ test("vertical cursor has early travel and a decaying bounded tilt", () => {
 
 test("wash advances diagonally without distant outliers and no 97-row repeat", () => {
   const { ctx, pixels } = drawing();
-  M.stage(ctx).pixelWash(0.5, 200, 4000);
+  M.stage(ctx).pixelWash(0.5, 200, 4000, undefined, { alpha: true });
   const set = new Set(pixels.map(([x, y]) => x + "," + y));
   const filled = (i, j) => Number(set.has(i * 10 + "," + j * 10));
   let horizontal = 0, vertical = 0, changed = 0, outliers = 0;
@@ -231,7 +233,7 @@ test("wash advances diagonally without distant outliers and no 97-row repeat", (
     }
   }
   assert.ok(horizontal > vertical && vertical > 500 && changed > 500 && outliers === 0);
-  const run = Array.from({ length: 37 }, (_, i) => M.washGrid(i / 36, 1080, 1920, "#2447FF").blocks);
+  const run = Array.from({ length: 37 }, (_, i) => M.washGrid(i / 36, 1080, 1920, "#2447FF", { alpha: true }).blocks);
   for (let k = 0; k < run[0].length; k++) {
     const samples = run.map(v => v[k]);
     const mid = samples.filter(a => a > 0 && a < 1).length;
@@ -373,4 +375,23 @@ test("pain bubbles are seeded and the heavier bubble drops first", () => {
   }
   motion(1.4);
   assert.deepEqual(motion(.78), ref);
+});
+
+test("default wash is binary, scattered, reversible and stable across seeks", () => {
+  const grid = (p, reverse = false) => M.washGrid(p, 1152, 1536, "#00c4ff", { reverse });
+  const mid = grid(.5);
+  const later = grid(.55);
+  assert.ok(mid.blocks.every((a, i) => [0, 1].includes(a) && a <= later.blocks[i]));
+  assert.ok(mid.blocks.some((a, i) => i % mid.cols && a > mid.blocks[i - 1]));
+  assert.deepEqual(mid.blocks, grid(.5, true).blocks.map(v => 1 - v));
+  assert.deepEqual(grid(.5), mid);
+  assert.equal(grid(0).coverage, 0);
+  assert.equal(grid(1).coverage, 1);
+});
+
+test("click ring expires after 300 ms and the grip remains independently seekable", () => {
+  const tl = M.timeline(2).click(.5, 105, 79);
+  assert.equal(tl.at(.801).rings.length, 0);
+  assert.equal(tl.at(.799).rings.length, 1);
+  assert.equal(tl.at(.5).rings[0].age, 0);
 });

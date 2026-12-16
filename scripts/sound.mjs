@@ -21,19 +21,18 @@ function pink(seed) {
   };
 }
 
-// Defaults are seconds, Hz, target peak before panning, attack and decay in seconds.
-// The first three modes share one noise excitation. No periodic click or bell layer.
+// Duration, pitch, pre-pan peak and decay. Air uses the full gesture envelope.
 const voices = {
-  key:     [.092, 290, .17, .004, .018, 2200],
-  click:   [.094, 325, .33, .004, .017, 2300],
-  grab:    [.142, 265, .28, .006, .027, 2100],
-  release: [.154, 196, .35, .006, .032, 1720],
-  bump:    [.182, 125, .31, .007, .043, 1250],
-  tone:    [.240, 335, .20, .010, .059, 1900],
-  glide:   [.330, 310, .042, .060, 0, 2250],
-  sheet:   [.240, 515, .063, .060, 0, 2650],
-  sheen:   [.680, 470, .15, .060, 0, 2300],
-  slide:   [.400, 405, .075, .012, 0, 1980],
+  key: [.082, 1030, .19, .009],
+  click: [.102, 860, .34, .011],
+  grab: [.095, 720, .22, .014],
+  release: [.115, 1120, .19, .015],
+  bump: [.13, 260, .085, .022],
+  tone: [.24, 523, .115, .046],
+  sheen: [.68, 880, .09, .13],
+  glide: [.33, 380, .017],
+  sheet: [.24, 740, .023],
+  slide: [.4, 590, .018],
 };
 export function validate({ duration, events, masterGain = 1 }) {
   if (!Number.isFinite(masterGain) || masterGain < 0 || masterGain > 1)
@@ -55,74 +54,46 @@ export function validate({ duration, events, masterGain = 1 }) {
 }
 
 function voice(e, start, n) {
-  const [, base, peak, attack, tail, cutoff] = voices[e.type];
+  const [, base, peak, tail] = voices[e.type];
   const seed = start + 871 + e.type.charCodeAt(0);
   const noise = pink(seed);
-  // Historical key sequences use a nominal 960 Hz. Preserve their pitch contour.
-  const pitch = e.type === "key" && e.freq ? e.freq * 290 / 960 : e.freq ?? base;
-  const f = Math.max(80, Math.min(640, pitch * (1 + .034 * Math.sin(seed))));
-  const body = biquad("band", f, 1.2);
-  const rim = biquad("band", f * 1.53, 1.15);
-  const face = biquad("band", f * 2.34, 1.05);
-  const clean = biquad("high", e.type === "bump" ? 48 : 85);
-  const lp1 = biquad("low", cutoff, .5412), lp2 = biquad("low", cutoff, 1.3066);
+  const note = e.type === "tone" || e.type === "sheen";
+  const f = Math.min(10000, e.freq ?? base) * (note ? 1 : 1 + .07 * Math.sin(seed));
+  const air = biquad("band", f, .78);
+  const snap = biquad("band", 4850, .65);
+  const low = biquad("low", 8400);
+  const clean = biquad("high", 110);
   const wave = new Float32Array(n);
-  const contact = e.type === "key" || e.type === "click";
-  const snap = biquad("band", e.type === "key" ? 3780 : 2950, .85);
-  const note = Math.min(5000, e.freq ?? (e.type === "sheen" ? 880 : 523));
+  const rebound = e.type === "click" ? .046 : e.type === "key" ? .032 : 0;
   let max = 0;
   for (let i = 0; i < n; i++) {
     const t = i / rate, u = i / n;
-    const force = noise();
-    const envelope = tail ? decay(t, tail) : arch(u);
-    const bodyHz = tail ? f : f * (.73 + .56 * envelope);
-    const v = body(force, bodyHz) * (tail ? 1 : .65) + .29 * rim(force)
-      + (tail ? .20 : .49) * face(force);
-    const attackRamp = arch(.5 * Math.min(1, t / attack, (n - i - 1) / 480));
-    let signal = lp2(lp1(clean(v))) * envelope;
-    if (contact) {
-      const rebound = t - (e.type === "key" ? .031 : .048);
-      const echo = rebound < 0 ? 0 : (e.type === "key" ? .38 : .72) *
-        (1 - decay(rebound, .0007)) * decay(rebound, .009);
-      signal += .84 * snap(force) * (decay(t, .008) - echo);
-    } else if (e.type === "tone" || e.type === "sheen") {
-      // A short ascending bend and a faster-decaying, inharmonic upper partial.
-      const phase = 2 * Math.PI * note * (t - .0016 * (1 - decay(t, .026)));
-      const bell = Math.sin(phase) + .29 * Math.sin(2.013 * phase) * decay(t, .07);
-      signal = e.type === "tone" ? .35 * signal + .56 * bell * envelope :
-        .13 * signal + .52 * bell * arch(u) * decay(t, .42);
-    } else if (e.type === "glide" || e.type === "sheet") {
-      signal += .18 * snap(force, 1450 + 2200 * u) * envelope;
+    let signal;
+    if (note) {
+      const phase = 2 * Math.PI * f * t;
+      signal = (Math.sin(phase) + .16 * Math.sin(2 * phase) * decay(t, .08)) *
+        decay(t, tail) * arch(.5 * Math.min(1, t / .004));
+    } else if (!tail) {
+      signal = clean(air(noise(), f * (.8 + .52 * u))) * arch(u);
+    } else {
+      const up = rebound && t >= rebound;
+      const age = up ? t - rebound : t;
+      const pitch = up ? f * 1.38 : f;
+      const impact = low(snap(noise()));
+      const core = Math.sin(2 * Math.PI * pitch * age) * decay(age, tail);
+      signal = clean((up ? .65 : 1) * Math.min(1, age / .0008) *
+        (core + (e.type === "bump" ? .8 : 5) * impact * decay(age, .005)));
     }
-    const y = signal * attackRamp;
+    const y = signal * arch(.5 * Math.min(1, (n - i - 1) / 360));
     wave[i] = y;
     max = Math.max(max, Math.abs(y));
   }
-  const trim = peak * (1 + .055 * Math.sin(seed * 13)) / Math.max(1e-6, max);
-  return { wave, trim };
+  return { wave, trim: peak / Math.max(1e-6, max) };
 }
 
-// Feed-forward cross-channel reflections. Pre-roll filters from the previous cycle.
-function master(mix, masterGain, loop) {
-  const frames = mix.length / 2;
-  const wet = new Float32Array(mix.length);
-  for (let ch = 0; ch < 2; ch++) {
-    const hp = biquad("high", 220), lp = biquad("low", 3400);
-    const high = biquad("high", 35), low = biquad("low", 7000);
-    for (let j = loop ? -9600 : 0; j < frames; j++) {
-      const i = ((j % frames + frames) % frames) * 2 + ch;
-      const x = low(high(mix[i])), reflection = lp(hp(x));
-      if (j < 0) continue;
-      mix[i] = x;
-      wet[i] = reflection;
-    }
-  }
+function master(mix, masterGain) {
   let peak = 0, sum = 0;
   for (let i = 0; i < mix.length; i++) {
-    for (const [delay, gain] of [[13, .097], [23, .064], [37, .039]]) {
-      const j = (i ^ 1) - delay * 96 - (i % 2) * 34;
-      if (j >= 0 || loop) mix[i] += gain * wet[(j % mix.length + mix.length) % mix.length];
-    }
     if (!Number.isFinite(mix[i])) throw Error("non-finite audio sample");
     peak = Math.max(peak, Math.abs(mix[i]));
     sum += mix[i] ** 2;
@@ -151,7 +122,7 @@ function mixPCM(plan) {
       mix[j + 1] += level * Math.sin(angle);
     }
   }
-  master(mix, plan.masterGain ?? 1, plan.loop);
+  master(mix, plan.masterGain ?? 1);
   return mix;
 }
 

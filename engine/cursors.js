@@ -2,7 +2,7 @@
   const pointer =
     "M0 0 Q-3 -4 -5 1 L-4 78 Q-3 86 3 81 L23 61 L53 62 Q62 63 56 55 Z";
   const fist =
-    "M-32 15 V-5 C-32 -16 -17 -16 -17 -5 V-14 C-17 -25 -1 -25 -1 -14 V-18 C-1 -30 16 -29 16 -17 V-11 C16 -22 32 -21 32 -9 V-2 C33 -11 47 -10 47 1 V21 Q44 42 31 51 H-9 Q-20 45 -39 23 C-52 7 -40 2 -32 15 Z";
+    "M-25 9 V-12 Q-17 -26 -10 -12 V-2 V-19 Q-2 -32 6 -19 V-4 V-15 Q15 -26 22 -13 V0 V-6 Q31 -17 37 -4 V16 Q37 27 23 44 H-6 Q-14 39 -32 20 C-46 5 -38 -3 -25 9 Z";
   function drawCursor(
     ctx,
     {
@@ -25,20 +25,20 @@
     for (const r of rings) {
       ctx.save();
       ctx.translate(r.x, r.y);
-      const u = r.age / 0.46;
+      const u = r.age / .30;
       ctx.globalAlpha *= 1 - u;
       ctx.lineWidth = 2.8 * (1 - u) + .7;
       ctx.strokeStyle = "#090a0c";
       ctx.beginPath();
-      ctx.arc(0, 0, 12 + 92 * Math.sqrt(u), 0, 7);
+      ctx.arc(0, 0, 6 + 28 * Math.sqrt(u), 0, 7);
       ctx.stroke();
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 5 * (1 - u) + 1;
+      ctx.lineWidth = 2 * (1 - u) + 1;
       for (let i = 0; i < 6; i++) {
         ctx.rotate(Math.PI / 3);
         ctx.beginPath();
-        ctx.moveTo(44 + 72 * u, 0);
-        ctx.lineTo(44 + 72 * u + 29 * (1 - u), 0);
+        ctx.moveTo(10 + 28 * Math.sqrt(u), 0);
+        ctx.lineTo(10 + 28 * Math.sqrt(u) + 10 * (1 - u), 0);
         ctx.stroke();
       }
       ctx.restore();
@@ -74,7 +74,7 @@
     const horizontal = Math.tanh(vx / 1500);
     const vertical = Math.tanh(vy / 2400) * (1 - Math.abs(horizontal));
     ctx.rotate(-limit * horizontal - Math.min(.38, limit) * vertical);
-    const s = size * (1 - 0.18 * press);
+    const s = .5 * size * (1 - 0.18 * press);
     ctx.scale(s, s);
     // The arrow tip, knuckle grip and I-beam midpoint all use the same origin.
     for (const [shape, alpha] of [[pointer, 1 - handMix], [fist, handMix]]) {
@@ -82,11 +82,11 @@
       ctx.save();
       ctx.globalAlpha *= (1 - beamMix) * alpha;
       ctx.shadowColor = "#0006";
-      ctx.shadowBlur = 10;
-      ctx.shadowOffsetY = 6;
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 3;
       const path = new Path2D(shape);
       ctx.lineJoin = "round";
-      ctx.lineWidth = 11;
+      ctx.lineWidth = 7;
       ctx.strokeStyle = shape === fist ? "#070809" : "white";
       ctx.stroke(path);
       ctx.shadowColor = "transparent";

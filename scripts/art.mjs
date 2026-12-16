@@ -56,3 +56,11 @@ export function audit({ frames, beatPlan = [], scale = [1], duration, family }) 
     waived: {},
   };
 }
+
+// Kept outside report.warnings so --strict never promotes viewing notes to errors.
+export function reviewNotes(framing, audio) {
+  const notes = [`zoom ≥ 1.35 × ${(framing * 100).toFixed(1)}% · 水湖蓝微距参考 20–35%`];
+  if (audio && !audio.tracks.voice && !audio.tracks.music && audio.normalization.mode === "dynamic")
+    notes.push("警告：纯拟音触发 dynamic loudnorm，请检查底噪和归一化链路");
+  return notes;
+}

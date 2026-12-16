@@ -126,6 +126,22 @@
         return {
           ...sel, id,
           progress: lerp(u, OilVideo.smoothstep(u), sel.ease),
+          // Consume physical width in reading order. A wrap resets only the caret.
+          rows(widths) {
+            const first = sel.fromLine, last = sel.toLine ?? widths.length - 1;
+            if (last >= widths.length || widths.some(w => !Number.isFinite(w) || w < 0))
+              throw RangeError("invalid selection widths");
+            const span = widths.slice(first, last + 1).reduce((sum, w) => sum + w, 0);
+            let remaining = span * this.progress, row = first;
+            const fills = widths.map((w, i) => {
+              if (i < first || i > last) return 0;
+              const visible = Math.min(w, remaining);
+              if (remaining > 0) row = i;
+              remaining -= visible;
+              return visible;
+            });
+            return { fills, row, offset: fills[row] };
+          },
           lock: (x, y) => {
             if (this.cursor?.hand || time < (prev?.t ?? start) || time >= (next?.t ?? end + 0.48)) return;
             const before = time < start;
@@ -146,33 +162,29 @@
         };
       },
     };
-    // Integrate once in log-zoom space. Center the target ramp on each cue,
-    // then use velocity feed-forward to recover some of the follower lag.
+    // Piecewise eased targets, measured from the neutral pose (log scale for zoom).
     let rig, table;
     const hz = 240;
     function bakeCamera() {
-      const { freq, damping, response, lookahead } = rig;
+      const { freq, damping, zetaBack, lookahead } = rig;
       const w = 2 * Math.PI * freq;
-      const dt = 1 / hz;
       const poses = Array.from({ length: Math.ceil(duration * hz) + 1 }, () => ({}));
+      const keys = [{ t: 0, to: start }, ...focuses];
       for (const field in start) {
-        const encode = value => field === "zoom" ? Math.log(value) : value;
-        let x = encode(start[field]), v = 0, previous;
-        const moves = focuses.map(({ t, prev, to }) => ({
-          t, delta: encode(to[field]) - encode(prev[field]),
-        }));
+        const values = keys.map(({ to }) => field === "zoom" ? Math.log(to.zoom) : to[field]);
+        const neutral = values[0];
+        let x, v = 0, index = 0;
         for (const [i, pose] of poses.entries()) {
-          const time = i * dt + lookahead;
-          let target = encode(start[field]);
-          for (const move of moves) {
-            if (move.t > time + .21) break;
-            target += move.delta * (move.t ? smoothstep(.5 + (time - move.t) / .42) : 1);
-          }
+          const time = Math.max(0, i - .5) / hz + lookahead;
+          while (keys[index + 1]?.t <= time) index++;
+          const next = keys[index + 1];
+          const target = next ? lerp(values[index], values[index + 1],
+            smoothstep((time - keys[index].t) / (next.t - keys[index].t))) : values[index];
           if (!i) x = target;
-          const drive = response * damping * w * (target - (previous ?? target));
-          v += dt * (w * w * (target - x) - 2 * damping * w * v) + drive;
-          x += dt * v;
-          previous = target;
+          const returning = (target - x) * (x - neutral) < 0;
+          const friction = 2 * w * (returning ? zetaBack : damping);
+          v += (w * w * (target - x) - friction * v) / hz;
+          x += v / hz;
           pose[field] = x;
         }
       }
@@ -186,20 +198,24 @@
       for (const key in start) p[key] = lerp(a[key], b[key], frame - i);
       p.zoom = Math.exp(p.zoom);
       for (const click of clicks) {
-        const age = t - click.t;
+        const age = Math.round((t - click.t) * 1e12) / 1e12;
         if (age > 0 && age < .45)
           p.zoom *= 1 - rig.recoil * Math.sin(27 * age) * Math.exp(-10 * age);
       }
       return p;
     }
+    function autoAir(type, t, pan = 0) {
+      if (!events.some(e => ["glide", "sheet", "slide"].includes(e.type) && Math.abs(e.t - t) < .25))
+        tl.sound(type, t, { pan });
+    }
     const tl = {
-      springCamera({ freq = 3.85, damping = .84, response = .76, lookahead = .069,
+      springCamera({ freq = 3.85, damping = .84, response = .76, zetaBack = response, lookahead = .069,
         recoil = .028, depthBlur = 1.6 } = {}) {
-        if (![freq, damping, response, lookahead, recoil, depthBlur].every(Number.isFinite) ||
-            freq <= 0 || freq > 15 || damping <= 0 || damping > 2 || Math.abs(response) > 3 ||
+        if (![freq, damping, response, zetaBack, lookahead, recoil, depthBlur].every(Number.isFinite) ||
+            freq <= 0 || freq > 15 || damping <= 0 || damping > 2 || zetaBack <= 0 || zetaBack > 2 ||
             lookahead < 0 || recoil < 0 || recoil >= 1 || depthBlur < 0)
           throw RangeError("invalid spring camera");
-        rig = { freq, damping, response, lookahead, recoil };
+        rig = { freq, damping, zetaBack, lookahead, recoil };
         tl.depthBlur = depthBlur;
         table = null;
         return tl;
@@ -297,7 +313,7 @@
         }
         return { x, y };
       },
-      scene(start, name, { duration: length = 0.65, direction = "left", wash = false, kind = "breath", cut = false } = {}) {
+      scene(start, name, { duration: length = 0.65, direction = "left", wash = false, kind = "breath", cut = false, sound = true } = {}) {
         const prev = scenes.at(-1);
         if (!name || (!prev && start !== 0) || (prev && (start <= prev.start || start < prev.end)))
           throw RangeError("first scene must start at 0 and transitions cannot overlap");
@@ -307,14 +323,15 @@
           interval(start, end);
           const mid = (start + end) / 2;
           if (wash) {
-            tl.wash(start, mid).wash(mid, end, { reverse: true });
+            const audio = sound ? {} : { sound: false };
+            tl.wash(start, mid, audio).wash(mid, end, { ...audio, reverse: true });
           } else if (direction !== "in") {
             const delta = { left: [width, 0], right: [-width, 0], up: [0, height], down: [0, -height] };
             if (!Object.hasOwn(delta, direction)) throw RangeError("invalid scene direction");
             [dx, dy] = delta[direction];
             tl.blur(start, end);
           }
-          if (!wash) tl.sound("sheet", start + length * 0.24);
+          if (!wash && sound) autoAir("sheet", start + length * .24);
           tl.hideCursor(start, end);
         }
         tl.beat(start, kind);
@@ -347,7 +364,13 @@
         return tl;
       },
       sound(type, t, opts = {}) {
-        const { count = 1, interval = 0.08, rise = 0, ...voice } = opts;
+        const { freqs, scale, count = freqs?.length ?? 1, interval = .08, rise = 0, ...voice } = opts;
+        const steps = scale === "major" ? [0, 2, 4, 5, 7, 9, 11] :
+          scale === "pentatonic" ? [0, 2, 4, 7, 9] : null;
+        if ((scale != null && !steps) || (freqs != null && (!Array.isArray(freqs) ||
+            freqs.length !== count || !Array.from(freqs).every(f => Number.isFinite(f) && f > 0 && f <= 24000))) ||
+            ((steps || freqs) && (type !== "tone" || rise || (steps && freqs))))
+          throw RangeError("invalid tone pitches");
         if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(interval) ||
             interval <= 0 || !Number.isFinite(rise))
           throw RangeError("invalid sound sequence");
@@ -361,12 +384,14 @@
             e.freq = 960 * 2 ** (cents * Math.sin(n * 2.4) / 1200);
             e.gain = (e.gain ?? 1) * (1 + 0.12 * Math.cos(n * 1.7));
           }
+          if (freqs) e.freq = freqs[i];
+          if (steps) e.freq = (e.freq ?? 440) * 2 ** (Math.floor(i / steps.length) + steps[i % steps.length] / 12);
           if (rise) e.freq = (e.freq ?? 740) * 2 ** (i * rise / 12);
           events.push(e);
         }
         return tl;
       },
-      focus(t, target) {
+      focus(t, target, { sound = true } = {}) {
         checkTime(t);
         for (const [k, v] of Object.entries(target))
           if (!Object.hasOwn(start, k) || !Number.isFinite(v))
@@ -378,12 +403,12 @@
         table = null;
         focuses.push({ t, prev, to });
         if (
-          t > 0 &&
+          sound && t > 0 &&
           (Math.hypot(to.x - prev.x, to.y - prev.y) > width * 0.11 ||
             Math.abs(Math.log(to.zoom / prev.zoom)) > 0.18 ||
             ["pitch", "roll", "yaw"].some((k) => Math.abs(to[k] - prev[k]) > 9))
         )
-          tl.sound("glide", t, { pan: pan(to.x) });
+          autoAir("glide", t, pan(to.x));
         return tl;
       },
       cursor(waypoints) {
@@ -481,11 +506,11 @@
         const c = sample(t),
           load = drags.find((d) => t >= d.t && t < d.end);
         const rings = clicks
-          .filter((e) => t >= e.t && t - e.t < 0.46)
+          .filter((e) => t >= e.t && t - e.t < .30)
           .map((e) => ({ ...e, age: t - e.t }));
         if (c) {
           const grip = drags.find(d => t > d.t - .05 && t < d.end + .05);
-          const handMix = grip ? smoothstep((t - grip.t + .05) / .1) *
+          const handMix = grip ? (grip.t === 0 ? 1 : smoothstep((t - grip.t + .05) / .1)) *
             smoothstep((grip.end + .05 - t) / .1) : 0;
           const lag = 0.048;
           const prev = sample(t - lag) ?? points[0];

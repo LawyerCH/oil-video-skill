@@ -89,7 +89,7 @@ test("tone has a soft attack and modes outside the fundamental", () => {
     / onset.length;
   assert.ok(fundamental / energy(onset) < 0.9);
   assert.ok(energy(onset.slice(0, 48)) < energy(onset.slice(288, 336)) * 0.05);
-  assert.notDeepEqual(left, right);
+  assert.deepEqual(left, right);
 });
 
 test("air voices limit high frequencies and slide follows the pan envelope", () => {
@@ -106,10 +106,11 @@ test("air voices limit high frequencies and slide follows the pan envelope", () 
   assert.ok(late(right) > 3 * late(left));
 });
 
-test("hard-panned contact crosses over only through quiet early reflections", () => {
+test("hard-panned contact has no delayed reflections", () => {
   const [left, right] = samples("click", { pan: -1 });
   assert.equal(energy(right.slice(0, 336)), 0);
-  assert.ok(energy(right) > 0 && energy(right) < 0.03 * energy(left));
+  assert.ok(energy(left) > 0);
+  assert.equal(energy(right), 0);
   assert.equal(energy(right.slice(9600)), 0);
 });
 
@@ -127,7 +128,7 @@ test("silence and zero master gain produce exact digital silence", () => {
   }
 });
 
-test("equal-power pan keeps contact energy stable, reflections wrap only in loop mode", () => {
+test("equal-power pan keeps contact energy stable, tails wrap only in loop mode", () => {
   const power = pan => samples("click", { pan }).reduce((a, x) => a + energy(x), 0);
   const center = power(0);
   for (const pan of [-1, -.5, .5, 1]) assert.ok(Math.abs(power(pan) / center - 1) < .035);

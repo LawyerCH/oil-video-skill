@@ -14,78 +14,105 @@
   const cyan = "#00C4FF", draft = { style: "draft", handle: 14 };
   const progress = (t, start, length = .3) => O.smoothstep((t - start) / length);
   const point = (t, x, y) => ({ t, x: X(x), y: Y(y) });
+  const wide = W > H, extra = wide ? 142 : 0;
+  const action = wide ? 48 : 0;
   const focus = (t, x, y, zoom, roll, pitch, yaw) =>
-    tl.focus(t, { x: X(x), y: Y(y), zoom, roll, pitch, yaw });
-  focus(0, 0, 0, 1.43, -6, 8, -12);
-  focus(.4, 0, 0, 1.04, -2, 3, -4);
-  focus(1.1, 0, -48, 1.28, 5, -8, 14);
-  focus(1.59, 0, 12, 1.35, 3, -6, 9);
-  focus(2.24, 0, 0, 1, 0, 0, 0);
-  focus(2.79, -38, -80, 1.09, -5, 9, -13);
-  focus(3.46, 22, -22, 1.13, -6, 8, -16);
-  focus(3.97, 0, 62, 1.04, 2, -5, 7);
-  focus(4.72, 0, 66, 1.1, 0, -2, 0);
-  focus(5.33, 0, 0, 1, 4, -7, 12);
-  focus(6.18, -35, 12, 1.08, 6, -9, 14);
-  focus(7.19, 137, 8, 1.42, -6, 10, -16);
-  focus(7.95, 0, 0, 1, 0, 0, 0);
-  focus(8.65, 0, -20, 1.06, -4, 7, -10);
-  focus(9.71, 0, -22, 1.09, 3, -6, 9);
-  focus(10.73, 65, 33, 1.16, 5, -8, 13);
-  focus(11.32, 0, 0, 1, 0, 0, 0);
-  focus(11.59, 0, 0, 1.32, -4, 7, -11);
-  focus(11.97, 0, 0, 1, 4, -7, 10);
-  focus(13.46, -16, 23, 1.09, -3, 6, -11);
-  focus(14.31, 0, 0, 1, 0, 0, 0);
-  focus(14.9, -30, 16, 1.14, -5, 7, -13);
-  focus(15.69, -55, 64, 1.26, -3, 6, -8);
-  focus(16.34, 60, 52, 1.28, 6, -10, 15);
-  focus(17.06, 0, 0, 1, 0, 0, 0);
-  focus(17.78, 0, 0, 1.18, -5, 7, -9);
-  focus(18.48, 0, 15, 1.32, -2, 3, -4);
-  focus(18.97, 0, 0, 1.22, 0, 0, 0);
+    tl.focus(t, { x: X(x), y: Y(y), zoom, roll, pitch, yaw }, { sound: false });
+  focus(0, 42, 24, 1.24, -5, 8, -11);
+  focus(.66, 4, -2, 1.13, -2, 4, -5);
+  focus(1.09, 0, -21, 1.32, 3, -6, 10);
+  focus(1.61, 0, 6, 1.48, 5, -8, 13);
+  focus(1.99, -6, 15, 1.51, 4, -6, 8);
+  focus(2.46, 0, 0, 1.06, -3, 4, -8);
+  focus(2.96, -34, wide ? -4 : -65, wide ? 1.03 : 1.12, -4, 7, -11);
+  focus(3.48, 16, wide ? -8 : -51, wide ? 1.06 : 1.13, -4, 7, -11);
+  focus(3.64, 19, wide ? -6 : -47, wide ? 1.07 : 1.14, -3, 6, -9);
+  focus(4.13, 0, 28, 1.05, 2, -5, 7);
+  focus(4.91, 4, wide ? 15 : 58, wide ? 1.06 : 1.11, 4, -7, 11);
+  focus(5.47, -12, 0, 1.04, -4, 6, -10);
+  focus(6.18, -34, 9, 1.09, -5, 9, -14);
+  focus(6.66, -8, 20, 1.12, -2, 4, -6);
+  focus(7.14, 88 + extra * .42, 53, 1.50, 5, -9, 14);
+  focus(7.65, 97 + extra * .42, 68, 1.54, 6, -10, 15);
+  focus(8.36, 0, -2, 1.04, -4, 6, -10);
+  focus(8.93, -20, -16, 1.09, -5, 7, -11);
+  focus(9.61, 7, -20, 1.13, 2, -4, 7);
+  focus(10.15, 25, 5, 1.08, 3, -6, 9);
+  focus(10.72, wide ? 192 : 72, wide ? 109 : 95, 1.49, 5, -9, 13);
+  focus(11.08, wide ? 202 : 84, wide ? 115 : 109, 1.53, 6, -10, 15);
+  focus(11.57, 0, 3, 1.30, -4, 7, -11);
+  focus(11.86, 0, -60, 1.35, -3, 5, -8);
+  focus(12.23, 0, -12, 1.06, 4, -7, 10);
+  focus(12.85, -14, 0, 1.12, 2, -5, 7);
+  focus(13.55, -6, 18, 1.15, -3, 6, -10);
+  focus(14.12, 8, 21, 1.11, -5, 7, -13);
+  focus(14.68, 4, 0, 1.09, 4, -6, 9);
+  focus(15.1, -23, -18, 1.16, 2, -4, 6);
+  focus(15.79, -56, 4, 1.24, -4, 7, -11);
+  focus(16.30, wide ? -4 : 218, wide ? 34 : 117, wide ? 1.48 : 1.72, 4, -7, 10);
+  focus(16.73, wide ? 1 : 232, wide ? 42 : 129, wide ? 1.51 : 1.76, 5, -8, 11);
+  focus(17.27, 0, 0, 1, 0, 0, 0);
+  focus(17.88, 0, 0, 1, 0, 0, 0);
+  focus(18.29, 0, 6, 1.19, -3, 6, -8);
+  focus(18.62, action * .5, wide ? 0 : 45, 1.37, -5, 8, -12);
+  focus(18.97, action * .55, wide ? 0 : 51, wide ? 1.39 : 1.42, -4, 7, -10);
+  focus(19.49, 0, 18, 1.21, -2, 4, -5);
   tl.scene(0, "intro")
-    .scene(2.12, "explore", { direction: "in", duration: .36 })
+    .scene(2.12, "explore", { direction: "up", duration: .38 })
     .scene(5.03, "references", { duration: .42 })
     .scene(8, "compare", { direction: "up", duration: .44 })
-    .scene(11.32, "build", { direction: "in", duration: .36 })
+    .scene(11.32, "build", { duration: .36 })
     .scene(14.21, "review", { direction: "up", duration: .43 })
-    .scene(17.2, "finish", { wash: true, duration: .78 });
-  tl.cursor([point(2.68, -150, 85), point(3.09, 42, 20), point(3.79, 299, -64),
-    point(8.49, -4, 102), point(10.42, 291, 150), point(11.12, 299, 291),
-    point(14.77, -252, -78), point(16.29, 269, 183), point(16.78, 302, 202),
-    point(17.99, 385, 237), point(18.91, 191, 143)])
-    .click(3.53, X(301), Y(-72))
-    .drag("divider", { start: 8.95, end: 10.18, from: { x: X(-310), y: Y(-22) },
-      to: { x: X(376), y: Y(-22) }, anchor: { x: 0, y: 0 }, curve: O.smoothstep })
-    .click(10.83, X(307), Y(290))
+    .scene(17.6, "finish", { cut: true });
+  const endX = wide ? 300 : 0, endY = wide ? 0 : 121;
+  const dividerX = wide ? 121 : 0;
+  const zero = { x: 0, y: 0 };
+  tl.cursor([point(.91, 409, 260), point(2.67, -180, 89), point(3.09, 42, 20),
+    point(3.41, 335 + extra, -72), point(3.63, 335 + extra, -72), point(4.18, 478 + extra, 175),
+    point(8.52, -26, 146), point(10.48, 288 + dividerX, 205), point(10.73, 331 + dividerX, 311),
+    point(10.92, 331 + dividerX, 311), point(11.35, 487 + dividerX, 426),
+    point(14.77, -252 - extra, -15), point(16.29, 322 + extra, 197), point(16.48, 322 + extra, 197),
+    point(17.04, 495 + extra, 337), point(18.02, endX + 386, endY + 184),
+    point(18.49, endX + 201, endY + 27), point(18.69, endX + 201, endY + 27),
+    point(19.35, endX + 435, endY + 276)])
+    .drag("resize", { start: 0, end: .65, from: { x: X(410), y: Y(226) },
+      to: { x: X(271), y: Y(97) }, anchor: zero, curve: O.smoothstep })
+    .click(3.53, X(335 + extra), Y(-72))
+    .drag("divider", { start: 8.95, end: 10.18, gain: .82, from: { x: X(dividerX - 376), y: Y(-22) },
+      to: { x: X(dividerX + 376), y: Y(-22) }, anchor: zero, curve: O.smoothstep })
+    .click(10.83, X(331 + dividerX), Y(311))
     .selectText("audit", { start: 15, end: 15.89 })
-    .click(16.4, X(302), Y(191))
-    .click(18.6, X(188), Y(142))
-    .hideCursor(4.13, 8.38).hideCursor(11.3, 14.63).hideCursor(17, 17.96);
-  const notes = (t, count, interval, freq, gain = .77) =>
-    tl.sound("tone", t, { count, interval, freq, gain, rise: 3 });
-  tl.sound("bump", .4).sound("key", .97).sound("key", 1.39)
-    .sound("sheet", 1.01).sound("sheet", 11.84).sound("slide", 15, { duration: .89, pan: -.3, endPan: .2 })
-    .sound("sheen", 18.62, { duration: .79, pan: -.37, endPan: .4 });
-  notes(2.55, 3, .25, 494);
-  notes(3.62, 3, .17, 587);
-  notes(5.62, 3, .38, 440);
-  notes(10.85, 2, .09, 660);
-  notes(14.07, 2, .09, 740);
-  notes(16.46, 2, .11, 587);
-  notes(17.22, 7, .075, 392, .52);
-  const lines = ["# Side by Side", "accent: #DCFF00", "type: Bold", "<Hero layout=\"split\" />"];
-  const starts = [12.1, 12.55, 13, 13.4];
+    .click(16.4, X(322 + extra), Y(197))
+    .click(18.6, X(endX + 201), Y(endY + 27))
+    .hideCursor(.89, 2.61).hideCursor(4.1, 8.42).hideCursor(11.28, 14.63)
+    .hideCursor(16.95, 17.99).hideCursor(19.25, 19.5);
+  const notes = (t, freqs, interval = .13, gain = .73) =>
+    tl.sound("tone", t, { freqs, interval, gain });
+  tl.sound("key", .97).sound("key", 1.39)
+    .sound("glide", 1.23).sound("glide", 3.13).sound("glide", 6.74)
+    .sound("glide", 10.28).sound("glide", 15.96)
+    .sound("slide", 15, { gain: .64, duration: .89, pan: -.3, endPan: .2 })
+    .sound("sheen", 18.66, { duration: .69, pan: -.37, endPan: .4 });
+  notes(.68, [659]);
+  notes(2.55, [440, 554, 659], .25);
+  notes(3.62, [587, 740, 880], .17);
+  notes(5.62, [494, 659, 988], .38);
+  notes(10.89, [659, 988]);
+  notes(11.87, [740]);
+  notes(14.03, [740, 988], .1);
+  notes(16.46, [587, 880]);
+  for (let i = 0; i < 19; i++)
+    tl.sound("key", 17.2 + .041 * i, { gain: .36, pan: -.5 + i / 18, freq: 810 + i * 41 });
+  tl.sound("tone", 17.21, { count: 7, scale: "pentatonic", freq: 392, interval: .108, gain: .45, duration: .15 });
+  const lines = ['const hero = {', '  accent: "#DCFF00",', '  layout: "split"', '}', 'export default hero'];
+  const starts = [12.1, 12.47, 12.96, 13.38, 13.55];
   const startFrames = lines.map((line, i) => Array.from(line, (_, j) => Math.round(starts[i] * 60) + j));
-  startFrames.forEach(row => row.forEach((f, i) => {
-    if (!(i % 3)) tl.sound("key", f / 60, { gain: .82 });
+  startFrames.forEach(row => [0, 5, 12, 18].forEach((i, j) => {
+    if (row[i]) tl.sound("key", row[i] / 60, { gain: .6 - j * .07 });
   }));
-  tl.sound("tone", 12.68, { count: 16, interval: .09, freq: 390, rise: 1, gain: .34, duration: .1 });
-
-  function brand(s, y) {
-    s.image(logo, -252, y - 79, 158, 158, { key: "logo" });
-    s.text("Oil UI", -68, y + 8, 130, s.ink, "left", Infinity, 900);
+  function brand(s, x, y) {
+    s.image(logo, x - 252, y - 79, 158, 158, { key: "logo" });
+    s.text("Oil UI", x - 68, y + 8, 130, s.ink, "left", Infinity, 600);
   }
   function variant(s, index, x, y, width) {
     s.image(orvo, x, y, width, width * .625, {
@@ -93,116 +120,175 @@
     });
   }
   function intro(s, t, state, c) {
-    const u = progress(t, .83, .29);
+    const grip = state.drag("resize");
+    const x = (grip.x - W / 2) / scale, y = (grip.y - H / 2) / scale;
+    const u = progress(t, .78, .22);
     if (u < 1) {
       c.save();
       c.globalAlpha *= 1 - u;
-      const extra = 160 * (1 - O.springStep(t, 15, .74));
-      s.guide(-271 - extra, -97 - extra, 542 + 2 * extra, 194 + 2 * extra, draft);
-      brand(s, -25 * u);
+      s.guide(-x, -y, x * 2, y * 2, draft);
+      brand(s, 0, -35 * u);
       c.restore();
     }
-    s.cyanTag("[1] 份需求", 0, -79, 89, { align: "center", u: progress(t, .88) });
-    s.cyanTag("[3] 种方向", 0, 76, 89, { align: "center", u: progress(t, 1.36) });
+    s.cyanTag("[1] 份需求", wide ? -247 : 0, wide ? 0 : -79, 89, { align: "center", u: progress(t, .95) });
+    s.cyanTag("[3] 种方向", wide ? 247 : 0, wide ? 0 : 76, 89, { align: "center", u: progress(t, 1.36) });
   }
-  function explore(s, t) {
-    s.panel(-454, -335, 908, 670, false, { key: "directions" });
-    s.chrome(-454, -335, 908, "Oil UI  ·  方向探索");
+  function explore(s, t, state, c) {
+    const left = -466 - extra, width = -2 * left;
+    s.panel(left, -352, width, 704, false, { key: "directions" });
+    s.chrome(left, -352, width, "Oil UI  ·  方向探索");
     s.guide("directions", draft);
+    s.box(left + 30, -240, width / 2 - 38, 212, "#f2f5f7", 15);
+    s.box(8, -240, width / 2 - 38, 212, "#f2f5f7", 15);
     ["品牌官网", "AI 建站工具", "三种独立方向"].forEach((label, i) => {
-      const y = -190 + i * 58;
-      s.box(-398, y - 18, 36, 36, "#e5e9eb", 6);
-      if (t >= 2.55 + i * .25) {
-        s.box(-398, y - 18, 36, 36, cyan, 6);
-        s.check(-380, y);
+      const y = -193 + i * 59, x = left + 73;
+      s.box(x - 17, y - 17, 34, 34, "#dce2e6", 6);
+      const tick = O.springStep(t - 2.55 - i * .25, 29, .55);
+      if (tick > 0) {
+        c.save();
+        c.translate(x, y);
+        c.scale(tick, tick);
+        s.box(-18, -18, 36, 36, cyan, 6);
+        s.check(0, 0);
+        c.restore();
       }
-      s.text(label, -342, y, 33);
+      s.text(label, x + 40, y, 32);
     });
-    s.text("Orvo", 221, -186, 54, s.ink, "center");
-    s.button(66, -140, 310, 92, "生成对比", cyan, 40);
+    const done = t >= 3.53;
+    s.text("Orvo", 222 + extra / 2, -186, 48, s.ink, "center");
+    s.button(48, -143, 348 + extra, 91, done ? "✓ 已生成" : "生成对比", done ? s.ink : cyan, 37, done ? s.white : s.ink);
+    const w = (width - 96) / 3;
     ["Launch Garden", "Open Doorway", "Side by Side"].forEach((label, i) => {
-      const x = -418 + i * 285, u = progress(t, 3.62 + i * .17, .26);
-      s.box(x, 19, 266, 166, "#f0f2f4", 9);
-      s.reveal(x, 18, 266, 169, u, () => variant(s, i, x, 19, 266));
-      s.text("0" + (i + 1), x, 221, 23, "#656970");
-      s.text(label, x, 265, 29);
+      const x = left + 30 + i * (w + 18), u = progress(t, 3.62 + i * .17, .26);
+      s.box(x, 3, w, w * .625, "#edf1f3", 9);
+      s.line(x + w / 2 - 14, w * .31, x + w / 2 + 14, w * .31, "#bdc7ce", 4);
+      s.reveal(x, 3, w, w * .625, u, () => variant(s, i, x, 3, w));
+      s.text("0" + (i + 1), x, 40 + w * .625, 22, "#656970");
+      s.text(label, x, 81 + w * .625, 28);
     });
   }
   function references(s, t, state, c) {
+    const x = 450 + extra;
     c.save();
     c.globalAlpha *= 1 - progress(t, 6.74, .22);
-    s.cyanTag("[视觉参考]", -447, -344, 50, { u: progress(t, 5.1) });
+    s.cyanTag("[视觉参考]", -x, -352, 50, { u: progress(t, 5.1) });
     c.restore();
-    s.panel(-450, -275, 900, 590, true, { dots: true });
-    s.chrome(-450, -275, 900, "Oil UI  /  Orvo", true);
-    const inputs = [[art, [110, 0, 1580, 1012]], [studio, [568, 224, 470, 290]], [gallery, [850, 1180, 672, 430]]];
-    inputs.forEach(([asset, crop], i) => {
-      const y = -97 + i * 157, u = progress(t, 5.62 + i * .38, .5);
-      s.image(asset, -393, y - 64, 200, 128, { crop, radius: 12 });
-      s.link(-183, y, -12, 60, u);
-      s.box(-193, y - 10, 20, 20, u ? cyan : s.white, 10);
+    s.panel(-x, -283, 2 * x, 634, true, { dots: true, key: "sources" });
+    s.chrome(-x, -283, 2 * x, "Oil UI  /  Orvo", true);
+    s.guide("sources", draft);
+    const inputs = [[art, [110, 0, 1580, 1012], "版式"], [studio, [568, 224, 470, 290], "材质"], [gallery, [850, 1180, 672, 430], "细节"]];
+    inputs.forEach(([asset, crop, label], i) => {
+      const y = -99 + i * 168, age = t - 5.62 - i * .38;
+      s.image(asset, -x + 41, y - 56, 175, 112, { crop, radius: 9 });
+      s.text(label, -x + 232, y, 27, s.white);
+      s.link(-x + 310, y, -41, 63, O.smoothstep(age / .49), cyan, { pulse: (age / .68) % 1 });
+      s.box(-x + 303, y - 7, 14, 14, age > 0 ? cyan : s.white, 7);
     });
-    variant(s, 2, -12, -65, 414);
-    s.box(-22, 50, 20, 20, cyan, 10);
-    s.text("03   Side by Side", -12, 244, 32, s.white);
+    const w = x - 25;
+    variant(s, 2, -14, 63 - w * .3125, w);
+    s.box(-50, 54, 18, 18, cyan, 9);
+    s.text("03   Side by Side", -14, 110 + w * .3125, 30, s.white);
   }
-  function compare(s, t, state) {
-    s.panel(-440, -380, 880, 760, true);
-    s.chrome(-440, -380, 880, "02   /   03     ·     方向对比", true);
-    const divider = state.drag("divider");
-    const u = (divider.x - X(-376)) / (752 * scale);
-    variant(s, 1, -376, -257, 752);
-    const edge = s.reveal(-376, -257, 752, 470, u, () => variant(s, 2, -376, -257, 752));
-    if (u < .9999) {
-      s.line(edge, -257, edge, 213, cyan, 6);
-      s.box(edge - 33, -55, 66, 66, cyan, 33);
-      s.text("↔", edge, -22, 36, s.ink, "center");
+  function compare(s, t, state, c) {
+    const x = dividerX, w = 880 + 2 * x;
+    s.panel(-w / 2, -380, w, 760, true, { key: "compare" });
+    s.guide("compare", draft);
+    s.chrome(-w / 2, -380, w, "02   /   03     ·     方向对比", true);
+    if (wide) {
+      for (const i of [1, 2]) {
+        const y = -257 + (i - 1) * 246;
+        variant(s, i, -514, y, 211);
+        c.save();
+        c.globalAlpha *= 1 - progress(t, 10.19, .18);
+        s.text("0" + (i + 1), -514, y + 171, 27, s.white);
+        c.restore();
+      }
+      s.line(-275, -257, -275, 213, "#ffffff33");
     }
-    s.text(u < .5 ? "Open Doorway" : "Side by Side", -374, 290, 37, s.white);
-    s.button(90, 247, 286, 85, t < 10.83 ? "选定方向" : "✓ 已选定", cyan, 36);
+    const u = (state.drag("divider").x - X(x - 376)) / (752 * scale);
+    variant(s, 1, x - 376, -257, 752);
+    const edge = s.reveal(x - 376, -257, 752, 470, u, () => variant(s, 2, x - 376, -257, 752));
+    c.save();
+    c.globalAlpha *= 1 - progress(t, 10.18, .24);
+    s.line(edge, -257, edge, 213, cyan, 5);
+    s.box(edge - 28, -50, 56, 56, cyan, 28);
+    s.text("↔", edge, -22, 33, s.ink, "center");
+    c.restore();
+    c.save();
+    c.globalAlpha *= 1 - progress(t, 10.19, .18);
+    s.text(u < .5 ? "Open Doorway" : "Side by Side", x - 374, 290, 36, s.white);
+    c.restore();
+    const done = t >= 10.83;
+    s.button(x + 90, 247, 286, 85, done ? "✓ 已选定" : "选定方向", done ? s.white : cyan, 36);
   }
   function build(s, t, state, c) {
-    const u = progress(t, 11.82, .27);
-    if (u < 1) {
-      c.save();
-      c.globalAlpha *= 1 - u;
-      s.cyanTag("[1] 套设计规范", 0, -90 * u, 78, { align: "center" });
-      c.restore();
-    }
-    if (!u) return;
+    const turn = progress(t, 11.76, .25), lift = progress(t, 11.80, .32);
+    const x = 445 + extra;
+    const tag = 80 + 34 * turn;
     c.save();
-    c.globalAlpha *= u;
-    c.translate(0, 60 * (1 - u));
-    s.cyanTag("[AI] 写代码", -430, -341, 58);
-    s.codeCard(-430, -267, 860, lines, { time: t, starts, startFrames, end: 14.1, title: "DESIGN.md   /   Hero.tsx" });
-    const fraction = O.clamp((Math.floor((t - 12.68) / .09) + 1) / 16);
-    s.progressGrid(-426, 272, 688, fraction, 16, 2);
-    s.text(Math.round(fraction * 100) + "%", 430, 313, 42, s.ink, "right");
+    c.translate(O.lerp(-238, -x, lift), -354 * lift);
+    c.scale(1 - .23 * lift, 1 - .23 * lift);
+    s.box(0, -49, tag, 98, cyan);
+    c.beginPath();
+    c.rect(0, -49, 526, 98);
+    c.clip();
+    for (const i of [0, 1]) {
+      const y = 4 + (i - turn) * 104;
+      s.text(i ? "AI" : "1", tag / 2, y, 71, s.ink, "center");
+      s.text(i ? "写代码" : "套设计规范", tag + 21, y, 71);
+    }
     c.restore();
+    const open = progress(t, 11.96, .19);
+    if (!open) return;
+    c.save();
+    c.beginPath();
+    c.rect(-x - 100, 286 - open * 572, 2 * x + 200, open * 690);
+    c.clip();
+    s.codeCard(-x, -284, 2 * x, lines, { time: t, starts, startFrames, end: 14.1,
+      title: "Orvo  /  Design", key: "editor", tab: "hero.js", keywords: /\b(?:const|export|default|accent|layout)\b|#[A-F0-9]+/g });
+    const fraction = O.clamp((t - 12.1) / 1.93);
+    s.box(-x + 34, 251, 255, 9, "#ffffff33", 4);
+    if (fraction) s.box(-x + 34, 251, 255 * fraction, 9, cyan, 4);
+    s.text(Math.round(fraction * 100) + "%", -x + 309, 256, 24, s.white);
+    c.restore();
+    s.guide("editor", { ...draft, opacity: open });
   }
-  function review(s, t, state) {
-    s.panel(-408, -272, 816, 544, false, { key: "browser" });
+  function review(s, t, state, c) {
+    const x = 408 + extra;
+    s.panel(-x, -272, 2 * x, 544, false, { key: "browser" });
     s.guide("browser", draft);
-    s.chrome(-408, -272, 816, "真浏览器盲审");
-    variant(s, 2, 50, -121, 307);
+    s.chrome(-x, -272, 2 * x, "真浏览器盲审");
+    s.line(x - 400 - extra / 2, -138, x - 400 - extra / 2, 221, "#dce2e6");
+    const preview = wide ? 392 : 307;
+    variant(s, 2, x - 51 - preview, wide ? -156 : -121, preview);
     const sel = state.selection("audit");
-    const dx = 298 * sel.progress;
-    ["对照真截图", "检查溢出与遮挡"].forEach((str, i) => {
+    const rows = ["对照真截图", "检查溢出与遮挡"];
+    const { fills, row, offset } = sel.rows(rows.map(str => str.length * 42));
+    c.save();
+    if (!wide) c.globalAlpha *= 1 - progress(t, 15.91, .17) + progress(t, 17.06, .16);
+    rows.forEach((str, i) => {
       const y = -77 + 83 * i;
-      const w = Math.min(str.length * 42, i ? (sel.progress >= .5 ? dx : 0) : (sel.progress >= .5 ? 210 : dx));
-      if (w) s.box(-357, y - 31, w, 62, cyan);
-      s.text(str, -357, y, 42);
+      if (fills[i]) s.box(51 - x, y - 31, fills[i], 62, cyan);
+      s.text(str, 51 - x, y, 42);
     });
-    sel.lock(X(-357 + dx), Y(-77 + 83 * sel.progress));
-    s.button(30, 119, 330, 103, t < 16.4 ? "验收通过" : "✓ 验收通过", cyan, 39);
+    s.line(51 - x, 110, x - 452, 110, "#dce2e6");
+    s.text("03   /   Side by Side", 51 - x, 171, 27, "#68747b");
+    c.restore();
+    sel.lock(X(51 - x + offset), Y(-77 + 83 * row));
+    const done = t >= 16.4;
+    s.button(x - 378, 119, 330, 103, done ? "✓ 已通过" : "验收通过", done ? s.ink : cyan, 39, done ? s.white : s.ink);
   }
   function finish(s, t) {
-    brand(s, -91);
-    s.button(-256, 61, 512, 120, "开始使用  →", cyan, 51);
-    s.guide(-256, 61, 512, 120, { ...draft, opacity: 1 - progress(t, 18.7) });
+    brand(s, wide ? -296 : 0, wide ? 0 : -91);
+    const done = t >= 18.6;
+    s.button(endX - 256, endY - 60, 512, 120, done ? "打开中…" : "开始使用  →",
+      done ? s.ink : cyan, 48, done ? s.white : s.ink);
+    // In landscape both halves share the same alignment bounds.
+    if (wide) s.guide(-565, -99, 1130, 198, { ...draft, opacity: 1 - progress(t, 18.7) });
+    else s.guide(-256, 61, 512, 120, { ...draft, opacity: 1 - progress(t, 18.7) });
   }
   window.sheetTimes = [.42, 1.91, 3.05, 3.64, 4.66, 6.6, 7.56, 8.83, 9.59, 10.93,
-    11.71, 14.11, 15.85, 16.51, 17.42, 18.75];
+    11.71, 14.11, 15.85, 16.51, 17.6, 18.75];
   function local(view) {
     return (s, t, state, c) => {
       c.save();
@@ -214,5 +300,15 @@
   }
   const views = Object.fromEntries(Object.entries({ intro, explore, references, compare, build, review, finish })
     .map(([key, view]) => [key, local(view)]));
-  O.mount({ tl, ratio, assets, bgm: "none", draw(s, t, state) { s.scenes(state, views); } });
+  O.mount({ tl, ratio, assets, bgm: "none", draw(s, t, state, c) {
+    s.scenes(state, views);
+    if (t < 17.2 || t > 18) return;
+    c.save();
+    c.translate(-80, -80);
+    const reverse = t >= 17.6;
+    s.pixelWash((t - (reverse ? 17.6 : 17.2)) / .4, W + 160, H + 160, cyan, { reverse });
+    const size = 154 * O.smoothstep((t - 17.43) / .10) * (1 - progress(t, 17.67, .10));
+    if (size > 0) s.image(logo, 80 + (W - size) / 2, 80 + (H - size) / 2, size, size);
+    c.restore();
+  } });
 })();

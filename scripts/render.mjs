@@ -1,6 +1,6 @@
 import { renderRange } from "./range.mjs";
 import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
-import { audit } from "./art.mjs";
+import { audit, reviewNotes } from "./art.mjs";
 import { launch } from "./chrome.mjs";
 import { resolveSfx } from "./sfx-kit.mjs";
 import { auditSfx } from "./sfx-audit.mjs";
@@ -424,6 +424,7 @@ async function finish() {
   server.closeAllConnections();
   if (encoder && encoder.exitCode === null) encoder.kill();
   await browser?.close();
+  if (Number.isFinite(report.framing)) report.diagnostics = reviewNotes(report.framing, report.audio);
   report.ok = !errors.length && !(options.strict && report.warnings.length);
   if (staging) {
     try {
