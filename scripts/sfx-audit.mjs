@@ -206,7 +206,10 @@ export function groupDelay(reference, decoded, maxLag = 480) {
     ok: Math.abs(lag) <= 240 && best > 0.6,
   };
 }
-export function auditSfx({ cues, reference, encoded, path, loop = false }) {
+export function auditAudio({ reference, encoded, stream, loop = false }) {
+  stream ??= JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "a:0",
+    "-show_entries", "stream=channels,sample_rate,duration", "-of", "json", encoded])).streams[0];
+  if (!stream) throw Error("missing encoded audio stream");
   const decode = (file) => {
     const buf = execFileSync(
       "ffmpeg",
@@ -231,33 +234,46 @@ export function auditSfx({ cues, reference, encoded, path, loop = false }) {
   const master = decode(reference),
     aac = decode(encoded),
     trim = aac.subarray(0, master.length);
-  const delay = groupDelay(master, trim),
-    padding = (aac.length - master.length) / 2;
-  const result = {
-    version: "sfx-v1",
-    cues,
-    delay,
-    padding,
-    master: spectrum(master),
-    aac: spectrum(trim),
-    signal: signalAudit(trim, { loop }),
-  };
-  const fail = [
-    ...new Set([
-      ...result.signal.fail,
-      ...result.aac.fail,
-      ...result.master.fail,
-      ...cues.flatMap((c) => c.spectrum?.processed.fail ?? []),
-    ]),
-  ];
-  if (
-    padding < 0 ||
-    padding >= 2048 ||
-    !delay.ok ||
-    cues.some((c) => Math.abs(c.actual - c.target) > 1)
-  )
-    fail.push("sync");
-  result.fail = fail;
-  writeFileSync(path, JSON.stringify(result, null, 2) + "\n");
+  const masterSignal = signalAudit(master);
+  const signal = signalAudit(trim, { loop });
+  // Silence has no correlation peak. Still check the container clock and padding.
+  const silent = !masterSignal.peak && !signal.peak;
+  const delay = silent ? { samples: null, ms: null, correlation: null, silent, ok: true }
+    : groupDelay(master, trim);
+  const padding = (aac.length - master.length) / 2;
+  const channels = stream.channels, sampleRate = Number(stream.sample_rate);
+  const duration = Number(stream.duration), masterDuration = masterSignal.samples / 48000;
+  const fail = new Set(signal.fail);
+  if (channels !== 2 || sampleRate !== 48000) fail.add("format");
+  if (!Number.isFinite(duration) || Math.abs(duration - masterDuration) > .001) fail.add("duration");
+  if (padding < 0 || padding >= 2048 || !delay.ok) fail.add("sync");
+  const sync = { channels, sampleRate, duration, masterDuration, masterSignal, signal, padding, delay };
+  return { sync, fail: [...fail], master, trim };
+}
+
+export function auditSfx({ cues = [], path, audit, ...options }) {
+  const { sync, fail: common, master, trim } = audit ?? auditAudio(options);
+  const fail = new Set(common);
+  const result = { version: "sfx-v1", cues, ...sync };
+  if (cues.length) {
+    result.master = spectrum(master);
+    result.aac = spectrum(trim);
+    for (const scan of [result.master, result.aac, ...cues.map(c => c.spectrum?.processed)])
+      for (const code of scan?.fail ?? []) fail.add(code);
+    if (cues.some(c => Math.abs(c.actual - c.target) > 1)) fail.add("sync");
+  }
+  result.fail = [...fail];
+  if (path) writeFileSync(path, JSON.stringify(result, null, 2) + "\n");
+  return result;
+}
+
+export function loudnessReview({ normalization, tracks, encoded }, duration) {
+  const normalization_type = normalization.second?.normalization_type ?? normalization.mode;
+  const result = { normalization_type };
+  if (duration >= 3 && (tracks.music || tracks.voice) && normalization_type !== "short-or-silent") {
+    result.deviationLU = Number((encoded.lufs + 16).toFixed(2));
+    if (Math.abs(result.deviationLU) > .5)
+      result.note = `AAC ${encoded.lufs} LUFS outside -16 ± 0.5 LUFS (${normalization_type})`;
+  }
   return result;
 }

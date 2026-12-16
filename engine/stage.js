@@ -184,6 +184,41 @@
       text("•••", x + w - 36, y + 42, 24, fg, "right");
       line(x, y + 86, x + w, y + 86, fg + "25");
     }
+    function cardSlot(x, y, w, h, { dark = false, title, dots = false, guide: guides = false,
+      padding = 32, key } = {}, slot) {
+      const header = title ? 86 : 0;
+      const rect = { x: x + padding, y: y + header + padding, w: w - padding * 2, h: h - header - padding * 2 };
+      if (![x, y, w, h, padding].every(Number.isFinite) || padding < 0 ||
+          rect.w <= 0 || rect.h <= 0 || (title && w <= 260))
+        throw RangeError("invalid cardSlot dimensions or padding");
+      const foreground = dark ? white : ink;
+      const ui = {
+        box, line, button, check, image, onAccent, ink, white, darkSurface,
+        surface: dark ? darkSurface : white, foreground, accent: dark ? accentOnDark : accent,
+        text: (str, x, y, size, color = foreground, ...rest) => text(str, x, y, size, color, ...rest),
+      };
+      c.save();
+      try {
+        panel(x, y, w, h, dark, { dots, key });
+        if (title) chrome(x, y, w, title, dark);
+        c.save();
+        try {
+          c.beginPath();
+          c.rect(rect.x, rect.y, rect.w, rect.h);
+          c.clip();
+          slot?.(ui, rect);
+        } finally {
+          c.restore();
+        }
+        if (guides) {
+          if (key) guide(key);
+          else guide(x, y, w, h);
+        }
+        return { ui, rect };
+      } finally {
+        c.restore();
+      }
+    }
     function guide(x, y, w, h, opts = {}) {
       if (typeof x === "string") return alignment(x, y);
       if (opts.style === "draft")
@@ -675,6 +710,7 @@
       line,
       text,
       panel,
+      cardSlot,
       chrome,
       guide,
       typographyBeat,
@@ -700,6 +736,52 @@
       white,
     };
     return api;
+  }
+  // Only positions move. Anchors, angles, time and partial focus fields stay local.
+  function worldSpace({ x, y }, tl) {
+    if (![x, y].every(Number.isFinite)) throw RangeError("invalid world origin");
+    function point(p) {
+      const result = { ...p };
+      for (const key of ["x", "y", "cx", "cy"])
+        if (p[key] !== undefined) result[key] += key.endsWith("x") ? x : y;
+      return result;
+    }
+    const frame = {
+      point,
+      draw(c, paint) {
+        c.save();
+        try {
+          c.translate(x, y);
+          return paint();
+        } finally {
+          c.restore();
+        }
+      },
+      focus(t, target, opts) {
+        tl.focus(t, point(target), opts);
+        return frame;
+      },
+      cursor(waypoints) {
+        tl.cursor(waypoints.map(point));
+        return frame;
+      },
+      click(t, X, Y, opts) {
+        tl.click(t, x + X, y + Y, opts);
+        return frame;
+      },
+      drag(id, opts) {
+        tl.drag(id, { ...opts, from: point(opts.from), to: point(opts.to),
+          control: opts.control && point(opts.control) });
+        return frame;
+      },
+      localDrag(pose) {
+        return { ...pose, x: pose.x - x, y: pose.y - y };
+      },
+      lock(selection, X, Y) {
+        selection.lock(x + X, y + Y);
+      },
+    };
+    return frame;
   }
   function mount({ tl, draw, accent, background, ink, darkSurface, onAccent, world, overlay, ratio = "16:9", fps = 60, assets = [], bgm, bpm }) {
     const params = new URLSearchParams(location.search);
@@ -836,7 +918,7 @@
     window.draw(0);
   }
   Object.assign((globalThis.OilVideo ??= {}), {
-    stage, contrastInk,
+    stage, contrastInk, worldSpace,
     mount,
     buttonPoint,
     ratios: {

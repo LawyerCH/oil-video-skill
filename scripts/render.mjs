@@ -4,7 +4,7 @@ import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
 import { audit, reviewNotes } from "./art.mjs";
 import { launch } from "./chrome.mjs";
 import { resolveSfx } from "./sfx-kit.mjs";
-import { auditSfx } from "./sfx-audit.mjs";
+import { auditAudio, auditSfx, loudnessReview } from "./sfx-audit.mjs";
 import { validate, synthPCM } from "./sound.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, realpath, stat, rename, rm, mkdtemp } from "node:fs/promises";
@@ -44,6 +44,8 @@ const {
     "bgm-gain": { type: "string" },
     duck: { type: "boolean" },
     sheet: { type: "boolean" },
+    "fast-sheet": { type: "boolean" },
+    report: { type: "string" },
     export: { type: "boolean" },
     out: { type: "string" },
     theme: { type: "string" },
@@ -52,11 +54,14 @@ const {
   },
 });
 const quick = options.slow != null || !!(options.range || options.beat || options.strip || options.compare || options["sample-fps"]);
+const fastSheet = options["fast-sheet"];
+if (fastSheet) options.sheet = true;
 const quickStrip = quick && (options.strip || options.sheet);
 const fps = Number(options.fps);
 if (
   (options.slow != null && (!options.export || quickStrip || fps !== 60 ||
     !Number.isFinite(+options.slow) || +options.slow <= 0)) ||
+  (fastSheet && (quick || options.loop || options.strict)) ||
   !dir || (options.duck && !options.audio) || (options.poster != null && !options.export) ||
   (quick ? (options.sheet && options.export) || options.poster != null : !!options.sheet === !!options.export) ||
   (options["ref-range"] && !options.compare) || (options.handles && !quick) ||
@@ -65,7 +70,7 @@ if (
   (options.ratio && !Object.hasOwn(OilVideo.ratios, options.ratio))
 )
   throw Error(
-    "render.mjs project --sheet | --export | --range a..b | --beat id [--slow factor --export] [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--theme name] [--fps 60] [--out path]",
+    "render.mjs project --sheet [--fast-sheet] | --export | --range a..b | --beat id [--slow factor --export] [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--theme name] [--fps 60] [--out path] [--report path.json]",
   );
 const quickDefault = options.compare ? "comparison" : quickStrip ? "strip.jpg" : options.export ? "clip.mp4" : "frames";
 const out = resolve(options.out || (quick ? quickDefault : options.sheet ? "grid.jpg" : "final.mp4"));
@@ -76,6 +81,9 @@ const sibling = (name) => join(directory ? out : dirname(out), prefix + name);
 const grid = options.compare ? sibling("strip.jpg") : quick || options.sheet ? out : sibling("grid.jpg");
 if (!directory && !out.toLowerCase().endsWith(options.sheet || options.strip ? ".jpg" : ".mp4"))
   throw Error("use .jpg or .mp4");
+const reportPath = options.report == null ? sibling("check.json") : resolve(options.report);
+if (!reportPath.toLowerCase().endsWith(".json")) throw Error("--report requires a .json path");
+await mkdir(dirname(reportPath), { recursive: true });
 const root = await realpath(dir),
   localEngine = await stat(join(root, "engine")).then(
     () => true,
@@ -208,12 +216,14 @@ async function encode(evalJS, plan, locked) {
   if (level.truePeak != null && level.truePeak > -1.5) errors.push("AAC true peak exceeds -1.5 dBTP");
   const path = sibling("sfx-cues.json");
   const { cues = [] } = report.audio;
-  if (cues.length) {
-    const audit = auditSfx({ cues, reference: audio, encoded: candidate, path, loop: !!options.loop });
-    report.audio.sync = { delay: audit.delay, padding: audit.padding, signal: audit.signal };
-    for (const code of new Set(audit.fail))
-      errors.push("sfx." + code);
-  } else await json(path, { version: "sfx-v1", cues });
+  const stream = probe.streams.find(s => s.sample_rate);
+  const audit = auditAudio({ reference: audio, encoded: candidate, stream, loop: !!options.loop });
+  report.audio.sync = audit.sync;
+  const { fail } = auditSfx({ cues, path, audit });
+  for (const code of fail) errors.push((cues.length ? "sfx." : "audio.") + code);
+  const review = loudnessReview(report.audio, plan.duration);
+  Object.assign(report.audio.encoded, review);
+  if (review.note) (report.notes ??= []).push({ message: review.note });
   console.log(probe, level);
   await json(sibling("probe.json"), probe);
 }
@@ -309,10 +319,11 @@ try {
 async function renderFull(evaluate) {
   const meta = await evaluate(`Promise.all([document.fonts.ready, window.assetsReady]).then(()=>{
  const canvas=document.querySelector('canvas')
+ if (${!!fastSheet}) return {width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration}
  return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming?.(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
  })`);
   const { width, height, duration: sourceDuration, plan } = meta;
-  if (sourceDuration !== plan.duration) errors.push("duration mismatch");
+  if (!fastSheet && sourceDuration !== plan.duration) errors.push("duration mismatch");
   const duration = Math.ceil(sourceDuration * fps - 1e-7) / fps;
   Object.assign(report, {
     width,
@@ -321,33 +332,35 @@ async function renderFull(evaluate) {
     size: [width, height],
     framing: meta.framing,
     renderer: meta.renderer,
-    events: plan.events?.length,
+    events: plan?.events?.length,
   });
   const sizes = options.ratio
     ? [OilVideo.ratios[options.ratio]]
     : Object.values(OilVideo.ratios);
   if (!sizes.some(([w, h]) => width === w && height === h))
     throw Error("invalid canvas dimensions");
-  try {
-    if (plan.timbre === "aurora") plan.bank = await import("../skills/oil-video-aurora/timbre.mjs");
-    validate(plan);
-    plan.duration = duration;
-    plan.beatPlan ??= meta.beatPlan;
-    report.bgm = resolveMusic(plan, options);
-    report.foley = plan.events;
-  } catch (e) {
-    errors.push(e.message);
-  }
-  const issues = await evaluate("window.auditTimeline?.(" + fps + ") ?? []");
-  if (issues.length) report.warnings.push({ warnings: issues });
   const times = await evaluate("window.sheetTimes??null");
-  if (
-    times &&
-    (!Array.isArray(times) ||
-      times.length !== 16 ||
-      times.some((t) => !Number.isFinite(t) || t < 0 || t >= duration))
-  )
-    throw Error("invalid sheetTimes");
+  if (times !== null) {
+    if (!Array.isArray(times)) throw Error("window.sheetTimes must be an array of 16 times");
+    if (times.length !== 16) throw Error(`window.sheetTimes: got ${times.length}, expected 16`);
+    if (times.some(t => !Number.isFinite(t) || t < 0 || t >= duration))
+      throw Error(`window.sheetTimes must contain finite seconds in [0, ${duration})`);
+  }
+  if (fastSheet) report.fastSheet = true;
+  else {
+    try {
+      if (plan.timbre === "aurora") plan.bank = await import("../skills/oil-video-aurora/timbre.mjs");
+      validate(plan);
+      plan.duration = duration;
+      plan.beatPlan ??= meta.beatPlan;
+      report.bgm = resolveMusic(plan, options);
+      report.foley = plan.events;
+    } catch (e) {
+      errors.push(e.message);
+    }
+    const issues = await evaluate("window.auditTimeline?.(" + fps + ") ?? []");
+    if (issues.length) report.warnings.push({ warnings: issues });
+  }
   await evaluate(
     `window.contact=document.createElement('canvas');contact.width=1440;contact.height=4*Math.round(360*${height / width});true`,
   );
@@ -385,6 +398,7 @@ async function renderFull(evaluate) {
       "base64",
     ),
   );
+  if (fastSheet) return;
   await evaluate(`window.thumbnail=document.createElement("canvas");thumbnail.width=96;thumbnail.height=54;
     window.capture=${capture.toString()};true`);
   await sample(evaluate, 0, false, options.loop ? 1 : -1);
@@ -439,7 +453,7 @@ async function finish() {
   }
   report.seconds = (performance.now() - started) / 1000;
   report.nodePeakRSSKiB = process.resourceUsage().maxRSS;
-  await json(sibling("check.json"), report);
+  await json(reportPath, report);
   console.log({ grid, ok: report.ok, errors, renderer: report.renderer });
   if (!report.ok) process.exitCode = 1;
 }

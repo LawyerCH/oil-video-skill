@@ -111,13 +111,36 @@ tl.focus(1.86, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
 - **代码/规范窗与进度**：`codeCard` 带 Tab 栏、活跃行底光、词法高亮与底部状态栏。
 - **1-bit 硬边像素洗**：`washGrid` 默认锐利二值散点（柔边传 `{alpha:true}`），满屏纯蓝时可亮出品牌符号无缝落版。
 
+### 自绘卡片与邻窗坐标
+
+自定义图表、控件或素材时，用 `s.cardSlot` 复用窗体。回调拿到当前主题的 `ui` 和安全区 `rect`，函数也返回 `{ui, rect}`。安全区沿用所在画布的坐标，默认内缩 32，填标题时再让出 86。回调绘制会裁切到安全区，辅助线在内容完成后绘制。
+
+```js
+// 建时间轴时登记邻窗原点和动作
+const next = OilVideo.worldSpace({ x: 1200, y: 160 }, tl)
+next.focus(.8, { x: 480, y: 360, zoom: 1.2 })
+  .cursor([{ t: .9, x: 350, y: 390 }]).click(1.2, 480, 403)
+
+// 在 draw(s, t, state, c) 中调用
+next.draw(c, () => {
+  s.cardSlot(120, 180, 720, 360, {
+    key: "result", dark: true, title: "导出", dots: true, guide: true
+  }, (ui, r) => {
+    ui.text("预览已就绪", r.x, r.y + 36)
+    ui.button(r.x + r.w / 2 - 120, r.y + 64, 240, 82, "确认")
+  })
+})
+```
+
+白窗可省略 `dark`。用 `ui.surface / foreground / accent` 取面色、字色和强调色，配合 `ui.box / line / text / image / button / check`。拖拽用 `next.drag(id, opts)`，起终点和控制点随窗口平移，抓手 `anchor` 保持物件局部坐标。在 `next.draw` 内绘制拖拽物件时传 `s.draggable(next.localDrag(state.drag(id)), paint)`。自绘选区用 `next.lock(state.selection(id), x, y)`，内置 `s.promptCard` 直接传原始 selection，它会自行读取画布变换。
+
 ### 按内容编排相邻转场
 
 先连看三个镜头，写下每个切点「什么留下、什么移动、落在哪里」。如果连续两次都是整窗滑出、下一窗滑入，试着保留一个内容锚点。一个切点让缩略图脱离原窗飞到下一窗，另一个切点拉远相机展示两个工作区的位置关系。再把交互动作与停顿穿插进去。粗剪时静音连看，检查方向、速度、画面占比和相机推拉有没有连续重复。换画幅后复看中间帧，特别留意两窗之间的空隙。
 
 水湖蓝示例依次使用标题折线展开、第三案移交、双窗移镜、选框收成数字、斜线检查和片尾像素洗。自绘过渡用 `tl.scene(t, name, {cut:true})` 标记场次，在 `draw` 的过渡区间按绝对时间绘制两侧，另配触点音与快门区间。共享物件在两侧暂时让出，由独立图层只画一次。
 
-- 需要交代空间关系时，给 `mount` 传 `world: {x:-200, y:-200, w:3*W, h:2*H}`。排版检查和滑屏裁切沿世界边界执行，相机只拍当前视口。用 `tl.focus` 先拉远到两窗同屏，再沿对角线推近邻窗。光标、点击和抓手一起加上该窗的世界偏移。水湖蓝示例 7.55–8.56 秒在同一层画两窗。
+- 需要交代空间关系时，给 `mount` 传 `world: {x:-200, y:-200, w:3*W, h:2*H}`。排版检查和滑屏裁切沿世界边界执行，相机只拍当前视口。用 `tl.focus` 先拉远到两窗同屏，再沿对角线推近邻窗。每窗用一个 `OilVideo.worldSpace(origin, tl)` 统一平移。水湖蓝示例 7.55–8.56 秒在同一层画两窗。
 - 用 `OilVideo.moveContainer(c, from, to, u, paint, arc)` 运送整窗，起止点为 `{x,y}`，正弧高使路径中段上抬。传 `u = OilVideo.ease.whip((t-start)/span)` 蓄力爆发，短促揭晓用 `ease.crisp`。两条曲线分别为 `bezier(.67,0,.18,1)` 和 `bezier(.17,.86,.16,1)`。
 - 同屏让位撑框时，`morphRect(a,b,u)` 同步插值位置、宽高、圆角和旋转，保持容器 key。多卡用 `unpack(fromSlots,toSlots,u,{spread:.18})` 错峰展开。穿窗用 `expandToBleed(box,frontView(pose,W,H),u).apply(c)` 等比放大整个图层。上下接力用 `handoff(u,H,"y")` 的 `out.y` 和 `in.y`。标题接代码窗时，在原位裁切滚字，再把标题缩成左上眉标，给编辑器留出空间。
 - 场景跨度大时可用像素洗，示例把它留给片尾 `tl.scene(17.12,"finish",{wash:true,duration:.96,sound:false})`。通常留 0.75–1.1 秒给涌出、满蓝、剥落。时间轴自动为两半分配独立种子，24 列方格经屏幕空间 maskGrid 合成。单独编排可用 `tl.wash(a,m).wash(m,b,{reverse:true})`，传相同 `seed` 可精确反向。满蓝时 `mount({overlay(c,t,W,H){…}})` 可按输出坐标画品牌符号，参考示例 17.6 秒。局部装饰可用 `s.pixelWash`。
@@ -125,6 +148,8 @@ tl.focus(1.86, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
 `tl.focus(tl.duration, pose)` 可作为终点。声音触发点放在片尾之前。导出把小数秒向上补到完整帧，音轨同步补齐，最后一帧采样在终点之前。
 
 ### 音效心法
+
+分镜表每镜写三项。先选一个主声（讲解句、按键或确认音），再标出谁退让（旁白期间压低配乐，确认点让气流提前淡出），最后把尾音结束时间写到下一句或切点之前。用实录按键替换默认点击时写 `tl.click(t, x, y, {sound:false, bump:false})`，再在同一触点登记一次 `tl.tap("press", key, t)`，保留视觉反馈。
 
 - **两套声源按需选**：轻交互、UI 与知识拆解默认用程序化 `tl.sound(...)`（`key / click / bump / tone / glide / sheet / sheen / slide`，零外部文件依赖）；需要真实纸张摩擦、物理开关或环境声时，再用 Wyzowl CC0 采样库 `tl.tap(role, key, at)` / `tl.cue(id, key, at)`（配 `OIL_VIDEO_SFX_CACHE` 与 `scripts/sfx-prepare.mjs --pack essentials25`）。
 - **高频保脆与音阶悦耳**：程序化按放双敲保留 6–8 kHz 脆瞬态、乐音纯正弦无粉噪（实录样本低通留 6.5–8 kHz 避开 1.6 kHz 木质嗡鸣）。勾选、连线与扫屏用大调或五声音阶（`scale: "major" | "pentatonic"` 或显式 `freqs: [440, 554, 659]`），不用等步长半音或减和弦。
@@ -161,12 +186,17 @@ tl.focus(1.86, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
 ### 视频验收
 
 ```sh
-node scripts/render.mjs /tmp/film --beat 01 --slow 4 --export --out /tmp/proof/slow/01.mp4
+node scripts/render.mjs /tmp/film --sheet --fast-sheet --out /tmp/proof/fast.jpg --report /tmp/proof/fast.json
+node scripts/render.mjs /tmp/film --beat 01 --slow 4 --export --out /tmp/proof/slow/01.mp4 --report /tmp/proof/slow/01.json
 node scripts/render.mjs /tmp/film --range 0.3..1.8 --sample-fps 30 --strip --out /tmp/proof/strip.jpg
 node scripts/render.mjs /tmp/film --sheet --ratio 3:4 --out /tmp/proof/sheet/grid.jpg
 node scripts/render.mjs /tmp/film --export --ratio 3:4 --fps 60 --out /tmp/proof/tall/final.mp4
 node scripts/render.mjs /tmp/film --export --ratio 16:9 --fps 60 --out /tmp/proof/wide/final.mp4
 ```
+
+自定接触表时，`window.sheetTimes` 恰好填 16 个有限秒数，含 0、早于片尾。省略时自动等分取样。`--fast-sheet` 只画 16 格，跳过全片统计与音频计划，适合改布局。验收用普通 `--sheet`，严格或循环检查也走完整模式。同目录反复慢放或出条带时用 `--report 路径.json` 分开保存，默认仍用 `check.json` 和原有前缀规则。
+
+带声导出后看 `audio.sync` 的声道、采样率、时长、母带和回解折单声道能量、延迟与填充。短静音没有相关峰，延迟标空。配乐或旁白片达到 3 秒后，查看 `audio.encoded.normalization_type` 与 `deviationLU`，超出 −16 ± 0.5 LUFS 会有试听提示。纯拟音按峰值复核。
 
 逐镜用 `--slow 4` 编码 30 fps 静音慢放（2 秒变 8 秒，可加 `--handles 0.2` 看衔接）。
 优先直接用视频读取工具（Antigravity `read_file`、Codex `video_understanding` / `video_view`）直看 0.25× 慢放并直看直听 1× 带声成片；视觉侧内部仍为采样帧，快动效与惯性配合 `--slow 4` 或高密 `--strip` 复核。无视频工具时退回 `--strip` 并交由支持视频的工具或人工核验。

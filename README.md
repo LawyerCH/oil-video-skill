@@ -63,6 +63,8 @@ node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 
 | examples/demo-cyan/ | HTML、film.js、七拍 SRT，共用仓库引擎 |
 | tests/ | node:test 覆盖数学、事件、音频、真实浏览器、故障退出和短片导出 |
 
+布局预览可加 `--sheet --fast-sheet`，仅绘制 16 格，跳过全片统计。自定义 `window.sheetTimes` 须恰好提供 16 个片内时间点。慢放和条带复用同一目录时，用 `--report /tmp/proof/01.json` 分别保存检查报告。所有带声导出都在 `audio.sync` 记录母带与 AAC 回解结果，配乐或旁白片满 3 秒后另看 `audio.encoded.deviationLU` 与 `normalization_type`。
+
 默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 probe.json，临时 WAV 在完成后清理。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。工程体检（空白帧、JS 异常、越界/重叠/对比度故障、音频削波/持续纯音/失步、循环接缝）发现错误返回 1；导出在原子替换前复核候选片的帧时间与解码音画，仍需配合 `--slow 4` 慢放与 1× 成片审看。仅渲染可信工程。
 
 | --ratio | 像素 |
