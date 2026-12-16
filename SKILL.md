@@ -1,82 +1,112 @@
 ---
 name: oil-video
-description: 用 Node 22、Chrome 和 FFmpeg 制作可逐帧复现的产品演示和创意短片。从本地素材审阅、逐拍对照到 60 fps 双画幅导出，默认纯白配蓝色。
+description: 用水湖蓝风格制作软件、AI 工具的产品发布片、工作流演示与功能讲解。采集真实素材，审分镜，逐镜慢放验收，输出带声 60 fps 成片。
 ---
 
-# Oil Video
+# Oil Video · 水湖蓝
 
-先想清观众看完能复述哪个变化。白蓝是起点，品牌、题材和真实素材决定镜头。按需取用工具，允许整镜静止、直接硬切、满版影像或自绘场景。仓库示例见 `examples/relay-white/`。
+默认采用 HUMAN3.0 水湖蓝。纯白展台上，墨黑字讲清动作，#00C4FF 标记焦点和反馈。
+离轴针孔相机跟随操作，虚线定位，白窗与炭黑画布承接连续工作流。用清脆操作音交代结果。
+先看 `examples/oil-ui-cyan/storyboard.md` 和 `film.js`，再按产品实际流程安排镜头。
 
-## 一、采集并编号
+需要 Node 22、Chrome、FFmpeg 和 ffprobe。以下命令从仓库根目录运行，输出放在仓库外。
+引擎直接挂载 `OilVideo`，无需打包。新片可从空目录开始，也可先生成脚手架。
 
-先问用户有没有成品图、录屏、品牌包或官网网址。已有输入直接整理。获准后从官网采集缺少的产品状态，仍有空缺再用 AI 生成原创图或视频。记录来源、许可、用途与需要保留的主体范围。参考片只量节奏、画幅比例、运动和声音落点。把获准使用的文件放进项目 `assets/`，成片素材编号 A01 起，审阅参考编号 R01 起。渲染只读本地文件。
+## ① 收集素材并编号
 
-可从空目录起步。需要独立引擎副本、起始页面或 SRT 时间轴时，先用 `node scripts/init.mjs /tmp/film --ratio 16:9 --accent '#1763ff'`，有字幕可加 `--srt /tmp/voice.srt`。生成的代码只是脚手架。
+先确认用户要展示的操作、观众看完能做什么、画幅和时长。
+核对已提供的文件。缺什么就向用户要什么，优先真实 Logo、产品截图、同位对照、操作录屏或官网地址。
+把选中的原件复制到项目 `assets/`，用 A01、A02 编号，参考资料用 R01、R02。记录来源、用途和裁切范围。
+缺少辅助画面时才用 AI 生图或生视频，标注生成内容。缺 Logo 就先用产品名占位，绝不伪造商标。
+区分真实截图和流程演绎。同一需求的不同方案可做拉帘比选，只有确有前后关系的图才标改造前后。
 
-## 二、先写导演分镜，打开审阅页
-
-写 `storyboard.md`，让接手的人能据此画出关键帧。每拍讲清入画状态、主角位置和占屏、观众先看哪里、何时触发变化、停在哪一帧、声音与下一拍怎样衔接。可用这样的短段落。
-
-```md
-# 第二次曝光
-2s · 60 fps · 16:9
-## 素材
-- A01 [成品](assets/A01.webp) | 自摄 | 最终展示
-## 风格
-纯白背景，选中态用钴蓝。
-## 分镜
-### 01 0–2 对焦
-A01 居中占画高 75%。前 5 帧由虚入实，图外四角定位。合焦时轻响，余下时间让观众读图。
+```sh
+node scripts/init.mjs /tmp/film --ratio 3:4 --accent '#00C4FF'
 ```
 
-`scripts/storyboard.mjs` 的 `readStoryboard(root)` 读取镜号、时间、素材引用和缺失提示。无需先写 film.js。离线页内嵌图片预览，视频用本地服务查看。打开终端打印的地址确认选料和分镜，结束后关闭服务。
+目标目录需为空。有字幕可加 `--srt /tmp/voice.srt`。脚手架会复制引擎，旧项目更新时核对本地版本。
+
+## ② 写 storyboard.md，打开白蓝审阅页
+
+开头写片名、秒数、画幅和帧率。镜号按时间递增，相邻镜使用同一切点。
+每镜写清素材编号、主视觉占比、构图、侧倾方向、交互触点、声音节点、过渡和落点。
+让人从一镜的结果看懂下一镜为什么发生。先审素材、文案和分镜，再写动作代码。
+
+```md
+# 产品名 · 选择方向
+2.2s · 3:4 · 60fps
+
+## 素材
+A01 [真实三案](assets/A01.png) | 产品截图 | 比较首屏
+
+## 分镜
+### 01 | 0–2.2s | 选定方向
+A01 占宽八成。左倾推向分隔线，0.45 秒按住，1.36 秒松开，气流跟手。1.82 秒点击确认，双响后回正。
+```
 
 ```sh
 node scripts/review.mjs /tmp/film --out /tmp/proof/review.html
 node scripts/serve.mjs /tmp/film --watch
 ```
 
-## 三、逐镜编码和快验，最后导出
+打开离线 HTML 核对缩略图和时间段。视频素材与热更新用服务打印的本地地址，结束时关闭自己启动的服务。
 
-在 `film.js` 统一编排时间与音效。用 `OilVideo.ratios` 取当前画幅，按真实 W、H 排版。位置、缩放和透明度从时间直接求值。任意顺序调用 draw(t) 都应得到同一帧，避免墙钟、全局随机数和逐帧累加。等素材解码完再取样。
+## ③ 逐镜编码、慢放直看、带声导出
 
-每写完一拍就看连拍，先看入场、触点前后两帧和停稳帧，再看与前后拍的衔接。对照模式上排参考、下排本片，输出目录含 strip.jpg 与 sbs.mp4。
+动作时间和声音事件只在 `film.js` 定义。创建时间轴时登记事件，`draw(t)` 按绝对秒采样。
+等待 `assetsReady`，不要依赖上次绘制、墙钟或随机数。快门会在一帧内多次请求不同时间。
+以 60 fps 为主时钟。3:4 用 1152×1536，9:16 用 1080×1920，16:9 用 1920×1080。
+按目标宽高布局。相机焦点、光标热点和按钮共用同一坐标变换。检查倾斜后的四角和文字安全区。
 
-```sh
-node scripts/render.mjs /tmp/film --beat 01 --sample-fps 15 --strip --out /tmp/proof/01.jpg
-node scripts/render.mjs /tmp/film --beat 01 --compare /tmp/ref.mp4 --ref-range 0..2 --sample-fps 15 --strip --out /tmp/proof/compare01
+```js
+const tl = OilVideo.timeline(2.2, 1152, 1536).springCamera({
+  freq: 3.85, damping: .84, response: .76, lookahead: .069, recoil: .028, depthBlur: 1.6
+});
+tl.focus(0, { x: 576, y: 768, zoom: 1 });
+tl.focus(.92, { x: 650, y: 780, zoom: 1.32, yaw: -12, pitch: 9, roll: -4 });
+tl.cursor([{ t: .3, x: 420, y: 650 }]).click(1.1, 705, 810);
+tl.focus(1.86, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
 ```
 
-### 白蓝镜头的起点
+相机沿六轴预采样，点击会自动微震。让相机先带出目标，再让指针落下，保留刹车回弹的时间。
+可从 yaw ±8°–16°、pitch ±6°–12°、roll ±3°–7°、zoom 1–1.75 起调。全屏换场先回正再起势。
+WebGL2 按深度柔焦，中心主体保持清晰。将 depthBlur 设为 0 可关掉柔焦。平面预览用 `?flat`。
+在标题、主窗或关键按钮外延伸浅灰细虚线，四角点实心水湖蓝方块。切换焦点时让旧参考线退场。
+白窗适合展示产品、提示词和验收。炭黑画布适合节点连线、代码生成和作品对比。
+每个勾选、划选、点击、键入、进度增长和像素扫屏都按动作时间配声。音阶短促，连续键击留出句读。
 
-- 白纸上用墨黑正文，蓝色指示刚发生的变化。开场短句用画高 5–6%，新词先蓝约 0.2 秒再转黑，尾词可以留在原位。长句按实测字宽折行。
-- 大主图取画高 60–75%，外角标距图约 1% H，虚焦用 4–6 帧收干净。提示词胶囊可取 36% W × 9.7% H，蓝点直径 7% H，字高 3.5% H。竖屏优先保证可读宽度。1.5% H 的微符号退到内容外侧。
-- 运动快起稳停。单向 3D 侧倾时让参考线、光标和组件共用坐标。星座可高速旋入后用约 0.4 秒刹停。附件先在单行框内落位，框向上展开时带着缩略图走。
-- 卡组先对齐再扇开。翻页时近侧边长于远侧边，下一张同步接顶。切暗场可让前卡加速倾斜甩出，再接错峰推入与合焦。收尾试三级硬阶梯，每级完全静止，用主帧决定跳变。
-- 打字、按下、落槽、翻页在动作触点给清晰短瞬态。用 `tl.tap(role, key, at)` 或 `tl.cue(id, key, at)` 预先登记，让素材的 sync.at 对准触点。轻拨弦可从 `bgm: { preset: "clean-pluck", gain: -2, duck: true }` 起步。给停顿留空气，有旁白用 `--audio /tmp/voice.wav --duck`。
+### 工具速查
 
-### 按需查用 OilVideo
-
-| 模块 | 可直接调用的入口 |
+| 调用 | 用法 |
 | --- | --- |
-| fit | safeRect、fitRect 先按全帧比例定尺寸再钳到安全区。ratio 为宽高比数值，margin 为单边比例。typeScale(H) 给六档字号，measureWrap(ctx, text, maxWidth, font) 返回行数组 |
-| orbit | orbitAngle、orbitPoses(count, u, { w, h, turns, duration, exit }) 返回弧度、位置、速度和曝光弧长。运动段交给 tl.blur 启用一次宿主快门 |
-| device | deviceFrame → composerLayout(rect, { attachU, expandU }) 得到 box、thumb、plus、send、text。promptPill 返回胶囊、圆点和字号 |
-| deck | heroFrame、cardDeck、darkStageEnter。按返回顺序由后向前画，deckEdge(pose, u) 投影卡面纵线，整张投影完成再虚焦 |
-| stepped | onN(state.frameIndex, startFrame, step) 量化中心帧。stepScale(frame, initial, [[at, scale], …]) 按时间升序直接换档 |
-| ornaments | microGlyphs(bounds, exclusionRect, opts) 可传多个避让框，ambientDust(w, h, t) 按时间取样 |
-| studio / camera | coverCrop、morphRect、stagger、unpack 做裁图和组件展开。studioTilt、pivotPose、shutter 管侧倾、支点和曝光 |
-| stage / timeline | timeline(duration, w, h) 编排 beat、focus、blur、tap。mount({ tl, draw, assets, bgm }) 接入画布、预览和 exportAudioPlan() |
+| `tl.springCamera()`、`tl.focus(t, pose)` | 开启跟随，按时间登记位姿，角度用度数 |
+| `s.panel(x,y,w,h,true,{dots:true,key:"app"})` | 炭黑点阵窗，白窗用 false |
+| `s.chrome(x,y,w,title,dark)` | 三圆点、居中标题与右侧菜单 |
+| `s.guide("app",{style:"draft"})` | 跟随已登记组件，也可传 x,y,w,h 和第五个选项 |
+| `s.cyanTag("[AI] 写代码",x,y,64,{u})` | 方括号内高亮，u 从 0 到 1 裁切展开 |
+| `s.progressGrid(x,y,w,u,16,2)` | 按格点亮，按列增长时每次推进 1/16 |
+| `s.link(x,y,X,Y,u)`、`s.reveal(x,y,w,h,u,paint)` | 连接节点、同位拉帘，返回的拉帘边界可放手柄 |
+| `s.codeCard(x,y,w,lines,{time,starts,end,title})` | 开始秒数逐行对应，可给每行 startFrames 字素帧数组 |
+| `tl.selectText(id,{start,end})`、`s.promptCard(x,y,w,lines,{selection:state.selection(id)})` | 对齐选区与 I 形光标 |
+| `s.pixelWash(u,w,h)`、`tl.scene(t,name,{wash:true})` | 局部像素洗或整屏覆盖换场 |
+| `tl.sound("tone",t,{count:3,interval:.12,freq:490,rise:2})` | 上行音阶。另有 key、click、bump、glide、sheet、sheen |
+| `tl.click(t,x,y)`、`tl.drag(id,opts)` | 自带按压、放射环或抓手及触点声，避免重复叠音 |
+| fit / device / deck | fitRect 安全区、deviceFrame 设备框、cardDeck 卡组 |
+| orbit / stepped / ornaments | orbitPoses 轨道、onN 停格、microGlyphs 避让装饰 |
 
-### 交付检查
-
-需要离线拟音时设置 `OIL_VIDEO_SFX_CACHE` 指向已准备的 WAV 缓存。把输出放在项目外，各画幅分目录保存检查结果。
+### 视频验收
 
 ```sh
-node scripts/render.mjs /tmp/film --sheet --out /tmp/proof/sheet/grid.jpg
-node scripts/render.mjs /tmp/film --export --fps 60 --ratio 16:9 --out /tmp/proof/wide/final.mp4
-node scripts/render.mjs /tmp/film --export --fps 60 --ratio 9:16 --out /tmp/proof/tall/final.mp4
-ffprobe -hide_banner /tmp/proof/wide/final.mp4
+node scripts/render.mjs /tmp/film --beat 01 --slow 4 --export --out /tmp/proof/slow/01.mp4
+node scripts/render.mjs /tmp/film --range 0.3..1.8 --sample-fps 30 --strip --out /tmp/proof/strip.jpg
+node scripts/render.mjs /tmp/film --sheet --ratio 3:4 --out /tmp/proof/sheet/grid.jpg
+node scripts/render.mjs /tmp/film --export --ratio 3:4 --fps 60 --out /tmp/proof/tall/final.mp4
+node scripts/render.mjs /tmp/film --export --ratio 16:9 --fps 60 --out /tmp/proof/wide/final.mp4
 ```
 
-目检两版画面和 check.json，排查空帧、异常、越界、误遮挡和对比度问题。母带两遍 loudnorm 预留至 −2 dBTP，回解成片检查 audio.encoded，目标 −16 ± 0.5 LUFS、真峰 ≤ −1.5 dBTP。核对声画同步、削波、持续纯音，循环片再检查接缝。修改仓库后运行 npm test。
+逐镜用 `--slow 4` 编码 30 fps 静音 MP4，2 秒变 8 秒。可加 `--handles 0.2` 看跨镜衔接。
+视频原生 Agent 用 `read_file` 直看 0.25× 慢放。按约 2 fps 读取时，相当于原时间每秒看约 8 张大图。
+检查惯性、侧倾、参考线、点击热点、选区和转场。仅能读图时看高密度 strip，把视频交给能看视频的审片方。
+再看并听 1× 带声全片。默认纯操作音，可选 `--bgm clean-pluck --bgm-gain=-8`，有旁白用 `--audio /tmp/voice.wav --duck`。
+两遍 loudnorm 内部 TP 为 −2.0，复测 AAC 目标 −16 ±0.5 LUFS、真峰 ≤ −1.5 dBTP。
+逐张检查每版接触表，读取各目录 check.json 和 probe.json。交付前运行 npm test，保留故障与修正记录。

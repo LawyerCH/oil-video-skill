@@ -322,7 +322,7 @@ export function combine({ voice, foley, kit, music, duckVoice, duckMusic, loop }
     // Kit cues have already been ducked against their own onset and body.
     const left = foley[j] * fx + (kit?.[j] ?? 0);
     const right = foley[j + 1] * fx + (kit?.[j + 1] ?? 0);
-    f = envelope(f, (left * left + right * right) / 2, .009, .15);
+    f = envelope(f, (left * left + right * right) / 2, .004, .12);
     if (i < 0) continue;
     const impact = Math.min(2.5, Math.sqrt(f) * 36);
     voiceReduction = Math.max(voiceReduction, speech);

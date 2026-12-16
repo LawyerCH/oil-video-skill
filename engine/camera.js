@@ -53,7 +53,7 @@ void main(){
 precision highp float;
 uniform sampler2D plate, maskGrid;
 uniform vec2 screen, focus, slide;
-uniform float zoom, fraction, cell, weight;
+uniform float zoom, fraction, cell, weight, depthBlur;
 uniform mat3 current, before, after;
 out vec4 pixel;
 vec2 world(mat3 m, vec3 r){
@@ -81,6 +81,14 @@ void main(){
    }
  }
  rgb/=float(count);
+ // Homogeneous inverse depth equals one at the optical center.
+ float radius=depthBlur*smoothstep(.025,.118,abs((current*ray).z-1.));
+ if(radius>.01){
+   vec2 a=radius*vec2(.89,.46)/size;
+   vec2 b=radius*vec2(-.46,.89)/size;
+   rgb=.36*rgb+.16*(texture(plate,uv+a).rgb+texture(plate,uv-a).rgb+
+                    texture(plate,uv+b).rgb+texture(plate,uv-b).rgb);
+ }
  if(cell>0.){
    vec4 m=texelFetch(maskGrid,ivec2(screenXY/cell),0);
    rgb=mix(rgb,m.rgb,m.a);
@@ -118,7 +126,7 @@ void main(){
       return tex;
     }
     const pass = program(fragment), display = program(resolve);
-    const u = Object.fromEntries("plate maskGrid screen focus slide zoom fraction cell weight current before after"
+    const u = Object.fromEntries("plate maskGrid screen focus slide zoom fraction cell weight depthBlur current before after"
       .split(" ").map(k => [k, g.getUniformLocation(pass, k)]));
     const buffer = g.createFramebuffer();
     g.bindFramebuffer(g.FRAMEBUFFER, buffer);
@@ -136,7 +144,7 @@ void main(){
     g.texStorage2D(g.TEXTURE_2D, 1, g.SRGB8_ALPHA8, 1, 1);
     let grid = null;
     texture(0, g.LINEAR);
-    return (src, p, i, taps, left, right, slide, fraction, mask) => {
+    return (src, p, i, taps, left, right, slide, fraction, mask, depthBlur) => {
       if (!i) {
         g.useProgram(pass);
         g.bindFramebuffer(g.FRAMEBUFFER, buffer);
@@ -145,6 +153,7 @@ void main(){
         g.enable(g.BLEND);
         g.blendFunc(g.ONE, g.ONE);
       }
+      g.uniform1f(u.depthBlur, depthBlur);
       g.uniform1f(u.weight, taps[i].weight);
       g.uniform1f(u.cell, mask?.d ?? 0);
       if (mask) {
@@ -241,7 +250,7 @@ void main(){
         if (mask) tap.mask = { key: mask.key, coverage: mask.coverage, minimum: Math.min(...mask.blocks) };
         const v = tl.slideVelocity(time);
         output(plate, p, i, taps, neighbor(-.5 / fps), neighbor(.5 / fps),
-          { x: v.x / fps, y: v.y / fps }, .5 / count, mask);
+          { x: v.x / fps, y: v.y / fps }, .5 / count, mask, tl.depthBlur ?? 0);
       }
       return taps;
     };

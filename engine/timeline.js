@@ -146,7 +146,64 @@
         };
       },
     };
+    // Integrate once in log-zoom space. Center the target ramp on each cue,
+    // then use velocity feed-forward to recover some of the follower lag.
+    let rig, table;
+    const hz = 240;
+    function bakeCamera() {
+      const { freq, damping, response, lookahead } = rig;
+      const w = 2 * Math.PI * freq;
+      const dt = 1 / hz;
+      const poses = Array.from({ length: Math.ceil(duration * hz) + 1 }, () => ({}));
+      for (const field in start) {
+        const encode = value => field === "zoom" ? Math.log(value) : value;
+        let x = encode(start[field]), v = 0, previous;
+        const moves = focuses.map(({ t, prev, to }) => ({
+          t, delta: encode(to[field]) - encode(prev[field]),
+        }));
+        for (const [i, pose] of poses.entries()) {
+          const time = i * dt + lookahead;
+          let target = encode(start[field]);
+          for (const move of moves) {
+            if (move.t > time + .21) break;
+            target += move.delta * (move.t ? smoothstep(.5 + (time - move.t) / .42) : 1);
+          }
+          if (!i) x = target;
+          const drive = response * damping * w * (target - (previous ?? target));
+          v += dt * (w * w * (target - x) - 2 * damping * w * v) + drive;
+          x += dt * v;
+          previous = target;
+          pose[field] = x;
+        }
+      }
+      return poses;
+    }
+    function follow(t) {
+      table ??= bakeCamera();
+      const frame = clamp(t / duration) * duration * hz;
+      const i = Math.floor(frame), p = {};
+      const a = table[i], b = table[i + 1] ?? a;
+      for (const key in start) p[key] = lerp(a[key], b[key], frame - i);
+      p.zoom = Math.exp(p.zoom);
+      for (const click of clicks) {
+        const age = t - click.t;
+        if (age > 0 && age < .45)
+          p.zoom *= 1 - rig.recoil * Math.sin(27 * age) * Math.exp(-10 * age);
+      }
+      return p;
+    }
     const tl = {
+      springCamera({ freq = 3.85, damping = .84, response = .76, lookahead = .069,
+        recoil = .028, depthBlur = 1.6 } = {}) {
+        if (![freq, damping, response, lookahead, recoil, depthBlur].every(Number.isFinite) ||
+            freq <= 0 || freq > 15 || damping <= 0 || damping > 2 || Math.abs(response) > 3 ||
+            lookahead < 0 || recoil < 0 || recoil >= 1 || depthBlur < 0)
+          throw RangeError("invalid spring camera");
+        rig = { freq, damping, response, lookahead, recoil };
+        tl.depthBlur = depthBlur;
+        table = null;
+        return tl;
+      },
       duration,
       width,
       height,
@@ -318,6 +375,7 @@
           to = { ...prev, ...target };
         if (t < (focuses.at(-1)?.t ?? 0) || !(to.zoom > 0))
           throw RangeError("focus order or zoom");
+        table = null;
         focuses.push({ t, prev, to });
         if (
           t > 0 &&
@@ -379,6 +437,16 @@
         });
       },
       camera(t) {
+        const p = rig ? follow(t) : tl.baseCamera(t);
+        const span = Math.min(.8, duration / 3);
+        if (tl.loop && t > duration - span) {
+          const first = tl.camera(0);
+          const u = smoothstep((duration - t) / span);
+          for (const k in first) p[k] = lerp(first[k], p[k], u);
+        }
+        return p;
+      },
+      baseCamera(t) {
         const p = { ...start };
         // Each new spring absorbs the previous follow-through without a velocity cut.
         const tail = {};
@@ -406,12 +474,6 @@
           p.x = lerp(p.x, c.x, 0.04 * weight);
           p.y = lerp(p.y, c.y, 0.04 * weight);
           p.zoom *= 1 + 0.025 * weight;
-        }
-        const span = Math.min(.8, duration / 3);
-        if (tl.loop && t > duration - span) {
-          const first = tl.camera(0);
-          const u = smoothstep((duration - t) / span);
-          for (const k in first) p[k] = lerp(first[k], p[k], u);
         }
         return p;
       },

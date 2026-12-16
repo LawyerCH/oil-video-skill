@@ -1,6 +1,6 @@
 # Oil Video
 
-用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。内置 9:16 的「水边 · 做一个线上画展」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
+用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。默认水湖蓝风格见 [Oil UI 双画幅演示](examples/oil-ui-cyan/storyboard.md)。另有 9:16 的「水边 · 做一个线上画展」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
 
 ## 快速验证
 
@@ -39,6 +39,7 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 ```sh
 node scripts/review.mjs shot --out /tmp/oil-review/review.html
 node scripts/serve.mjs shot --watch --port 0
+node scripts/render.mjs examples/oil-ui-cyan --beat 04 --slow 4 --export --out /tmp/oil-review/slow.mp4
 node scripts/render.mjs shot --beat 02 --handles 0.2 --sample-fps 15 --strip --out /tmp/oil-review/strip.jpg
 node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 30 --out /tmp/oil-review/frames
 node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 --ref-range 0..2.6 --out /tmp/oil-review/pair
@@ -46,7 +47,7 @@ node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 
 
 离线 HTML 内嵌图片缩略图，适合单文件传阅。运行服务后打开终端显示的本机地址，可播放作品、逐帧查看和循环单镜。修改文件后自动刷新并保留镜号。只预览可信项目。
 
-快渲按主帧率将起止秒数四舍五入到帧，包含起帧，不含止帧。`--sample-fps` 从这些主帧中抽样。输出目录保存按主帧号命名的 PNG 和 `check.json`，指定 `.mp4` 则输出静音短片。对比目录包含上参考下作品的 `strip.jpg` 和左参考右作品的 `sbs.mp4`。快渲跳过全片审计和混音，交片时仍可单独执行完整的 `--export`。
+`--slow 4 --export` 以 60 fps 取样并编码为 30 fps 静音慢放，时长变为四倍。可与 `--beat`、`--range` 或 `--sample-fps` 配合。快渲按主帧率将起止秒数四舍五入到帧，包含起帧，不含止帧。`--sample-fps` 从这些主帧中抽样。输出目录保存按主帧号命名的 PNG 和 `check.json`，指定 `.mp4` 则输出静音短片。对比目录包含上参考下作品的 `strip.jpg` 和左参考右作品的 `sbs.mp4`。快渲跳过全片审计和混音，交片时仍可单独执行完整的 `--export`。
 
 | 目录 | 职责 |
 | --- | --- |
@@ -72,4 +73,4 @@ node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 
 
 ## 开发约定
 
-使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。`continuity-v2.lock.json`、`sfx-v1.lock.json` 锁定共享引擎和 CC0 素材索引。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片使用自有 Oil UI 画廊的标志和三幅画作，演示虚构的线上画展设计流程。首尾共用成品画面，操作时相机回正并保持锁定。更多约定见 [AGENTS.md](AGENTS.md)。
+使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片使用自有 Oil UI 画廊的标志和三幅画作，演示虚构的线上画展设计流程。首尾共用成品画面，操作时相机回正并保持锁定。更多约定见 [AGENTS.md](AGENTS.md)。

@@ -27,11 +27,13 @@
       ctx.translate(r.x, r.y);
       const u = r.age / 0.46;
       ctx.globalAlpha *= 1 - u;
-      ctx.lineWidth = 5 * (1 - u) + 1;
-      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.8 * (1 - u) + .7;
+      ctx.strokeStyle = "#090a0c";
       ctx.beginPath();
       ctx.arc(0, 0, 12 + 92 * Math.sqrt(u), 0, 7);
       ctx.stroke();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 5 * (1 - u) + 1;
       for (let i = 0; i < 6; i++) {
         ctx.rotate(Math.PI / 3);
         ctx.beginPath();
@@ -72,7 +74,7 @@
     const horizontal = Math.tanh(vx / 1500);
     const vertical = Math.tanh(vy / 2400) * (1 - Math.abs(horizontal));
     ctx.rotate(-limit * horizontal - Math.min(.38, limit) * vertical);
-    const s = size * (1 - 0.12 * press);
+    const s = size * (1 - 0.18 * press);
     ctx.scale(s, s);
     // The arrow tip, knuckle grip and I-beam midpoint all use the same origin.
     for (const [shape, alpha] of [[pointer, 1 - handMix], [fist, handMix]]) {

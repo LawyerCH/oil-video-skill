@@ -17,7 +17,7 @@ test("Chrome master frames match local seeks, strips and aligned comparison", t 
   function run(out, ...args) {
     const result = spawnSync(process.execPath, ["scripts/render.mjs", project, ...args, "--out", join(dir, out)], { encoding:"utf8" });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    return JSON.parse(readFileSync(join(dir, out.endsWith(".jpg") ? "" : out, "check.json")));
+    return JSON.parse(readFileSync(join(dir, /\.(jpg|mp4)$/.test(out) ? "" : out, "check.json")));
   }
   const full = run("full", "--sample-fps", "60");
   assert.equal(full.frames.length, 12);
@@ -47,6 +47,25 @@ test("Chrome master frames match local seeks, strips and aligned comparison", t 
   t.diagnostic("beat 01 strip " + strip.seconds.toFixed(3) + "s");
   const probe = name => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", join(dir, name)])).streams[0];
   assert.equal(probe("strip.jpg").width, 768);
+  for (const [name, args, length] of [
+    ["beat.mp4", ["--beat", "01", "--slow", "4"], .4],
+    ["range.mp4", ["--range", "0..0.2", "--sample-fps", "15", "--slow", "2.5"], .5],
+  ]) {
+    const slow = run(name, ...args, "--export");
+    const streams = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", join(dir, name)])).streams;
+    assert.equal(streams.length, 1);
+    assert.equal(streams[0].r_frame_rate, "30/1");
+    assert.equal(streams[0].codec_name, "h264");
+    assert.ok(Math.abs(+streams[0].duration - length) <= 1 / 30);
+    assert.equal(slow.outputFrames, +streams[0].nb_frames);
+    assert.ok(slow.frames.every(({ frame, t }) => frame / 60 === t));
+  }
+  for (const value of ["0", "-1", "NaN", "Infinity"]) {
+    const bad = spawnSync(process.execPath, ["scripts/render.mjs", project, "--beat", "01",
+      "--slow=" + value, "--export", "--out", join(dir, "invalid.mp4")]);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr.toString(), /--slow/);
+  }
   const ref = join(dir, "ref.mp4");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30", "-t", "0.5", ref]);
   run("comparison", "--range", "0..0.2", "--compare", ref, "--ref-range", "0.1..0.45", "--sample-fps", "15");

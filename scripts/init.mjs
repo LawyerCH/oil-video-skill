@@ -87,7 +87,7 @@ const [w, h] = OilVideo.ratios[ratio]
 const tl = OilVideo.timeline(Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60, w, h)
 const { ease, velocityCurve, lerp, continuity } = OilVideo
 tl.loop = tl.duration >= 2
-tl.lookahead = .27
+tl.springCamera()
 const d = Math.min(w, h)
 
 // 首拍 0.9 秒，按下录制。切到全景再放大波形。
@@ -103,7 +103,7 @@ for (const [i, cue] of cues.entries()) {
   const t = i ? cue.start : 0
   const [x, y, zoom, yaw] = shots[i % shots.length]
   if (i) tl.bridge("cue/" + i, t, { key: "recorder", pre: 12, post: 12 })
-  tl.focus(t, { x: w * x, y: h * y, zoom, yaw })
+  tl.focus(t, { x: w * x, y: h * y, zoom, yaw, pitch: -.72 * yaw, roll: .38 * yaw })
   tl.beat(t, i === 4 ? "hold" : i % 2 ? "breath" : "burst")
   if (cue.end - cue.start >= .5) {
     const contact = { x: w * x + d * .07, y: h * y + d * .04 }
@@ -150,6 +150,7 @@ OilVideo.mount({
     s.box(w * (split - .84), -h, .84 * w, 3 * h, s.ink, 0, { bleed: true, key: "split" })
     s.box(cx - width / 2, cy - d * .098, width, d * .196, s.accent, d * .098,
       { material: true, key: "recorder", role: "button" })
+    s.guide("recorder", { style: "draft" })
     function caption(index, alpha, offset) {
       if (alpha <= 0) return
       const { label } = cues[index]

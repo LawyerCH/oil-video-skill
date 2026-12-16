@@ -132,8 +132,18 @@
       }
       c.fillText(str, x, y, width);
     }
-    function panel(x, y, w, h, dark = false) {
-      box(x, y, w, h, dark ? "#121416" : white, 24, { material: true });
+    function panel(x, y, w, h, dark = false, { dots = false, key } = {}) {
+      box(x, y, w, h, dark ? "#15171a" : white, 24, { material: true, key });
+      c.save();
+      c.strokeStyle = dark ? "#ffffff21" : "#12171c21";
+      c.lineWidth = 1;
+      c.stroke();
+      if (dots) {
+        c.fillStyle = dark ? "#ffffff24" : "#10182022";
+        for (let j = y + 110; j < y + h - 16; j += 24)
+          for (let i = x + 22; i < x + w - 16; i += 24) c.fillRect(i, j, 2, 2);
+      }
+      c.restore();
     }
     function chrome(x, y, w, title, dark = false) {
       const fg = dark ? white : ink;
@@ -143,8 +153,10 @@
       text("•••", x + w - 36, y + 42, 24, fg, "right");
       line(x, y + 86, x + w, y + 86, fg + "25");
     }
-    function guide(x, y, w, h) {
+    function guide(x, y, w, h, opts = {}) {
       if (typeof x === "string") return alignment(x, y);
+      if (opts.style === "draft")
+        return alignment(null, opts, { x, y, w, h, matrix: c.getTransform(), alpha: c.globalAlpha });
       c.save();
       c.strokeStyle = accent;
       c.lineWidth = 2;
@@ -157,19 +169,20 @@
       c.restore();
     }
     function alignment(host, { opacity = 1, extension, color = accent, handle = 12,
-      lineColor = "#647C9D55", handleFill = white } = {}) {
+      style, lineColor = style === "draft" ? "#b8c0c6" : "#647C9D55", handleFill = white } = {}, rect = hosts.get(host)) {
       if (opacity === 0) return;
-      const rect = hosts.get(host);
       if (!rect) throw Error("unknown guide host " + host);
       const { x, y, w, h, matrix, alpha } = rect;
       if (!(opacity > 0 && alpha > 0)) return;
       const length = extension ?? Math.hypot(width, height);
       const scale = Math.hypot(matrix.a, matrix.b);
-      const stroke = 1.7 / scale, r = handle / (2 * scale);
+      const draft = style === "draft";
+      const stroke = (draft ? 1 : 1.7) / scale, r = handle / (2 * scale);
       c.save();
       c.setTransform(matrix);
       c.globalAlpha = alpha * OilVideo.clamp(opacity);
-      trace?.record(host + "/guide", "guide", x, y, w, h, origin.multiply(matrix), c.globalAlpha, { host });
+      if (draft) c.setLineDash([4 / scale, 7 / scale]);
+      if (host) trace?.record(host + "/guide", "guide", x, y, w, h, origin.multiply(matrix), c.globalAlpha, { host });
       // Only extend *outward*. Never cross the selected artwork or text.
       for (const X of [x, x + w]) {
         line(X, y - length, X, y, lineColor, stroke);
@@ -179,12 +192,15 @@
         line(x - length, Y, x, Y, lineColor, stroke);
         line(x + w, Y, x + w + length, Y, lineColor, stroke);
       }
-      c.lineWidth = stroke;
-      c.strokeStyle = color;
-      c.strokeRect(x, y, w, h);
+      if (!draft) {
+        c.lineWidth = stroke;
+        c.strokeStyle = color;
+        c.strokeRect(x, y, w, h);
+      }
       for (const X of [x, x + w]) for (const Y of [y, y + h]) {
-        c.fillStyle = handleFill;
+        c.fillStyle = draft ? color : handleFill;
         c.fillRect(X - r, Y - r, 2 * r, 2 * r);
+        if (draft) continue;
         c.lineWidth = 2.5 / scale;
         c.strokeRect(X - r, Y - r, 2 * r, 2 * r);
       }
@@ -200,6 +216,29 @@
       text(str, width / 2 - size * tracking / 2, height / 2 + rise * rest,
         size, color, "center", .8 * width, weight, font, { key });
       c.restore();
+    }
+    // Brackets mark the highlighted runs. Coordinates anchor the whole title.
+    function cyanTag(label, x, y, size = 52, { u = 1, align = "left", color = ink } = {}) {
+      c.save();
+      c.font = '900 ' + size + 'px Arial, "PingFang SC", sans-serif';
+      const runs = label.split(/(\[[^\]]+\])/).filter(Boolean).map(part => {
+        const active = part.startsWith("[");
+        const value = active ? part.slice(1, -1) : part;
+        const w = c.measureText(value).width + (active ? size * .38 : 0);
+        return { value, active, w };
+      });
+      const width = runs.reduce((sum, run) => sum + run.w, 0);
+      let left = x - (align === "center" ? width / 2 : align === "right" ? width : 0);
+      c.beginPath();
+      c.rect(left - 2, y - size * .8, (width + 4) * OilVideo.smoothstep(u), size * 1.6);
+      c.clip();
+      for (const { value, active, w } of runs) {
+        if (active) box(left, y - size * .66, w, size * 1.32, accent);
+        text(value, left + w / 2, y + size * .04, size, active ? ink : color, "center", Infinity, 900);
+        left += w;
+      }
+      c.restore();
+      return width;
     }
     function badge(str, x, y, size = 52) {
       const w = [...str].length * size + 36;
@@ -280,7 +319,7 @@
     }
     function codeCard(x, y, w, lines, timing = 0) {
       panel(x, y, w, 210 + lines.length * 72, true);
-      chrome(x, y, w, "Studio.js", true);
+      chrome(x, y, w, timing.title ?? "Studio.js", true);
       const font = "Menlo,monospace";
       const explicit = typeof timing === "object";
       lines.forEach((line, i) => {
@@ -291,6 +330,7 @@
         const id = (timing.id ?? "code") + "/" + i;
         // A legacy fractional line count has no glyph budget. Reveal the shaped line as one unit.
         const run = OilVideo.kineticType.compile({ id, text: line, atomic: !explicit,
+          startFrames: timing.startFrames?.[i],
           start: explicit ? timing.starts[i] : 0, fps: timing.fps ?? 60,
           end: explicit ? timing.starts[i + 1] ?? timing.end : undefined,
           layout: { em: 38, maxWidth: w - 164, maxLines: 1 }, measure: str => c.measureText(str) });
@@ -564,6 +604,7 @@
       guide,
       typographyBeat,
       transit: transitLayer,
+      cyanTag,
       badge,
       arrow,
       check,

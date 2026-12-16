@@ -24,16 +24,16 @@ function pink(seed) {
 // Defaults are seconds, Hz, target peak before panning, attack and decay in seconds.
 // The first three modes share one noise excitation. No periodic click or bell layer.
 const voices = {
-  key:     [.092, 290, .27, .004, .018, 2200],
+  key:     [.092, 290, .17, .004, .018, 2200],
   click:   [.094, 325, .33, .004, .017, 2300],
   grab:    [.142, 265, .28, .006, .027, 2100],
   release: [.154, 196, .35, .006, .032, 1720],
   bump:    [.182, 125, .31, .007, .043, 1250],
-  tone:    [.240, 335, .23, .010, .059, 1900],
-  glide:   [.420, 310, .18, .060, 0, 2250],
-  sheet:   [.320, 515, .20, .060, 0, 2650],
+  tone:    [.240, 335, .20, .010, .059, 1900],
+  glide:   [.330, 310, .042, .060, 0, 2250],
+  sheet:   [.240, 515, .063, .060, 0, 2650],
   sheen:   [.680, 470, .15, .060, 0, 2300],
-  slide:   [.400, 405, .13, .012, 0, 1980],
+  slide:   [.400, 405, .075, .012, 0, 1980],
 };
 export function validate({ duration, events, masterGain = 1 }) {
   if (!Number.isFinite(masterGain) || masterGain < 0 || masterGain > 1)
@@ -67,6 +67,9 @@ function voice(e, start, n) {
   const clean = biquad("high", e.type === "bump" ? 48 : 85);
   const lp1 = biquad("low", cutoff, .5412), lp2 = biquad("low", cutoff, 1.3066);
   const wave = new Float32Array(n);
+  const contact = e.type === "key" || e.type === "click";
+  const snap = biquad("band", e.type === "key" ? 3780 : 2950, .85);
+  const note = Math.min(5000, e.freq ?? (e.type === "sheen" ? 880 : 523));
   let max = 0;
   for (let i = 0; i < n; i++) {
     const t = i / rate, u = i / n;
@@ -76,7 +79,22 @@ function voice(e, start, n) {
     const v = body(force, bodyHz) * (tail ? 1 : .65) + .29 * rim(force)
       + (tail ? .20 : .49) * face(force);
     const attackRamp = arch(.5 * Math.min(1, t / attack, (n - i - 1) / 480));
-    const y = lp2(lp1(clean(v))) * envelope * attackRamp;
+    let signal = lp2(lp1(clean(v))) * envelope;
+    if (contact) {
+      const rebound = t - (e.type === "key" ? .031 : .048);
+      const echo = rebound < 0 ? 0 : (e.type === "key" ? .38 : .72) *
+        (1 - decay(rebound, .0007)) * decay(rebound, .009);
+      signal += .84 * snap(force) * (decay(t, .008) - echo);
+    } else if (e.type === "tone" || e.type === "sheen") {
+      // A short ascending bend and a faster-decaying, inharmonic upper partial.
+      const phase = 2 * Math.PI * note * (t - .0016 * (1 - decay(t, .026)));
+      const bell = Math.sin(phase) + .29 * Math.sin(2.013 * phase) * decay(t, .07);
+      signal = e.type === "tone" ? .35 * signal + .56 * bell * envelope :
+        .13 * signal + .52 * bell * arch(u) * decay(t, .42);
+    } else if (e.type === "glide" || e.type === "sheet") {
+      signal += .18 * snap(force, 1450 + 2200 * u) * envelope;
+    }
+    const y = signal * attackRamp;
     wave[i] = y;
     max = Math.max(max, Math.abs(y));
   }

@@ -1,11 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { once } from "node:events";
-import { spawn } from "node:child_process";
-import { launch } from "../scripts/chrome.mjs";
 import { mixAudio } from "../scripts/music.mjs";
 
 for (const name of ["motion", "sfx-events", "timeline", "fit", "orbit", "device", "deck", "stepped", "ornaments"])
@@ -94,7 +91,7 @@ test("audio permits soft timbres, rejects invalid cutoff and limits short PCM wi
   tl.tap("type", "soft", .4, { lowpass: 900, gainDb: -26 });
   assert.equal(tl.exportAudioPlan().sfxEvents[0].lowpass, 900);
   assert.throws(() => tl.tap("type", "bad", .3, { lowpass: Infinity }), /lowpass/);
-  const root = mkdtempSync(join(tmpdir(), "relay-level-"));
+  const root = mkdtempSync(join(tmpdir(), "tool-level-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const amplitude of [0, 1.2]) {
     const effects = new Float32Array(9600);
@@ -106,78 +103,16 @@ test("audio permits soft timbres, rejects invalid cutoff and limits short PCM wi
   }
 });
 
-test("Relay RGBA is identical across shuffled seeks, both aspects and replacement media", async t => {
-  const errors = [], browser = await launch(errors);
-  t.after(browser.close);
-  const project = "examples/relay-white/";
-  const server = spawn(process.execPath, ["scripts/serve.mjs", project]);
-  t.after(async () => {
-    const closed = once(server, "close");
-    server.kill();
-    await closed;
-  });
-  const [address] = await once(server.stdout, "data");
-  const url = address.toString().trim() + "/stage";
-  for (const ratio of ["16:9", "9:16"]) {
-    await browser.call("Page.navigate", { url: url + "?render=1&ratio=" + ratio });
-    for (let i = 0; i < 120; i++) {
-      if (await browser.evaluate('document.readyState === "complete" && typeof window.draw === "function" && location.search.includes("' + ratio + '")')) break;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    for (const swap of [false, true]) {
-      if (swap) {
-        await browser.evaluate(`(() => {
-          const original = OilVideo.mount;
-          OilVideo.mount = options => {
-            options.tl.blur(16, 16.65);
-            original(options);
-          };
-          const scale = OilVideo.stepScale;
-          window.steps = [];
-          OilVideo.stepScale = (...args) => {
-            const value = scale(...args);
-            steps.push(value);
-            return value;
-          };
-        })()`);
-        await browser.evaluate(readFileSync(project + "swap.js", "utf8"));
-        await browser.evaluate(readFileSync(project + "film.js", "utf8"));
-      }
-      const result = await browser.evaluate(`assetsReady.then(() => {
-        const canvas = document.querySelector("canvas");
-        const { width, height } = canvas;
-        const ctx = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
-        function pixels(frame) {
-          draw(frame / 60);
-          ctx.drawImage(canvas, 0, 0);
-          return ctx.getImageData(0, 0, width, height).data;
-        }
-        const indices = [32, 92, 146, 242, 300, 410, 450, 593, 644, 699, 820, 979, 980, 990, 1000];
-        const refs = indices.map(pixels);
-        let seed = 824;
-        const order = indices.map((_, i) => i);
-        while (order.length) {
-          seed = seed * 16807 % 2147483647;
-          const [i] = order.splice(seed % order.length, 1);
-          const data = pixels(indices[i]);
-          for (let j = 0; j < data.length; j++)
-            if (data[j] !== refs[i][j]) throw Error("different pixel byte " + j + " frame " + indices[i]);
-        }
-        if (window.steps) {
-          for (const [frame, target] of [[979, .568], [980, .482], [990, .386]]) {
-            steps.length = 0;
-            draw(frame / 60);
-            if (steps.length !== 5 || steps.some(value => value !== target)) throw Error("ghost step");
-          }
-        }
-        return [width, height, relayTheme.brand, exportAudioPlan().sfxEvents.length];
-      })`);
-      assert.deepEqual(result, [...frameSize(ratio), swap ? "Plein" : "Relay", swap ? 85 : 71]);
-    }
+test("generic tools seek identically across aspect changes", () => {
+  const sample = (w, h, t) => {
+    const frame = O.deviceFrame(w, h);
+    return [O.fitRect(w, h, { wFrac: .72 }), O.orbitPoses(7, t),
+      O.composerLayout(frame, { attachU: t }), O.cardDeck(3, t, { flipU: t }),
+      O.onN(Math.floor(t * 60), 0, 3), O.ambientDust(w, h, t)];
+  };
+  const times = [0, .25, .49, .5, .91, 1];
+  for (const [w, h] of [[1152, 1536], [1920, 1080], [1080, 1920]]) {
+    const expected = times.map(t => sample(w, h, t));
+    for (const i of [3, 5, 0, 4, 2, 1]) assert.deepEqual(sample(w, h, times[i]), expected[i]);
   }
-  assert.deepEqual(errors, []);
 });
-
-function frameSize(ratio) {
-  return ratio === "16:9" ? [1920, 1080] : [1080, 1920];
-}

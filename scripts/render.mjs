@@ -27,6 +27,7 @@ const {
   allowPositionals: true,
   options: {
     range: { type: "string" },
+    slow: { type: "string" },
     beat: { type: "string" },
     handles: { type: "string" },
     "sample-fps": { type: "string" },
@@ -48,10 +49,12 @@ const {
     fps: { type: "string", default: "60" },
   },
 });
-const quick = !!(options.range || options.beat || options.strip || options.compare || options["sample-fps"]);
+const quick = options.slow != null || !!(options.range || options.beat || options.strip || options.compare || options["sample-fps"]);
 const quickStrip = quick && (options.strip || options.sheet);
 const fps = Number(options.fps);
 if (
+  (options.slow != null && (!options.export || quickStrip || fps !== 60 ||
+    !Number.isFinite(+options.slow) || +options.slow <= 0)) ||
   !dir || (options.duck && !options.audio) || (options.poster != null && !options.export) ||
   (quick ? (options.sheet && options.export) || options.poster != null : !!options.sheet === !!options.export) ||
   (options["ref-range"] && !options.compare) || (options.handles && !quick) ||
@@ -60,7 +63,7 @@ if (
   (options.ratio && !Object.hasOwn(OilVideo.ratios, options.ratio))
 )
   throw Error(
-    "render.mjs project --sheet | --export | --range a..b | --beat id [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--fps 60] [--out path]",
+    "render.mjs project --sheet | --export | --range a..b | --beat id [--slow factor --export] [--handles sec] [--sample-fps n] [--strip | --compare ref.mp4 [--ref-range a..b]] [--audio file [--duck]] [--bgm preset|file|none] [--bgm-bpm n] [--bgm-gain dB] [--poster [seconds]] [--strict] [--loop] [--ratio 16:9] [--fps 60] [--out path]",
   );
 const quickDefault = options.compare ? "comparison" : quickStrip ? "strip.jpg" : options.export ? "clip.mp4" : "frames";
 const out = resolve(options.out || (quick ? quickDefault : options.sheet ? "grid.jpg" : "final.mp4"));

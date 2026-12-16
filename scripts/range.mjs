@@ -124,9 +124,16 @@ export async function renderRange({ evaluate, options, root, out, report }) {
       await writeFile(compare ? join(out, "strip.jpg") : out, Buffer.from(jpg, "base64"));
     }
     if (movie) {
-      const sequence = path => ["-framerate", String(rate), "-i", path];
+      // Retain the source frame clock. Duplicate only at encode time, even for
+      // fractional playback factors and intervals ending between two samples.
+      const slow = Number(options.slow ?? 1);
+      const outputFrames = Math.max(1, Math.round((stop - first) * slow * 30 / fps));
+      const sequence = path => ["-framerate", String(rate / slow), "-i", path];
+      if (options.slow != null) Object.assign(report, { slow, outputFps: 30, outputFrames });
       ffmpeg(...sequence(join(temp, "frame%d.png")),
         ...(compare ? [...sequence(refPattern), "-filter_complex", "[1:v][0:v]hstack=shortest=1"] : []),
+        ...(options.slow != null ? ["-vf", "tpad=stop_mode=clone:stop=-1,fps=30:round=up",
+          "-frames:v", String(outputFrames), "-an", "-movflags", "+faststart"] : []),
         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-crf", "18",
         compare ? join(out, "sbs.mp4") : out);
     }
