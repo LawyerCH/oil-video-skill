@@ -18,7 +18,6 @@
   globalThis.OilVideo = Object.assign(globalThis.OilVideo ?? {}, {
     tapPresets: TAPS,
     crispTransient: /^(click-|keyboard-|data-tick$)/,
-    crispFloor: Object.freeze({ lowpass: 3000, gainDb: -18 }),
   });
   const { lerp, quadBezier, velocityCurve, springStep, smoothstep, clamp } =
     OilVideo;
@@ -186,6 +185,8 @@
       },
       cue(id, key, at, { point, ...opts } = {}) {
         checkTime(at);
+        if (opts.lowpass != null && !(Number.isFinite(opts.lowpass) && opts.lowpass > 200 && opts.lowpass <= 20000))
+          throw RangeError("invalid lowpass");
         const x = point ? clamp(OilVideo.project(point, tl.camera(at), width, height).x / width) : .5;
         tl.sfxEvents.push(OilVideo.sfx(id, { key, at, x, ...opts }));
         return tl;

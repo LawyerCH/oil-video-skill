@@ -97,7 +97,7 @@ test("three-track 44.1 kHz mono VO, pad, two-pass loudnorm, exact output frames,
   const result = mixAudio({ plan: movie, options: { audio, duck: true, loop: true }, effects, out });
   assert.deepEqual(result.tracks, { voice: true, foley: true, music: true });
   assert.ok(result.normalization.second && result.warnings.some(v => v.includes("padded")));
-  assert.ok(result.master.truePeak <= -2 && Math.abs(result.master.lufs + 20) <= .5);
+  assert.ok(result.master.truePeak <= -1.5 && Math.abs(result.master.lufs + 16) <= .5);
   const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", out, "-f", "f32le", "-"], { maxBuffer: 2000000 });
   assert.equal(pcm.length, 8 * Math.round(48000 * movie.duration));
   const before = hash(readFileSync(out));
@@ -131,8 +131,8 @@ test("CLI renders a real three-track mix and measures AAC after encoding", t => 
   assert.deepEqual(audio.tracks, { voice: true, music: true, foley: true });
   assert.equal(audio.config.gain, -3);
   assert.equal(audio.frames, 96000);
-  assert.ok(audio.normalization.second && audio.encoded.truePeak <= -2);
-  assert.ok(Math.abs(audio.encoded.lufs + 20) <= .5);
+  assert.ok(audio.normalization.second && audio.encoded.truePeak <= -1.5);
+  assert.ok(Math.abs(audio.encoded.lufs + 16) <= .5);
 });
 
 test("clean-pluck bridges breath into the next accent without a silent gap or early attack", () => {

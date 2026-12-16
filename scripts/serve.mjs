@@ -40,7 +40,7 @@ const server = createServer((req, res) => {
     if (!file && /^engine\/[a-z-]+\.js$/.test(name)) file = localFile(repo, name);
     if (path === "/stage" && !file) {
       if (!localFile(root, "film.js")) return res.end('<meta charset="utf-8">待编码');
-      const scripts = ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage"];
+      const scripts = ["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage", "fit", "orbit", "device", "deck", "stepped", "ornaments"];
       const engine = scripts.map(key => '<script src="/engine/' + key + '.js"></script>').join("");
       return res.end('<meta charset="utf-8"><canvas></canvas>' + engine + '<script src="/film.js"></script>');
     }

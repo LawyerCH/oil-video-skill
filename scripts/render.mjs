@@ -85,7 +85,7 @@ const server = createServer(async (req, res) => {
     );
     if (req.method !== "GET") throw Error();
     const base =
-      /^\/engine\/(motion|continuity|kinetic-type|sfx-events|trace|studio|timeline|camera|cursors|stage)\.js$/.test(name) &&
+      /^\/engine\/(motion|continuity|kinetic-type|sfx-events|trace|studio|timeline|camera|cursors|stage|fit|orbit|device|deck|stepped|ornaments)\.js$/.test(name) &&
       !localEngine
         ? repo
         : root;
@@ -202,7 +202,7 @@ async function encode(evalJS, plan, locked) {
     ]),
   );
   const level = report.audio.encoded = measureAudio(candidate);
-  if (level.truePeak != null && level.truePeak > -1) errors.push("AAC true peak exceeds -1 dBTP");
+  if (level.truePeak != null && level.truePeak > -1.5) errors.push("AAC true peak exceeds -1.5 dBTP");
   const path = sibling("sfx-cues.json");
   const { cues = [] } = report.audio;
   if (cues.length) {

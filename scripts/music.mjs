@@ -283,7 +283,7 @@ function decode(file, frames, repeat, warnings) {
 }
 
 function normalize(pcm, frames, out) {
-  const fixed = "loudnorm=I=-20:TP=-3:LRA=11:print_format=json";
+  const fixed = "loudnorm=I=-16:TP=-2.0:LRA=11:print_format=json";
   const run = (filter, sink) => {
     const { log } = ffmpeg(["-y", ...raw, "-i", "pipe:0", "-af",
       filter + ",aresample=48000,apad,atrim=end_sample=" + frames, ...sink], pcm);
@@ -294,7 +294,7 @@ function normalize(pcm, frames, out) {
   const first = run(fixed, ["-f", "null", "-"]);
   const keys = ["input_i", "input_tp", "input_lra", "input_thresh", "target_offset"];
   if (!keys.every(k => Number.isFinite(Number(first[k])))) {
-    const g = Math.min(0, -3 - Number(first.input_tp));
+    const g = Math.min(0, -2 - Number(first.input_tp));
     ffmpeg(["-y", ...raw, "-i", "pipe:0", "-af", "volume=" + (Number.isFinite(g) ? g : 0) + "dB",
       "-c:a", "pcm_f32le", out], pcm);
     return { first, mode: "short-or-silent" };
@@ -355,7 +355,7 @@ export function mixAudio({ plan, options = {}, effects, locked, synth, out }) {
   }
   if (voice) {
     const { lufs } = measureAudio(localFile(options.audio));
-    const gain = db(Math.min(18, -19 - lufs));
+    const gain = db(Math.min(18, -15 - lufs));
     for (let i = 0; i < voice.length; i++) voice[i] *= gain;
   }
   const kit = locked?.events.length ? renderSfxPCM(locked, {
@@ -372,13 +372,7 @@ export function mixAudio({ plan, options = {}, effects, locked, synth, out }) {
   }
   const { pcm, ...ducking } = combine({ voice, foley, kit: kit?.pcm, music, duckVoice: !!options.duck,
     duckMusic: !!config?.duck, loop });
-  let normalization;
-  if (music || voice || loop || kit) normalization = normalize(pcm, frames, out);
-  else {
-    // Preserve the authored level for existing effects-only, single-play projects.
-    ffmpeg(["-y", ...raw, "-i", "pipe:0", "-c:a", "pcm_f32le", out], pcm);
-    normalization = { mode: "foley" };
-  }
+  const normalization = normalize(pcm, frames, out);
   return { frames, tracks: { voice: !!voice, foley: !!plan.events.length, music: !!music },
     cues: kit?.cues, material: kit && { foley: spectrum(foley, { material: true }),
       kit: spectrum(kit.pcm, { material: true }) },

@@ -57,7 +57,7 @@ await writeFile(
 <link rel="icon" href="data:,">
 <style>body{margin:0;background:#18191a;display:grid;justify-items:center}canvas{max-width:100vw;max-height:94vh}input{width:75vw;accent-color:${accent}}</style>
 <canvas></canvas><input aria-label="播放位置" type="range" min="0" value="0" step=".001">
-${["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage"].map((k) => '<script src="engine/' + k + '.js"></script>').join("\n")}
+${["motion", "continuity", "kinetic-type", "sfx-events", "trace", "studio", "timeline", "camera", "cursors", "stage", "fit", "orbit", "device", "deck", "stepped", "ornaments"].map((k) => '<script src="engine/' + k + '.js"></script>').join("\n")}
 <script src="film.js"></script>
 <script>
 if(!new URLSearchParams(location.search).has('render')){

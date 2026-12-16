@@ -681,6 +681,8 @@
           width: tl.width, height: tl.height, warn: message => warnings.add(message),
         }, tl.width, tl.height, state.rings, sample, viewport);
         s.entity("plate", "surface", 0, 0, tl.width, tl.height, { contentKey: "paper" });
+        state.frameIndex = Math.round(t * rate);
+        state.frameRate = rate;
         draw(s, time, state, c, tl.width, tl.height);
         const pointer = state.cursor;
         if (pointer && !state.hideCursor) {
