@@ -2,13 +2,19 @@
   const ink = "#070809",
     white = "#ffffff";
   const buttonPoint = (x, y, w, h) => ({ x: x + w * 0.84, y: y + h * 0.76 });
-  function stage(c, accent = "#00C4FF", bounds, width = 1920, height = 1080, rings = [], trace) {
+  function stage(c, accent = "#00C4FF", bounds, width = 1920, height = 1080, rings = [], trace,
+    viewport = { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height }) {
     // Layout checks in design coordinates, before the camera crops the plate.
     let inspecting = true, entry = 1, shadow = null;
     const origin = c.getTransform().inverse();
+    // Rebuilt per exposure. A guide reuses the actual local frame even if
+    // the caller has popped the component's transform by the time it paints.
+    const hosts = new Map();
     function entity(key, role, x, y, w, h, opts) {
-      if (trace && w > 0 && h > 0)
-        trace.record(key, role, x, y, w, h, origin.multiply(c.getTransform()), c.globalAlpha, opts);
+      if (!(w > 0 && h > 0)) return;
+      const matrix = c.getTransform(), alpha = c.globalAlpha;
+      if (key) hosts.set(key, { x, y, w, h, matrix, alpha });
+      trace?.record(key, role, x, y, w, h, origin.multiply(matrix), alpha, opts);
     }
     function inspect(x, y, w, h, label, type = false, bleed = false) {
       if (!inspecting && !type) return;
@@ -127,6 +133,7 @@
       line(x, y + 86, x + w, y + 86, fg + "25");
     }
     function guide(x, y, w, h) {
+      if (typeof x === "string") return alignment(x, y);
       c.save();
       c.strokeStyle = accent;
       c.lineWidth = 2;
@@ -136,6 +143,50 @@
       c.strokeRect(x, y, w, h);
       for (const X of [x, x + w])
         for (const Y of [y, y + h]) box(X - 10, Y - 10, 20, 20, accent);
+      c.restore();
+    }
+    function alignment(host, { opacity = 1, extension, color = accent, handle = 12 } = {}) {
+      const rect = hosts.get(host);
+      if (!rect) throw Error("unknown guide host " + host);
+      const { x, y, w, h, matrix, alpha } = rect;
+      if (!(opacity > 0 && alpha > 0)) return;
+      const length = extension ?? Math.hypot(width, height);
+      const scale = Math.hypot(matrix.a, matrix.b);
+      const stroke = 1.7 / scale, r = handle / (2 * scale);
+      c.save();
+      c.setTransform(matrix);
+      c.globalAlpha = alpha * OilVideo.clamp(opacity);
+      trace?.record(host + "/guide", "guide", x, y, w, h, origin.multiply(matrix), c.globalAlpha, { host });
+      // Only extend *outward*. Never cross the selected artwork or text.
+      const hair = "#647C9D55";
+      for (const X of [x, x + w]) {
+        line(X, y - length, X, y, hair, stroke);
+        line(X, y + h, X, y + h + length, hair, stroke);
+      }
+      for (const Y of [y, y + h]) {
+        line(x - length, Y, x, Y, hair, stroke);
+        line(x + w, Y, x + w + length, Y, hair, stroke);
+      }
+      c.lineWidth = stroke;
+      c.strokeStyle = color;
+      c.strokeRect(x, y, w, h);
+      for (const X of [x, x + w]) for (const Y of [y, y + h]) {
+        c.fillStyle = white;
+        c.fillRect(X - r, Y - r, 2 * r, 2 * r);
+        c.lineWidth = 2.5 / scale;
+        c.strokeRect(X - r, Y - r, 2 * r, 2 * r);
+      }
+      c.restore();
+    }
+    function typographyBeat(str, u, { key = "wordmark", size = 240, weight = 700,
+      color = ink, rise = 90, tracking = -.06, font = 'Arial, "PingFang SC", sans-serif' } = {}) {
+      const rest = 1 - OilVideo.ease.snap(u);
+      c.save();
+      c.fillStyle = white;
+      c.fillRect(-2 * width, -2 * height, 5 * width, 5 * height);
+      c.letterSpacing = size * tracking + "px";
+      text(str, width / 2 - size * tracking / 2, height / 2 + rise * rest,
+        size, color, "center", .8 * width, weight, font, { key });
       c.restore();
     }
     function badge(str, x, y, size = 52) {
@@ -447,7 +498,18 @@
       const { crop, radius = 0, key } = opts;
       if (key) entity(key, "image", x, y, w, h, { ...opts, uv: crop });
       if (!asset.complete || !asset.naturalWidth) return;
-      if (bounds) inspect(x, y, w, h, "image");
+      if (bounds && opts.fullBleed) {
+        // A full-frame artwork has the opposite constraint to an inset:
+        // cover the design and the fitted output, including under transforms.
+        const local = origin.multiply(c.getTransform()).inverse();
+        const xs = [Math.min(0, viewport.x), Math.max(bounds.width, viewport.x + viewport.w)];
+        const ys = [Math.min(0, viewport.y), Math.max(bounds.height, viewport.y + viewport.h)];
+        for (const X of xs) for (const Y of ys) {
+          const p = local.transformPoint({ x: X, y: Y });
+          if (!(p.x >= x - .01 && p.x <= x + w + .01 && p.y >= y - .01 && p.y <= y + h + .01))
+            bounds.warn("incomplete full-bleed image: " + key);
+        }
+      } else if (bounds) inspect(x, y, w, h, "image");
       c.save();
       c.beginPath();
       c.roundRect(x, y, w, h, radius);
@@ -478,6 +540,7 @@
       }
     }
     const api = {
+      viewport,
       entity,
       image,
       bubbles,
@@ -487,6 +550,7 @@
       panel,
       chrome,
       guide,
+      typographyBeat,
       badge,
       arrow,
       check,
@@ -520,6 +584,7 @@
     const scale = Math.min(W / tl.width, H / fitHeight);
     const dx = (W - tl.width * scale) / 2,
       dy = (H - tl.height * scale) / 2;
+    const viewport = Object.freeze({ x: -dx / scale, y: -dy / scale, w: W / scale, h: H / scale });
     const rate = Number(params.get("fps")) || fps;
     const plan = OilVideo.continuity.compile({ fps: rate, loop: tl.loop,
       frames: Math.round(rate * tl.duration), bridges: tl.bridges.map(b => ({
@@ -601,7 +666,7 @@
         c.scale(scale, scale);
         const s = stage(c, accent, center && warnings && {
           width: tl.width, height: tl.height, warn: message => warnings.add(message),
-        }, tl.width, tl.height, state.rings, sample);
+        }, tl.width, tl.height, state.rings, sample, viewport);
         s.entity("plate", "surface", 0, 0, tl.width, tl.height, { contentKey: "paper" });
         draw(s, time, state, c, tl.width, tl.height);
         const pointer = state.cursor;

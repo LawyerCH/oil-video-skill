@@ -79,3 +79,28 @@ test("camera audit catches the isolated 4.70 s jump even in a burst, including a
   steps[282] = 3;
   assert.deepEqual(audit(sample).cameraJumps, []);
 });
+
+test("guide requires a registered host and full bleed requires all four corners", () => {
+  const warnings = [];
+  const matrix = {
+    inverse() { return this; }, multiply() { return this; },
+    transformPoint({ x, y }) { return { x, y }; },
+    a: 1, b: 0, c: 0, d: 1, e: 0, f: 0,
+  };
+  const ctx = { getTransform: () => matrix, save() {}, restore() {}, beginPath() {}, roundRect() {}, clip() {}, drawImage() {} };
+  const stage = OilVideo.stage(ctx, undefined, { width: 1080, height: 1920, warn: m => warnings.push(m) });
+  assert.throws(() => stage.guide("missing"), /unknown guide host/);
+  const image = { complete: true, naturalWidth: 1080, naturalHeight: 1920 };
+  stage.image(image, -20, 0, 1120, 1920, { key: "painting", fullBleed: true });
+  assert.deepEqual(warnings, []);
+  stage.image(image, 10, 0, 1120, 1920, { key: "short", fullBleed: true });
+  assert.deepEqual(warnings, Array(2).fill("incomplete full-bleed image: short"));
+  stage.image(image, -20, 0, 1120, 1920, { key: "ordinary" });
+  assert.equal(warnings.at(-1), "out of bounds: image");
+  const wide = OilVideo.stage(ctx, undefined, { width: 1080, height: 1920, warn: m => warnings.push(m) },
+    1080, 1920, [], undefined, { x: -420, y: 0, w: 1920, h: 1920 });
+  wide.image(image, 0, 0, 1080, 1920, { key: "pillarbox", fullBleed: true });
+  assert.deepEqual(warnings.slice(3), Array(4).fill("incomplete full-bleed image: pillarbox"));
+  wide.image(image, -420, 0, 1920, 1920, { key: "wide", fullBleed: true });
+  assert.equal(warnings.length, 7);
+});

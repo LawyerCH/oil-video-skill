@@ -1,6 +1,6 @@
 # Oil Video
 
-用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。内置 9:16 的「一句话，重做界面」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
+用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。内置 9:16 的「水边 · 做一个线上画展」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
 
 ## 快速验证
 
@@ -12,7 +12,7 @@ export OIL_VIDEO_SFX_CACHE=/tmp/oil-video-sfx-cache
 node scripts/sfx-prepare.mjs --pack essentials25 --cache "$OIL_VIDEO_SFX_CACHE"
 npm test
 node scripts/render.mjs examples/showcase-9x16 --sheet --ratio 9:16 --strict --loop --out /tmp/oil-product/grid.jpg
-node scripts/render.mjs examples/showcase-9x16 --export --ratio 9:16 --fps 60 --loop --poster --strict --out /tmp/oil-product/booth.mp4
+node scripts/render.mjs examples/showcase-9x16 --export --ratio 9:16 --fps 60 --loop --poster 0.44 --strict --out /tmp/oil-product/booth.mp4
 node scripts/render.mjs examples/flagship --export --loop --poster --strict --out /tmp/oil-video-mvp/booth.mp4
 node scripts/render.mjs examples/demo-cyan --sheet --out /tmp/oil-video-mvp/demo-grid.jpg
 node scripts/render.mjs examples/demo-cyan --export --fps 60 --out /tmp/oil-video-mvp/demo-video.mp4
@@ -56,4 +56,4 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 
 ## 开发约定
 
-使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。`continuity-v2.lock.json`、`sfx-v1.lock.json` 锁定共享引擎和 CC0 素材索引。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片在概念操作流程中使用自有 Oil UI 画廊的标志和 TerraBrew 页面截图。更多约定见 [AGENTS.md](AGENTS.md)。
+使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。`continuity-v2.lock.json`、`sfx-v1.lock.json` 锁定共享引擎和 CC0 素材索引。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片使用自有 Oil UI 画廊的标志和三幅画作，演示虚构的线上画展设计流程。首尾共用成品画面，操作时相机回正并保持锁定。更多约定见 [AGENTS.md](AGENTS.md)。

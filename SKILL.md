@@ -22,12 +22,12 @@ description: 用 Canvas、WebGL 景深、程序化立体声拟音和可选联动
 
 ## 镜头语法
 
-- 相机各分支边界两侧的位姿和速度要连续。预看跟随要混入前镜位置，逐帧检查 cameraJumps。
+- 同一镜头内相机分支边界两侧的位姿和速度要连续。预看跟随要混入前镜位置，逐帧检查 cameraJumps。
 - 指针或抓手不得盖住被操作的彩色目标。抓点靠边，抬起后至少露出六成，缩至 320 px 复看。
 
-- 禁止黑场淡入。首帧放完整主体和即将按下的指针，缩至 480×270 仍应能读出动作。
+- 禁止黑场淡入。首帧放完整主体，进入操作时再给出指针，缩至 480×270 仍应能读出动作。
 - 禁止连续三拍等长。爆发镜 0.6–1.2 秒、呼吸镜 2.4–3.4 秒交替，读完结果再切。
-- 禁止全景到底。全片至少 30% 的时间 zoom ≥ 1.35，至少一次 zoom ≥ 1.6 的微距，微距前后各接全景。
+- 禁止全景到底。全片至少 30% 的时间 zoom ≥ 1.35，至少一次 zoom ≥ 1.6 的微距，微距前后交代对象的位置。交互连续时直接切到下一控件，避免在导出前先拉回全景又推近。
 - 禁止旁白逐句换卡片。保留同一对象，依次改变选区、字重、颜色。彩色只给操作目标，其他层压到白和灰。
 - 用 `tl.bridge("pickup", 4.2, {key:"coral", peakKey:"coral", pre:20, post:20})` 登记主峰和延续对象。在对应的 `s.box` 传入 `{key:"coral", role:"swatch"}`。异名对象使用 carry 显式绑定。普通控件可用 `s.entity(key,role,x,y,w,h,{host,focus})` 在同一个画布变换下登记。
 - 用 `tl.pose(from,to,OilVideo.velocityCurve(u),pivot)` 反求焦点。pivot 是目标的设计坐标，u 是跨越整段的归一化时间。已有速度的相邻段用 `OilVideo.continuity.track` 统一切线。不要用旧 peakCut.offset 驱动新镜头。
@@ -45,6 +45,20 @@ description: 用 Canvas、WebGL 景深、程序化立体声拟音和可选联动
 | 夸张 | pop 或 snap |
 | 挤压拉伸 | springStep |
 | 节奏 | 跨峰复用同一条运动曲线 |
+
+## White · 竖屏画展
+
+`examples/showcase-9x16/film.js` 在 60 fps 用首帧号声明切点。先看成品，再从三幅原作发出指令，停一拍字标，拖色后直接切到导出工具栏。导出完成只拉远一次，作品随后占满画幅。片尾保持成品与开场同位，循环时无需倒放。
+
+| 意图 | 写法与核对 |
+| --- | --- |
+| 单向入镜、正视操作、同侧收镜 | 在 film.js 给出两个互不重叠的区间。调用 `const tilt = OilVideo.studioTilt({enter, exit, yaw:-14, pitch:4, roll:-5.5})`，在相机位姿里合入 `...tilt(t)`。锁定期间三个角度精确为零。对同一连续镜头逐轴核对总行程与净行程，另查实际投影，防止卡片自身回摆。 |
+| 只标记正在编辑的组件 | 先在 `s.box`、`s.image` 或 `s.entity` 上登记唯一 key，再调用 `s.guide("cover", {opacity, color, handle:12})`。每次曝光都复用宿主边界与局部矩阵，延长线向外画。可用 extension 限制延长量。安全区可先注册为具名矩形。其他控件后画以遮挡交叉线。核对 guide.host、四角及消失时机。 |
+| 一拍纯字标 | 隐藏指针和提示，单独调用 `s.typographyBeat("Oil UI", (t-start)/duration, {size:278})`。snap 在前段迅速到位，随后保留静止的白底单行主标。 |
+| 切换主体 | 登记 `tl.bridge({id, kind:"cut", atFrame, fromAnchor, toAnchor, intent, shutterIsolation:true})`。切点放在新镜首帧，前后对象须真实可见。每次快门只采同侧。改帧率要重算帧号。普通运动峰用 trackCut，勿跨硬切。 |
+| 展示原作 | 使用本地自有图，按原图比例居中裁切。全幅作品用 `s.image` 的 `fullBleed:true`，按 s.viewport 取当前输出在设计空间的范围，画幅与设计区的四角都要落在图内。独立控件继续检查内边界。 |
+
+逐帧读取 `check.json` 的 `diagnostics.pingPong` 与 `continuity.ndjson` 的 cameraPose、objects 和 taps。导出时复核 4 fps 全片、切点连拍、720 版细线及实机字重。相机停稳后允许手势继续，光标按压与镜头折返要分开归因。
 
 ## 完整示例 · 录制一次波形
 
@@ -100,7 +114,7 @@ Wyzowl SFX Kit 的 CC0 索引和许可在 `assets/sfx-kit`。预先设 `OIL_VIDE
 
 ```sh
 node scripts/render.mjs examples/showcase-9x16 --sheet --ratio 9:16 --loop --strict --out /tmp/oil-product/grid.jpg
-node scripts/render.mjs examples/showcase-9x16 --export --ratio 9:16 --fps 60 --poster --loop --strict --bgm clean-pluck --out /tmp/oil-product/booth.mp4
+node scripts/render.mjs examples/showcase-9x16 --export --ratio 9:16 --fps 60 --poster 0.44 --loop --strict --bgm clean-pluck --out /tmp/oil-product/booth.mp4
 node scripts/render.mjs /tmp/oil-rec --export --audio voice.wav --duck --bgm editorial-groove --bgm-gain -3 --out /tmp/oil-rec/narrated.mp4
 ```
 

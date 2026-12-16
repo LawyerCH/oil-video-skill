@@ -184,7 +184,7 @@ async function portrait(t) {
     await browser.evaluate(read("engine/" + name + ".js"));
   const dir = "examples/showcase-9x16/";
   let source = read(dir + "film.js");
-  for (const name of ["oil-logo.png", "terrabrew.webp"]) {
+  for (const name of ["oil-logo.png", "vessel-dusk-oil.webp", "pond-sunlight-r2.webp", "oil-aerial.webp"]) {
     const path = "assets/" + name;
     source = source.replace(path, "data:image/" + name.split(".").at(-1) + ";base64," +
       readFileSync(dir + path).toString("base64"));
@@ -286,4 +286,82 @@ test("portrait keeps coral exposed, export legible and the close-up inside the s
   assert.ok(metrics.exposure.every(v => v >= .6 && v < 1), JSON.stringify(metrics));
   assert.ok(metrics.gaps.every(v => v >= 40), JSON.stringify(metrics));
   assert.ok(metrics.white <= .25, JSON.stringify(metrics));
+});
+
+test("White uses isolated cuts, no camera reversal and one continuous export pull", async t => {
+  const { browser, errors } = await portrait(t);
+  const { frames, cuts } = await browser.evaluate(`({
+    frames: Array.from({length: 840}, (_, i) => rig.camera(i / 60)),
+    cuts: bridgePlan.bridges.filter(b => b.kind === "cut").map(b => b.atFrame),
+  })`);
+  assert.ok(cuts.length >= 5);
+  assert.ok(Math.abs(frames[0].yaw) >= 10 && Math.abs(frames[0].roll) >= 3);
+  assert.deepEqual(frames.at(-1), frames[0]);
+  for (const [i, p] of frames.entries()) {
+    if (i < cuts.at(-1)) {
+      assert.equal(p.y, 960);
+      assert.equal(p.x, 540);
+    }
+    if (i >= 228 && i < 516) assert.deepEqual(p, frames[228]);
+    if (i >= 228 && i <= 630) {
+      assert.equal(p.yaw, 0);
+      assert.equal(p.roll, 0);
+      assert.equal(p.pitch, 0);
+      assert.ok(p.zoom <= frames[i - 1].zoom || i === 228);
+    }
+  }
+  assert.ok(frames[228].zoom >= 1.6 && frames[630].zoom === 1);
+  for (const key of ["yaw", "roll", "pitch", "zoom", "x", "y"]) {
+    for (const [j, start] of [0, ...cuts].entries()) {
+      const part = frames.slice(start, cuts[j]);
+      const travel = part.slice(1).reduce((sum, p, i) => sum + Math.abs(p[key] - part[i][key]), 0);
+      assert.ok(Math.abs(travel - Math.abs(part.at(-1)[key] - part[0][key])) < 1e-7, key + " at " + start);
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("guide stays on the transformed component and disappears on delivery", async t => {
+  const { browser, errors } = await portrait(t);
+  const shots = await browser.evaluate(`[.44, .83, 5.34, 9.95, 13.85].map(t => {
+    draw(t);
+    return frameTrace.objects.filter(o => o.role === "guide").map(o => {
+      const target = frameTrace.objects.find(v => v.key === o.host);
+      return [o.host, o.corners, target.corners, o.alpha];
+    });
+  })`);
+  assert.deepEqual(shots.map(s => s.map(g => g[0])), [["cover"], ["cover"], ["cta"], [], []]);
+  for (const [, actual, expected, alpha] of shots.flat()) {
+    assert.deepEqual(actual, expected);
+    assert.ok(alpha > .8);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("typography beat is one crisp, resting mark surrounded by pure white", async t => {
+  const { browser, errors } = await portrait(t);
+  const shots = await browser.evaluate(`[2.75, 2.85, 3.24, 3.68].map(t => {
+    draw(t);
+    const visible = frameTrace.objects.filter(o => o.key !== "plate" && o.visible > .05);
+    const src = document.querySelector("canvas"), dst = document.createElement("canvas");
+    dst.width = src.width; dst.height = src.height;
+    const c = dst.getContext("2d");
+    c.drawImage(src, 0, 0);
+    const a = c.getImageData(0, 0, dst.width, dst.height).data;
+    let black = 0, outside = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const x = (i / 4) % dst.width, y = Math.floor(i / 4 / dst.width);
+      if (Math.max(a[i], a[i + 1], a[i + 2]) < 24) black++;
+      if ((x < 100 || x > 980 || y < 740 || y > 1240) && Math.min(a[i], a[i + 1], a[i + 2]) < 255) outside++;
+    }
+    return { black, outside, keys: visible.map(o => o.key), y: visible[0].center[1] };
+  })`);
+  for (const shot of shots) {
+    assert.deepEqual(shot.keys, ["wordmark"]);
+    assert.ok(shot.black > 30000);
+    assert.equal(shot.outside, 0);
+  }
+  assert.ok(shots[0].y - shots[1].y > .65 * (shots[0].y - shots[2].y));
+  assert.deepEqual(shots[2], shots[3]);
+  assert.deepEqual(errors, []);
 });

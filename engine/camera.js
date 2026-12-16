@@ -24,6 +24,19 @@
     p.y = pivot.y - (x * m[1] + y * m[4]) / w;
     return p;
   }
+  // A single side of the working plane. Lock precision gestures to the
+  // front view, then reveal the same side once, without spring or drift.
+  function studioTilt({ enter: [a, b], exit: [c, d], yaw, pitch = 0, roll = 0 }) {
+    if (![a, b, c, d, yaw, pitch, roll].every(Number.isFinite) ||
+      !(a < b && b <= c && c < d) || Math.max(Math.abs(yaw), Math.abs(pitch), Math.abs(roll)) >= 90)
+      throw RangeError("invalid studio tilt");
+    return time => {
+      if (time >= b && time <= c) return { yaw: 0, pitch: 0, roll: 0 };
+      const weight = time < b ? OilVideo.velocityCurve((b - time) / (b - a))
+        : OilVideo.velocityCurve((time - c) / (d - c));
+      return { yaw: yaw * weight, pitch: pitch * weight, roll: roll * weight };
+    };
+  }
   const vertex = `#version 300 es
 void main(){
  vec2 uv=vec2(gl_VertexID&1,gl_VertexID>>1);
@@ -226,5 +239,5 @@ void main(){
       return taps;
     };
   }
-  Object.assign(OilVideo, { camera, shutter, pivotPose, inversePlane });
+  Object.assign(OilVideo, { camera, shutter, pivotPose, inversePlane, studioTilt });
 })();

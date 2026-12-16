@@ -1,329 +1,239 @@
 (() => {
-  // Reusable mobile editor. The film owns the clock, copy, crop sources and gesture bindings.
-  OilVideo.studio = (tl, T, { logo, site, sources, facts, blue, coral }) => {
-    const { ease, velocityCurve, springStep, clamp, lerp, continuity } = OilVideo;
-    const ink = "#0A0C10", hair = "#E8EAED";
-    const ramp = (t, a, b, curve = ease.smooth) => curve((t - a) / (b - a));
-    const pain = OilVideo.bubbles({ items: facts.pain, ...T.bubbles });
-    const field = { dx: -16, dy: -15 };
-    const home = { x: 719 + field.dx, y: 1349 + field.dy };
-    const hit = { x: 785 + field.dx, y: 1331 + field.dy };
-    const swatch = { from: { x: 588, y: 205 }, to: { x: 426, y: 856 }, anchor: { x: 74, y: 73 } };
-    const pivot = { x: swatch.from.x + 44, y: swatch.from.y + 44 };
-    const publish = { x: 802, y: 402 }, page = { x: 540, y: 805 };
-    const pose = (x, y, zoom, pitch = 0, yaw = 0, roll = 0) => ({ x, y, zoom, pitch, yaw, roll });
-    const format = new URLSearchParams(globalThis.location?.search).get("ratio") ?? "9:16";
-    const [width, height] = OilVideo.ratios[format];
-    const open = pose(540, 960, 1.3, 4, -6, -1.6);
-    // Keep the upper selection grip and the lower send target in view throughout the push.
-    const pressView = width >= height ? pose(690, 982, 1.51, 3, -4) : pose(550, 1064, 1.51, 3, -4);
-    const editor = pose(552, 748, 1.22), wide = pose(540, 889, 1.026);
-    const macro = pose(578, 574, 1.54, 3, 3, 1.2), fruit = pose(520, 1008, 1.46, -3, -3, -1.2);
-    const button = pose(528, 990, 1.62, -3, -4, -1), overview = pose(476, 913, 1.12);
-    const exportKey = pose(560, 661, 1.62, 3, -4, -1), delivered = pose(540, 974, 1);
-    const neutral = pose(540, 960, 1), returning = pose(545, 978, 1.15);
-    // Fit the active workspace, omitting the top and bottom paper margins on wide canvases.
-    tl.wideHeight = 1540;
-    const between = tl.pose;
-    function phase(t, interval) {
-      const u = clamp((t - interval[0]) / (interval[1] - interval[0]));
-      // Bias the export push toward the touch while retaining zero endpoint derivatives.
-      return velocityCurve(interval === T.exportBridge ? u - .18 * u * (1 - u) : u);
-    }
+  // A small exhibition editor. The film owns all times, copy and artworks.
+  OilVideo.studio = (tl, T, { art, facts, blue, coral }) => {
+    const { lnLerp, ease, velocityCurve, continuity } = OilVideo;
+    const ink = "#101113", silver = "#E5E6E9", paper = "#FFFFFF";
+    const serif = 'Georgia, "Songti SC", serif';
+    const ramp = (t, [a, b], curve = velocityCurve) => curve((t - a) / (b - a));
+    const tilt = OilVideo.studioTilt({ enter: T.enter, exit: T.exit, yaw: -14, pitch: 4, roll: -5.5 });
+    const macro = 1.62;
+    const layout = { header: 236, inset: 206, menuRight: 844, top: 380, w: 744, h: 1120 };
+    const swatch = { from: { x: 666, y: 492 }, to: { x: 642, y: 1132 }, anchor: { x: 78, y: 77 } };
+    const hit = { x: 768, y: 873 }, publish = { x: 774, y: 661 };
+    const pivot = { x: swatch.from.x + 48, y: swatch.from.y + 48 };
+    tl.targets = { swatch, hit, publish, pivot };
+    tl.pageLayout = () => ({ ...layout });
     tl.camera = t => {
-      if (t < T.rebuildBridge[1]) {
-        const p = between(open, pressView, ramp(t, ...T.approach, ease.settle));
-        return between(p, editor, phase(t, T.rebuildBridge), page);
-      }
-      if (t < T.widen[1]) {
-        const p = between(editor, wide, ramp(t, ...T.widen, ease.settle));
-        p.x += 38 * Math.sin(Math.PI * ramp(t, ...T.widen));
-        return p;
-      }
-      if (t < T.grab) return between(wide, macro, phase(t, T.pickupBridge), pivot);
-      if (t < T.followEnd) {
-        const { from, to } = swatch;
-        const near = tl.at(Math.min(T.land, t + T.advance)).drag("coral");
-        const u = clamp((near.y - from.y) / (to.y - from.y));
-        const p = between(macro, fruit, u);
-        p.x += .10 * (near.x - lerp(from.x, to.x, u));
-        const follow = between(macro, p, ease.settle((t - T.grab) / T.blend));
-        const down = between(follow, button, ramp(t, ...T.frameButton, ease.settle));
-        return between(down, overview, phase(t, T.overview));
-      }
-      if (t < T.exit) {
-        const push = between(overview, exportKey, phase(t, T.exportBridge), publish);
-        return between(push, delivered, ramp(t, ...T.pullBack, ease.settle));
-      }
-      if (t < T.reset) return between(delivered, neutral, ramp(t, T.exit, T.lockup));
-      const underWash = between(neutral, returning, ramp(t, T.reset, T.returnPose[0]));
-      return between(underWash, open, ramp(t, ...T.returnPose, ease.settle));
+      let zoom;
+      if (t < T.prompt) zoom = lnLerp(1, 1.21, ramp(t, T.enter));
+      else if (t < T.type) zoom = macro;
+      else if (t < T.edit) zoom = 1;
+      else zoom = lnLerp(macro, 1, ramp(t, T.pull));
+      const offset = t < T.cover ? 0 : 1 - ramp(t, T.exit);
+      return { x: 540 - 116 * offset, y: 960 - 258 * offset, zoom, ...tilt(t) };
     };
-    function pageLayout(t) {
-      const close = 1 - phase(t, T.rebuildBridge) + phase(t, T.pickupBridge) - phase(t, T.overview)
-        + phase(t, T.exportBridge) - ramp(t, ...T.pullBack, ease.settle);
-      const header = lerp(165, 272, close), label = header + 221;
-      const labelWidth = Math.min(146, 758 - 85 - 32 - label);
-      return { close, header, label, labelWidth, inset: lerp(164, 286, close),
-        menuRight: lerp(916, 800, close), arrow: lerp(778, 660, close) };
-    }
-    tl.pageLayout = pageLayout;
-    tl.targets = { home, hit, swatch, field, publish, pivot, page };
-    const press = age => 1 - .092 * (springStep(age, 55, .68) - springStep(age - T.press, 31, .6));
-    function layer(c, opacity, draw) {
-      if (opacity <= 1e-12) return;
-      c.save();
-      c.globalAlpha *= opacity;
-      draw();
-      c.restore();
-    }
-    function studio(s, t, state, c) {
-      const final = ramp(t, ...T.phone, ease.settle);
-      const rebuilt = ramp(t, ...T.reveal, OilVideo.bezier(.5, 0, .24, 1));
-      const painted = ramp(t, T.land, T.paintEnd, ease.settle);
-      const grip = state.drag("coral");
-      const showTray = ramp(t, ...T.trayIn) * (1 - ramp(t, ...T.trayOut));
-      const hideTitle = ramp(t, ...T.titleOut) * (1 - ramp(t, ...T.titleIn));
-      const inspect = ramp(t, ...T.expand) * (1 - ramp(t, ...T.shrink));
-      const typeIn = ramp(t, ...T.typeIn);
-      const typeOut = 1 - ramp(t, ...T.typeOut);
-      const old = typeIn * (1 - ramp(t, ...T.oldOut));
-      const layout = pageLayout(t);
-      const { inset, menuRight } = layout;
-      const ui = 1 - ramp(t, ...T.clearEditor);
-      const select = state.selection("prompt");
-      const selected = t >= 0 ? 1 : select.progress;
-      const headerOpacity = (1 - ramp(t, ...T.firstHeader) * (1 - ramp(t, ...T.raise))) *
-        (1 - ramp(t, ...T.headerOut) * (1 - ramp(t, ...T.headerIn)));
-      const bezel = phase(t, T.bezel);
-      const enabled = ramp(t, ...T.enabled);
-      function handset() {
-        c.translate(540, 882 + 150 * final);
-        const k = 1 - .29 * final;
-        c.scale(k, k);
-        c.translate(-540, -882);
-      }
-      c.save();
-      handset();
-      const leftEdge = 96 + 30 * bezel, topEdge = 300 + 74 * bezel;
-      const pageWidth = 888 - 60 * bezel, pageHeight = 943 + 67 * ramp(t, ...T.grow) + 24 * bezel;
-      const border = 16 * bezel, radius = 46 + 34 * bezel;
-      s.box(leftEdge, topEdge, pageWidth, pageHeight, continuity.color("#ffffff", ink, bezel), radius,
-        { key: "page", material: true });
-      s.box(leftEdge + border, topEdge + border, pageWidth - 2 * border, pageHeight - 2 * border, "#FFF", radius - 14 * bezel);
-      const extension = phase(t, T.accessories);
-      layer(c, extension, () => {
-        const w = .2 + .8 * extension;
-        s.box(540 - 82 * w, topEdge + 8 + 31 * extension, 164 * w, 29, ink, 15,
-          { key: "speaker", host: "page", role: "hardware" });
-        s.box(540 - 92 * w, topEdge + pageHeight - 10 - 50 * extension, 184 * w, 9, ink, 5,
-          { key: "indicator", host: "page", role: "hardware" });
-      });
-      c.restore();
 
-      layer(c, ui, () => {
-        const left = layout.header;
-        layer(c, headerOpacity * typeIn, () => {
-          c.translate(0, 36 * (1 - ramp(t, ...T.raise)));
-          s.image(logo, left, 346, 66, 66);
-          s.text(facts.source, left + 80, 383, 47, ink, "left", 135, 750);
-          const change = ramp(t, ...T.swapHint);
-          const hint = (label, progress, alpha) => layer(c, alpha, () => {
-            c.beginPath();
-            c.rect(layout.label, 354, layout.labelWidth + 1, 56);
-            c.clip();
-            s.text(label, layout.label, 382 + 40 * progress, 36, "#555D68", "left", layout.labelWidth,
-              500, { key: "hint/" + label });
-          });
-          const start = ramp(t, ...T.raise);
-          hint(facts.context, 0, 1 - ramp(t, ...T.firstHeader) + ramp(t, ...T.returnHint));
-          hint(facts.apply, -change, start * (1 - ramp(change, 0, .6)));
-          hint(facts.drag, 1 - change, ramp(change, .4, 1) * (1 - ramp(t, ...T.dropHint)));
-          const push = press(t - T.publish);
-          layer(c, 1 - ramp(t, ...T.exportOut) * (1 - ramp(t, ...T.exportIn)), () => {
-            c.translate(758, 381);
-            c.scale(push, push);
-            // Sweep complete foreground/background pairs together, including subframe taps.
-            s.entity("export", "button", -85, -42, 170, 84);
-            const paintKey = (fill, label) => {
-              s.box(-85, -42, 170, 84, fill, 42);
-              s.text(facts.publish, -7, 0, 41, label, "center", 116, 600);
-            };
-            if (enabled < 1) paintKey(hair, "#343D49");
-            if (enabled > 0) {
-              c.save();
-              c.beginPath();
-              c.rect(-86, -43, 172 * enabled, 86);
-              c.clip();
-              paintKey(ink, "#FFF");
-              c.restore();
-            }
-          });
-        });
-        const y = 452 + 24 * (1 - ramp(t, ...T.raise));
-        layer(c, headerOpacity, () => s.line(96, y, 984, y, hair));
-      });
-
-      layer(c, showTray, () => {
-        s.box(462, 187, 428, 124, "#FFF", 60, { material: true });
-        [blue, hair, ink, "#C9CED6"].forEach((color, i) => {
-          s.box(486 + i * 102, 205, 88, 88, color, 44);
-        });
-      });
-
-      if (rebuilt < 1) {
-        layer(c, old, () => {
-          const x = 251, y = 565, size = 60;
-          const title = facts.headline.join("");
-          c.font = '560 60px Arial, "PingFang SC", sans-serif';
-          const w = Math.min(640, c.measureText(title).width);
-          s.box(x - 8, y - 48, (w + 16) * selected, 92, "#D6DEFF", 6,
-            { key: "old/selection", role: "selection", host: "old/title", fraction: selected });
-          s.text(title, x, y, size, "#353D49", "left", 640, 560, { key: "old/title" });
-          const handles = ramp(t, ...T.handles);
-          layer(c, handles, () => {
-            const edge = x - 8 + (w + 16) * selected;
-            s.line(x - 8, y - 48, x - 8, y + 44, blue, 4);
-            s.line(edge, y - 48, edge, y + 44, blue, 4);
-            s.box(x - 8 - 8 * handles, y - 52 - 8 * handles, 16 * handles, 16 * handles, blue, 8,
-              { role: "handle", key: "old/start", host: "old/title" });
-            s.box(edge - 8 * handles, y + 48 - 8 * handles, 16 * handles, 16 * handles, blue, 8,
-              { role: "handle", key: "old/end", host: "old/title" });
-          });
-        });
-        for (let i = 0; i < 3; i++) {
-          const x = 152 + i * 264;
-          s.box(x, 686, 246, 304, "#C9CED6", 14,
-            { key: "placeholder/" + i, fraction: clamp((x + 246 - 152 - 776 * rebuilt) / 246) });
-          s.box(x, 1015, 200, 20, "#9DA4AE", 10);
-          s.box(x, 1056, 236, 14, hair, 7);
-          s.box(x, 1086, 182, 14, hair, 7);
-          s.box(x, 1131, 238, 65, "#C9CED6", 12);
-        }
-      }
-
-      if (rebuilt) {
-        // Keep the full desktop hero clear of the moving handset. Its next row starts at y=905.
-        layer(c, ramp(final, .68, 1) * (1 - ramp(t, ...T.desktopOut)), () => {
-          const top = 205 - 298 * (1 - final);
-          s.box(192, top, 696, 402, "#FFF", 32, { material: true, key: "desktop" });
-          // The photograph carries through the wash after embedded type leaves.
-          if (typeOut < 1)
-            s.image(site, 204, top + 12, 672, 378, { radius: 20, crop: sources.detail, key: "detail", fraction: 1 - typeOut });
-          layer(c, typeOut, () =>
-            s.image(site, 204, top + 12, 672, 378, { radius: 20, crop: sources.hero, key: "hero" }));
-        });
+    function draw(s, t, state, c) {
+      function layer(alpha, paint) {
+        if (alpha <= 0) return;
         c.save();
-        handset();
-        function paintAtDrop(draw) {
-          if (painted < 1) draw(blue);
-          if (painted <= 0) return;
-          c.save();
-          c.beginPath();
-          c.arc(swatch.to.x + 44, swatch.to.y + 44, 680 * painted, 0, Math.PI * 2);
-          c.clip();
-          draw(coral);
-          c.restore();
-        }
-        function design() {
-          s.box(152, 466, 776, 820, "#FFF", 16);
-          // Expand the photo into the vacated title area as the hand approaches.
-          const height = 374 + 154 * inspect;
-          const sourceWidth = lerp(904 - 44 * layout.close, 752, inspect);
-          const crop = sourceWidth * height / 752;
-          layer(c, inspect, () => paintAtDrop(color =>
-            s.box(155, 748 - 154 * inspect, 770, height + 18, color, 39)));
-          s.image(site, 164, 757 - 154 * inspect, 752, height,
-            { crop: [sources.right - sourceWidth, sources.top, sourceWidth, crop], radius: 30,
-              key: "fruit", fraction: clamp((776 * rebuilt - 12) / 752) });
-          const cta = 1 - ramp(t, ...T.ctaOut) * (1 - ramp(t, ...T.ctaIn));
-          layer(c, cta, () => {
-            s.entity("cta", "button", 164, 1170, 752, 110,
-              { fraction: clamp((776 * rebuilt - 12) / 752), shape: { painted }, focus: [layout.arrow, 1225] });
-            paintAtDrop(color => {
-              s.box(164, 1170, 752, 110, color, 55);
-              layer(c, typeOut * ramp(t, ...T.actionIn), () => {
-                s.text(facts.action, inset + 48, 1227, 44, color === coral ? ink : "#FFF", "left", 238, 650);
-              });
-              s.arrow(layout.arrow, 1225, 76, color === coral ? ink : "#FFF");
-            });
-          });
-        }
-        const edge = s.reveal(152, 466, 776, 820, rebuilt, design);
-        layer(c, enabled * ramp(1 - rebuilt, 0, .08), () => s.box(edge - 4, 470, 8, 810, blue, 4,
-          { key: "scan", role: "reveal" }));
-        layer(c, ramp(t, ...T.headlineIn) * (1 - hideTitle) * typeOut, () => {
-          s.text(facts.brand, inset, 509, 38, ink, "left", 290, 700, "Georgia");
-          const menu = (1 - ramp(t, ...T.menuOut) * (1 - ramp(t, ...T.titleIn))) * (1 - ramp(t, ...T.menuExit));
-          layer(c, menu, () => {
-            s.line(menuRight - 60, 506, menuRight, 506, ink, 4);
-            s.line(menuRight - 60, 524, menuRight, 524, ink, 4);
-          });
-          s.text(facts.headline[0], inset - 4, 598, 91, ink, "left", 585, 800, { key: "headline" });
-          s.text(facts.headline[1], inset - 4, 702, 91, ink, "left", 585, 800);
-          s.box(inset + 370, 717, 23, 23, continuity.color(blue, coral, painted), 12);
-        });
+        c.globalAlpha *= alpha;
+        paint();
         c.restore();
       }
-
-      if (t >= T.trayIn[0] && t < T.land + T.swatchFade) {
-        layer(c, ramp(t, ...T.trayIn) * (1 - ramp(t, T.land, T.land + T.swatchFade)), () => {
+      // Centre-crop to the actual viewport, without distorting the brushwork.
+      function cover(key, asset, x, y, w, h, radius = 0, options = {}) {
+        const W = asset.naturalWidth, H = asset.naturalHeight;
+        const k = Math.max(w / W, h / H);
+        const crop = [(W - w / k) / 2, (H - h / k) / 2, w / k, h / k];
+        s.image(asset, x, y, w, h, { key, radius, crop, ...options });
+      }
+      const press = at => 1 - .07 * Math.sin(Math.PI * OilVideo.clamp((t - at) / T.press)) ** 2;
+      function arrow(x, y, color, size = 1) {
+        c.save();
+        c.translate(x, y);
+        c.scale(size, size);
+        c.lineCap = "round";
+        s.line(-12, 12, 12, -12, color, 4);
+        s.line(-9, -12, 12, -12, color, 4);
+        s.line(12, 9, 12, -12, color, 4);
+        c.restore();
+      }
+      function title(x, y, size) {
+        const center = y + size * .32;
+        const shade = c.createRadialGradient(x, center, 0, x, center, size * 1.8);
+        shade.addColorStop(0, "#081C2988");
+        shade.addColorStop(1, "#081C2900");
+        c.fillStyle = shade;
+        c.fillRect(x - size * 2, center - size * 2, size * 4, size * 4);
+        s.text(facts.title, x, y, size, paper, "center", size * 2.6, 600, serif, { key: "title" });
+        s.text(facts.subtitle, x, y + size * 1.05, size * .39, paper,
+          "center", size * 3.2, "italic", serif, { key: "subtitle" });
+      }
+      function enterButton(x, y, color, size = 1, extra = 0) {
+        c.save();
+        c.translate(x, y);
+        c.scale(size, size);
+        s.box(-120, -42, 240 + extra, 84, color, 42, { key: "cta", role: "button" });
+        s.text(facts.enter, -88, 1, 35, paper, "left", 144, 600, { key: "cta/label" });
+        arrow(78 + extra, 0, paper, .88);
+        c.restore();
+      }
+      function site(device) {
+        const { inset, top, w, h, menuRight } = layout;
+        const x = (1080 - w) / 2;
+        if (device) {
+          c.save();
+          c.translate(540, 902);
+          c.scale(.81, .81);
+          c.translate(-540, -940);
+          s.box(x - 14, top - 66, w + 28, h + 116, ink, 88, { key: "phone", material: true });
+          s.box(x, top - 52, w, h + 88, paper, 74);
+          s.box(451, top - 35, 178, 36, ink, 18, { key: "speaker", host: "phone" });
+          s.box(438, top + h + 5, 204, 10, ink, 5, { key: "indicator", host: "phone" });
+        } else {
+          s.box(x, top, w, h, paper, 30, { key: "cover", material: true });
+        }
+        s.text(facts.brand, layout.header - 20, 451, 56, ink, "left", 360, "italic", serif, { key: "brand" });
+        for (const y of [440, 458]) s.line(menuRight - 54, y, menuRight, y, ink, 4);
+        cover("painting", art.dusk, inset, 518, 668, 734, 10);
+        title(540, 705, 118);
+        enterButton(540, 1134, coral, device ? 1.29 : 1.1);
+        cover("sunlight", art.sunlight, inset, 1272, 324, 182, 9);
+        cover("aerial", art.aerial, 550, 1272, 324, 182, 9);
+        if (!device) {
+          const opacity = ramp(t, T.guideIn) * (1 - ramp(t, T.guideOut));
+          s.guide("cover", { opacity, color: blue });
+        } else {
+          c.restore();
+          const progress = ramp(t, T.receipt);
+          layer(progress, () => {
+            const y = 1480 + 18 * (1 - progress);
+            s.box(397, y - 48, 286, 96, ink, 48, { key: "receipt" });
+            s.check(460, y, paper);
+            s.text(facts.saved, 502, y, 44, paper, "left", 160, 600, { key: "saved" });
+          });
+        }
+      }
+      function request() {
+        const arrive = ramp(t, T.cards);
+        c.save();
+        c.translate(0, 330 * (1 - arrive));
+        for (const [i, asset] of [art.sunlight, art.aerial, art.dusk].entries()) {
+          c.save();
+          c.translate(540 + (i - 1) * (54 + 114 * arrive), 600 + Math.abs(i - 1) * 24);
+          c.rotate((i - 1) * .14 * arrive);
+          s.box(-108, -139, 216, 278, paper, 14, { material: true });
+          cover("sample/" + i, asset, -100, -131, 200, 262, 8);
+          c.restore();
+        }
+        c.restore();
+        const u = ramp(t, T.field);
+        layer(u, () => {
+          c.translate(0, 60 * (1 - u));
+          s.box(256, 791, 568, 122, paper, 61, { key: "prompt", material: true });
+          s.text(facts.prompt, 300, 852, 51, ink, "left", 388, 600, { key: "prompt/label" });
+          c.save();
+          c.translate(760, 852);
+          const scale = press(T.send);
+          c.scale(scale, scale);
+          s.box(-46, -46, 92, 92, blue, 46, { key: "send", role: "button" });
+          c.lineCap = "round";
+          s.line(0, 17, 0, -17, paper, 5);
+          for (const sign of [-1, 1]) s.line(sign * 16, -1, 0, -17, paper, 5);
+          c.restore();
+          s.image(art.logo, 405, 970, 44, 44, { key: "logo" });
+          s.text(facts.concept, 464, 994, 30, "#4B5059", "left", 260, 500, { key: "concept" });
+        });
+      }
+      function palette() {
+        const grip = state.drag("coral"), painted = ramp(t, T.paint);
+        const settle = ramp(t, T.palette);
+        const x = 540 - 44 * (1 - settle);
+        c.save();
+        c.translate(0, 198 * (1 - settle));
+        // Isolate the drop target on the working plane during pickup.
+        const clear = ramp(t, T.isolate, ease.smooth);
+        const restore = ramp(t, T.restore, ease.smooth);
+        const progress = 1 - clear + restore;
+        if (progress > 0) {
+          c.save();
+          c.beginPath();
+          if (restore > 0) c.rect(168, 614, 744 * restore, 744);
+          else c.rect(168, 614 + 744 * clear, 744, 744 * (1 - clear));
+          c.clip();
+          cover("canvas", art.dusk, 168, 614, 744, 744, 10, { fraction: progress });
+          c.restore();
+        }
+        layer(1 - ramp(t, T.titleOut) + ramp(t, T.titleIn), () => title(434, 802, 100));
+        c.translate(0, -110 * (1 - settle));
+        enterButton(504, 1180, continuity.color(blue, coral, painted), 1.14, 86);
+        s.guide("cta", { opacity: ramp(t, T.target) * (1 - ramp(t, T.paint)), extension: 620,
+          color: blue, handle: 12 });
+        c.restore();
+        c.save();
+        c.translate(x - 540, 0);
+        s.box(260, 476, 560, 128, paper, 64, { key: "palette", material: true });
+        s.text(facts.theme, 298, 542, 39, ink, "left", 152, 600, { key: "theme" });
+        for (const [i, color] of [blue, "#6B8879", silver].entries())
+          s.box(462 + i * 104, 496, 88, 88, color, 44);
+        c.restore();
+        layer(1 - ramp(t, T.release), () => {
+          c.translate(x - 540, 0);
           s.draggable(grip, () => {
-            const r = 44 + grip.lift * 31;
-            s.box(44 - r, 44 - r, r * 2, r * 2, coral, r, { key: "coral", role: "swatch", focus: [74, 73] });
+            const r = 48 + 29 * grip.lift;
+            s.box(48 - r, 48 - r, 2 * r, 2 * r, coral, r,
+              { key: "coral", role: "swatch", focus: [swatch.anchor.x, swatch.anchor.y] });
           });
         });
       }
-      s.bubbles(pain(t).map((b, i) => {
-        const exit = ramp(t - i * 3 / T.fps, ...T.bubbleExit);
-        return { ...b, fall: 74 * exit, rotation: b.angle * (1 + .35 * exit), opacity: 1 - exit };
-      }), 96, 792, 888, 145);
-      layer(c, 1 - ramp(t, ...T.promptOut), () => {
-        c.translate(field.dx, field.dy);
-        s.box(189, 1264, 682, 132, "#FFF", 66, { material: true });
-        c.font = '620 61px Arial, "PingFang SC", sans-serif';
-        const promptWidth = Math.min(500, c.measureText(facts.prompt).width) + 8;
-        const edge = 254 + promptWidth * selected;
-        const selectionInk = 1 - ramp(t, ...T.inkOut);
-        if (t < 0) {
-          layer(c, selectionInk, () => s.box(254, 1287, promptWidth * selected, 85, "#D6DEFF", 5,
-            { key: "prompt/selection", host: "prompt", role: "selection", fraction: selected }));
-          select.lock(edge + field.dx, 1307 + field.dy + 46 * selected);
+      function publish() {
+        // Inspect the exhibition as a set of plates, not a smaller copy
+        // of the page that would immediately have to be enlarged again.
+        const top = 950;
+        for (const [i, asset] of [art.dusk, art.aerial, art.sunlight].entries()) {
+          const u = ramp(t - i * T.stagger, T.publishIn);
+          const x = 226 + i * 214;
+          const y = top + 240 * (1 - u);
+          cover("proof/" + i, asset, x, y, 200, 410, 12);
         }
-        layer(c, typeIn, () => s.text(facts.prompt, 258, 1333, 61, ink, "left", 500, 620, { key: "prompt" }));
-        c.translate(802, 1330);
-        const k = press(t - T.send);
-        c.scale(k, k);
-        s.box(-54, -54, 108, 108, blue, 54, { key: "send", role: "button" });
-        c.lineCap = "round";
-        s.line(0, 23, 0, -21, "#FFF", 8);
-        s.line(-21, 0, 0, -22, "#FFF", 8);
-        s.line(21, 0, 0, -22, "#FFF", 8);
-      });
-      layer(c, typeOut, () => s.enter(t, T.receipt, () => {
-        s.box(368, 1431, 344, 92, ink, 56, { material: true, key: "receipt" });
-        s.check(447, 1476, "#FFF");
-        s.text(facts.saved, 496, 1478, 48, "#FFF", "left", 195, 600);
-      }, { layer: 1, x: 540, y: 1477 }));
+        s.text(facts.title, 268, 871, 66, ink, "left", 240, 600, serif, { key: "proof/title" });
+        s.text(facts.count, 781, 879, 34, ink, "right", 192, 500, { key: "proof/count" });
+        s.box(248, 568, 584, 134, paper, 36, { key: "toolbar", material: true });
+        s.image(art.logo, 274, 608, 54, 54, { key: "logo" });
+        s.text(facts.source, 339, 637, 41, ink, "left", 120, 700, { key: "source" });
+        s.text(facts.label, 510, 637, 36, ink, "left", 99, 500, { key: "label" });
+        c.save();
+        c.translate(722, 635);
+        const scale = press(T.publish);
+        c.scale(scale, scale);
+        s.box(-82, -40, 164, 80, ink, 40, { key: "export", role: "button" });
+        s.text(facts.publish, 0, 2, 39, paper, "center", 114, 600, { key: "export/label" });
+        c.restore();
+      }
+      function exhibition() {
+        const w = Math.max(tl.width, s.viewport.w);
+        const left = 540 - w / 2, u = ramp(t, T.next, ease.smooth);
+        // Advance the two prints together under the wipe. Their common
+        // travel is much shorter than moving a full screen through the lens.
+        const travel = .12 * tl.width * (tl.width / w), x = left - travel * (1 - u);
+        if (u < 1) cover("exhibition", art.aerial, x, 0, w + travel, 1920, 0, { fullBleed: true, fraction: 1 - u });
+        s.reveal(left, 0, w, 1920, u, () =>
+          cover("next", art.sunlight, x, 0, w + travel, 1920, 0, { fullBleed: true, fraction: u }));
+        const shadow = c.createLinearGradient(0, 920, 0, 1650);
+        shadow.addColorStop(0, "transparent");
+        shadow.addColorStop(1, "#071B1BB8");
+        c.fillStyle = shadow;
+        c.fillRect(540 - w / 2, 920, w, 1000);
+        c.save();
+        c.translate(0, 59 * (1 - ramp(t, T.caption, ease.snap)));
+        for (const [i, label] of facts.works.entries()) {
+          const opacity = i ? ramp(t, T.nextIn) : 1 - ramp(t, T.nextOut);
+          layer(opacity, () => {
+            s.text(facts.indices[i], 128, 1256, 43, paper, "left", 400, 500, serif, { key: "number/" + i });
+            s.text(label, 122, 1384, 131, paper, "left", 830, 600, serif, { key: "work/" + i });
+          });
+        }
+        c.restore();
+      }
+      if (t < T.prompt || t >= T.cover) site(false);
+      else if (t < T.type) request();
+      else if (t < T.edit) s.typographyBeat(facts.source, (t - T.type) / T.snap, { size: 278 });
+      else if (t < T.proof) palette();
+      else if (t < T.device) publish();
+      else if (t < T.exhibit) site(true);
+      else exhibition();
     }
-
-    return {
-      targets: tl.targets,
-      draw(s, t, state, c) {
-        if (t < T.lockup || t >= T.reset) {
-          const local = t >= T.reset ? t - T.duration : t;
-          return studio(s, local, state, c);
-        }
-        s.box(-1400, -220, 3880, 2360, blue, 0, { backdrop: true });
-        c.globalAlpha *= 1 - ramp(t, ...T.brandOut);
-        s.enter(t, T.lockup, () => {
-          s.image(logo, 398, 493, 216, 216, { key: "logo" });
-          s.text(facts.source, 504, 922, 277, "#FFF", "center", 864, 800, { key: "wordmark" });
-        });
-        s.enter(t, T.lockup, () => {
-          s.text(facts.result, 504, 1152, 73, "#FFF", "center", 852, 600, { key: "tagline" });
-        }, { layer: 1 });
-      },
-    };
+    return { targets: tl.targets, draw };
   };
 })();

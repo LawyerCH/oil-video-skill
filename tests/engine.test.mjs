@@ -87,3 +87,23 @@ test("silent visual events reject bad times, fields and coordinates", () => {
   tl.cursor([{ t: 1, x: 0, y: 0 }]).wash(0, 1);
   assert.equal(tl.at(1).washes[0].u, 1);
 });
+
+test("studio tilt enters once, locks level, then reveals the same face", () => {
+  for (const sign of [1, -1]) {
+    const side = { yaw: sign * 14, pitch: -4, roll: sign * 5 };
+    const at = M.studioTilt({ enter: [1, 2], exit: [5, 6], ...side });
+    assert.deepEqual(at(7), side);
+    assert.deepEqual(at(0), side);
+    for (let i = 0; i <= 240; i++) {
+      const u = i / 240;
+      assert.deepEqual(at(2 + u * 3), { yaw: 0, pitch: 0, roll: 0 });
+      for (const k of Object.keys(side)) {
+        const amount = t => at(t)[k] / side[k];
+        assert.ok(amount(1 + u) >= 0 && amount(1 + u) <= amount(1 + u - 1 / 240));
+        assert.ok(amount(5 + u) <= 1 && amount(5 + u) >= amount(5 + u - 1 / 240));
+      }
+    }
+  }
+  for (const [enter, exit, yaw] of [[[1, 1], [5, 6], 12], [[1, 3], [2, 4], 12], [[1, 2], [5, 6], NaN]])
+    assert.throws(() => M.studioTilt({ enter, exit, yaw }), RangeError);
+});
