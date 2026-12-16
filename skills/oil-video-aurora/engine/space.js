@@ -119,6 +119,126 @@
       }),
     ];
   };
+  // Each exposure owns its local texture. The callback sees logical pixels,
+  // independent of backing resolution, shutter order and the parent camera.
+  function slotTexture(s, asset, slot, w, h, accent) {
+    if (typeof slot !== "function" || !(w > 0 && h > 0)) throw Error("invalid glass slot");
+    const scale = min(2, 4096 / max(w,h));
+    const img = surface(Math.ceil(w*scale), Math.ceil(h*scale));
+    const ctx = img.getContext("2d", { willReadFrequently:true });
+    ctx.scale(img.width/w, img.height/h);
+    const palette = { white:"#F6F9FF", muted:"#B6C1D5", accent, ink:"#080E1B" };
+    const type = { title:w*.069, body:w*.052, small:w*.039 };
+    const box = (x,y,w,h,r,fill,line) => {
+      ctx.beginPath();
+      ctx.roundRect(x,y,w,h,r);
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (line) {
+        ctx.strokeStyle = line;
+        ctx.lineWidth = type.body*.038;
+        ctx.stroke();
+      }
+    };
+    function text(value,{x,y,size=type.body,color=palette.white,weight=500,align="left",width=w-x}) {
+      ctx.font = s.font(size,weight);
+      ctx.textAlign = align;
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = color;
+      ctx.fillText(value,x,y,width);
+      return min(width,ctx.measureText(value).width);
+    }
+    const ui = {
+      ctx, palette, type, text, t:s.t, at:s.at ?? s.t,
+      pill({x,y,w,h,label,active=false}) {
+        box(x,y,w,h,h/2,active ? accent : "#ffffff13","#ffffff2b");
+        text(label,{x:x+w/2,y:y+h/2,size:min(type.small,h*.52),align:"center",
+          width:w*.86,color:active ? palette.ink : palette.white,weight:600});
+      },
+      input({x,y,w,h,value,caret=true,size=type.body}) {
+        box(x,y,w,h,h*.23,"#02071588","#ffffff44");
+        const length = text(value,{x:x+h*.28,y:y+h/2,width:w-h*.56,size});
+        if (caret) box(x+h*.31+length,y+(h-size)/2,size*.06,size,1,accent);
+      },
+      row({x,y,w,h,label,detail="",active=0}) {
+        const a = O.clamp(Number(active));
+        box(x,y,w,h,h*.23,"#ffffff09","#ffffff15");
+        ctx.save();
+        ctx.globalAlpha *= a;
+        box(x,y,w,h,h*.23,accent+"22",accent+"cc");
+        box(x+h*.25,y+h*.42,h*.16,h*.16,h,accent);
+        ctx.restore();
+        text(label,{x:x+h*.56,y:y+h*.5,width:w*(detail ? .43 : .76)});
+        if (detail) text(detail,{x:x+w-h*.23,y:y+h*.5,size:type.small,
+          width:w*.36,align:"right",color:a>.5 ? accent : palette.muted});
+      },
+      eqBars({x,y,w,h,values,color=accent}) {
+        const step = w/values.length;
+        values.forEach((v,i)=>{
+          const height = max(step*.42,h*O.clamp(v));
+          box(x+(i+.29)*step,y+(h-height)/2,step*.42,height,step,color);
+        });
+      },
+      sparkline({x,y,w,h,values,color=accent}) {
+        ctx.save();
+        ctx.beginPath();
+        values.forEach((v,i)=>ctx.lineTo(x+i*w/max(1,values.length-1),y+h*(1-O.clamp(v))));
+        ctx.lineJoin = ctx.lineCap = "round";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = type.body*.09;
+        ctx.stroke();
+        ctx.restore();
+      },
+      media({src,x=0,y=0,w:a=w,h:b=h,zoom=1,panX=.5,panY=.5,dim=.18,feather=.08,radius=0}) {
+        const photo = asset(src);
+        const k = max(a/photo.width,b/photo.height)*max(1,zoom);
+        ctx.save();
+        box(x,y,a,b,radius);
+        ctx.clip();
+        ctx.drawImage(photo,(photo.width-a/k)*O.clamp(panX),(photo.height-b/k)*O.clamp(panY),a/k,b/k,x,y,a,b);
+        ctx.save();
+        ctx.globalAlpha *= O.clamp(dim);
+        ctx.fillStyle = palette.ink;
+        ctx.fillRect(x,y,a,b);
+        ctx.restore();
+        if (feather>0) for (const [dx,dy] of [[a,0],[0,b]]) {
+          const g = ctx.createLinearGradient(x,y,x+dx,y+dy);
+          for (const p of [0,min(.5,feather),1-min(.5,feather),1])
+            g.addColorStop(p,p===0 || p===1 ? palette.ink : palette.ink+"00");
+          ctx.fillStyle = g;
+          ctx.fillRect(x,y,a,b);
+        }
+        ctx.restore();
+      },
+    };
+    const frost = ctx.createLinearGradient(0,0,w,h);
+    frost.addColorStop(0,accent+"32");
+    frost.addColorStop(.56,"#dfeaff07");
+    frost.addColorStop(1,s.colors.at(-1)+"21");
+    ctx.fillStyle = "#0b1021cb";
+    ctx.fillRect(0,0,w,h);
+    ctx.fillStyle = frost;
+    ctx.fillRect(0,0,w,h);
+    slot(ui,{x:0,y:0,w,h});
+    img.average = accent;
+    // Generate defocus levels at reduced resolution, only on first use.
+    img.levels = [img];
+    for (const i of [1,2]) {
+      let level;
+      Object.defineProperty(img.levels,i,{get() {
+        if (!level) {
+          level = surface(Math.ceil(w/3),Math.ceil(h/3));
+          const c = level.getContext("2d",{willReadFrequently:true});
+          c.filter = "blur(" + (i===1 ? 6 : 14)*level.height/1080 + "px)";
+          c.drawImage(img,0,0,level.width,level.height);
+        }
+        return level;
+      }});
+    }
+    return img;
+  }
   O.volume = (s, { asset, glow, own, glyphMask, bounds, checkColors }) => {
     const { w, h, d, colors, t, cam } = s,
       cx = w / 2,
@@ -637,8 +757,13 @@
         }
       });
     };
+    s.glassSlot = options => s.frame({
+      glass:.92, edgeLight:.77, spill:.19, scan:{at:.08,duration:1.1,gain:.08},
+      focus:.5, aperture:.14, exposure:1, falloff:.15, yaw:-9, pitch:3, roll:-1,
+      ...options,
+    });
     s.frame = ({
-      src, key, reveal=1, sampleOnly=false,
+      src, slot, key, reveal=1, sampleOnly=false,
       x = cx,
       y = cy,
       w: a = w * 0.84,
@@ -668,7 +793,8 @@
       if (!(glass >= 0 && glass <= 1 && spill >= 0 && tint >= 0 && tint <= 1 && reveal >= 0 && reveal <= 1 && pad >= 0 && radius >= 0 && zoom >= 1 && feather >= 0 && feather <= .45 && edgeLight >= 0 && edgeLight <= 1)) throw Error("invalid frame");
       a -= 2 * pad;
       b -= 2 * pad;
-      const img = asset(src),
+      if (slot != null && src != null) throw Error("use ui.media for a screenshot inside a slot");
+      const img = slot != null ? slotTexture(s,asset,slot,a,b,ambient) : asset(src),
         dest = s.ctx,
         c = feather || reveal < 1 ? surface(w, h).getContext("2d", { willReadFrequently:true }) : dest,
         angle = yaw * rad;
@@ -676,9 +802,12 @@
       const left = clamp(macro.x ?? panX) * (img.width - a / k),
         top = clamp(macro.y ?? panY) * (img.height - b / k);
       const plane=O.screenPlane({x,y,w:a,h:b,yaw,roll,pitch,f:cam.f});
-      const map=([u,v])=>plane.project((u-left)*k/a,(v-top)*k/b);
+      // Screen maps consume local slot pixels or native image pixels.
+      const map=([u,v])=>plane.project(
+        ((slot ? u*img.width/a : u)-left)*k/a,
+        ((slot ? v*img.height/b : v)-top)*k/b);
       if (sampleOnly) return map;
-      s.record(key,"screen",x,y,a,b,{corners:plane.corners,contentKey:src,coverage:reveal,
+      s.record(key,"screen",x,y,a,b,{corners:plane.corners,contentKey:src ?? key ?? "slot",coverage:reveal,
         uv:[left,top,a/k,b/k],focus:plane.project(focus,.5)});
       if (glass) glow(x - .32*a, y - .28*b, a, b, ambient, spill * glass);
       glow(x, y + b * 0.52, a * 0.85, b * 0.48, img.average, spill);
@@ -690,10 +819,19 @@
         const [L, H, U] = edge(0),
           [R, J, V] = edge(1);
         c.beginPath();
-        c.moveTo(L, U - H / 2);
-        c.lineTo(R, V - J / 2);
-        c.lineTo(R, V + J / 2);
-        c.lineTo(L, U + H / 2);
+        if (slot) {
+          const r = min(radius,H/2,J/2,(R-L)/2);
+          c.moveTo(L,U);
+          c.arcTo(L,U-H/2,R,V-J/2,r);
+          c.arcTo(R,V-J/2,R,V+J/2,r);
+          c.arcTo(R,V+J/2,L,U+H/2,r);
+          c.arcTo(L,U+H/2,L,U,r);
+        } else {
+          c.moveTo(L, U - H / 2);
+          c.lineTo(R, V - J / 2);
+          c.lineTo(R, V + J / 2);
+          c.lineTo(L, U + H / 2);
+        }
         c.closePath();
         if (glass || edgeLight) {
           c.save();
@@ -730,18 +868,20 @@
             [X1, B1, Y1] = edge(u + 1 / 48);
           const dist = min(2, abs(u + 0.5 / 48 - focus) * aperture * 3),
             index = min(1, Math.floor(dist));
-          const paint = (i) =>
+          const paint = (i) => {
+            const level = img.levels[i], sx = level.width/img.width, sy = level.height/img.height;
             c.drawImage(
-              img.levels[i],
-              left + (u * a) / k,
-              top,
-              a / k / 48,
-              b / k,
+              level,
+              (left + (u * a) / k)*sx,
+              top*sy,
+              a / k / 48*sx,
+              b / k*sy,
               X,
               Y - B / 2 - 1,
               X1 - X + 0.55,
               B + abs(B1 - B) + 2,
             );
+          };
           c.save();
           c.transform(
             1,
@@ -753,7 +893,7 @@
           );
           paint(index);
           c.globalAlpha *= dist - index;
-          paint(index + 1);
+          if (dist > index) paint(index + 1);
           c.restore();
         }
         const overlay = (fill, mode, alpha) => {

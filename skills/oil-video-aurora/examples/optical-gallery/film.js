@@ -1,12 +1,12 @@
 // Oil UI Pro · 暮色。镜头起点为 60 fps 帧号。
 // 000 日出弧光 → 084 潮汐 → 132 穿入潮汐球 → 258 星盘
-// 375 午夜青瓷 → 441 微光成焰 → 519 熔岩展台 → 630 热流
-// 675 折光点列 → 717 折叠门 → 801 品牌与余晖，F827 起静止
+// 375 预测曲线 → 441 微光成焰 → 519 熔岩展台 → 630 节点
+// 675 读数 → 717 集群 → 801 品牌与余晖，F827 起静止
 const O=OilVideo, {ease}=O;
 const white="#FBFAF7", teal="#50E9D7", amber="#FFBC70", coral="#FF5438";
 const images={
-  midnight:"assets/vessel-dusk-r2.webp", astrom:"assets/astrom.webp",
-  ignis:"assets/ignis.webp", gate:"assets/folded-portal.png",
+  astrom:"assets/astrom.webp",
+  ignis:"assets/ignis.webp",
 };
 const name="Oil UI Pro";
 
@@ -105,25 +105,19 @@ function exhibit(src,frames,accent) {
   };
 }
 
-// Every filament retains its index as the chart bends into the portal.
+// Keep the same instrument and camera across the three reading beats.
 function relay(s) {
-  const t = s.at - 10.5, u = ease.smooth((t - .22)/.96);
-  const span = O.lerp(.58,.366,u);
-  const hue = (a,b) => O.continuity.color(a,b,u).slice(0,7);
-  s.glow(s.w*.58,s.h*.45,s.d*.58,s.d*.34,hue(coral,teal),.26);
-  s.points({key:"filaments",x:s.w*.5,y:s.h*.46,radius:s.d*span,count:6400,bleed:true,
-    colors:[hue("#FF6B2D","#AEF9CB"),hue("#FFAC4F","#239D83"),hue("#FFD593","#73EBC0")],
-    intensity:1.08,shape(i) {
-      const v=(i%320)/320, layer=Math.floor(i/320)/19;
-      const p=v*4, j=Math.floor(p), f=p-j;
-      const X=j===0?2*f-1:j===1?1:j===2?1-2*f:-1;
-      const Y=j===0?-1:j===1?2*f-1:j===2?1:1-2*f;
-      const x=X*(1-.18*layer), y=Y*(1-.21*layer)+.32*x;
-      const light=.79+.54*Math.cos(2*Math.PI*(2*v-.9*t+.11*layer));
-      const a=2*v-1, crest=.28*Math.exp(-8*(a+.15*layer-.18)**2);
-      const b=.075-crest-.13*a+.24*layer+.04*Math.sin(11*a+5*layer+t);
-      return [O.lerp(a,x,u),O.lerp(b,y,u),.4*layer-.18*x*u,
-        light*(j===3 && f<.89 && f>.64 ? 1-.96*u : 1),.21];
+  const age = s.at-10.5;
+  const lift = ease.smooth((age+.44)/.44), focus = ease.smooth((age-.35)/.85);
+  const values = [.24,.28,.42,.37,.48,.51,.63,.59,.85,.78,.92,.81,.72,.73,.65,.69,.62];
+  const n = 2+Math.floor(15*ease.smooth((age+.32)/1.48));
+  s.glassSlot({key:"nodes",w:s.d*.82,h:s.d*.54,yaw:18-23*lift+7*focus,
+    roll:3-4*lift,focus:.25+.44*focus,ambient:amber,scan:false,
+    slot(ui,{w}) {
+      ui.text("Ignis",{x:w*.07,y:w*.113,size:ui.type.title});
+      ui.pill({x:w*.62,y:w*.064,w:w*.3,h:w*.1,label:"模拟负载",active:true});
+      ui.sparkline({x:w*.08,y:w*.21,w:w*.84*(n-1)/16,h:w*.34,values:values.slice(0,n)});
+      ui.text("Node utilization",{x:w*.08,y:w*.565,size:ui.type.small,color:ui.palette.muted});
     }});
 }
 const ignis = exhibit("ignis",111,amber);
@@ -133,14 +127,10 @@ function extract(s,t,u) {
   s.layer({alpha:lift,y:.1*s.d*(1-lift)},()=>relay(s));
 }
 function develop(s,t) {
-  const fill = ease.smooth(t/.38);
-  s.layer({alpha:fill},()=>portal(s));
-  s.layer({alpha:1-fill,scale:1+.17*fill},()=>relay(s));
-}
-function portal(s) {
-  const framed=s.w/s.h>.84;
-  O.opticalStage(s,{key:"portal",src:"gate",duration:84/60,drift:.105,
-    seconds:.94,push:.095,...(framed?{aspect:.86,panY:.1,fill:.98,lift:0,radius:0}:{})});
+  const fill = ease.smooth(t/.51);
+  s.layer({alpha:1-fill},()=>relay(s));
+  s.layer({alpha:fill},()=>s.glassSlot({src:"ignis",w:s.d*.84,h:s.d*.53,
+    zoom:2.45-.52*fill,panY:.72,ambient:amber,aperture:.14}));
 }
 function signature(s,t) {
   if (s.ctx) horizon(s,ease.snap(t/.43),.866,.49);
@@ -159,17 +149,17 @@ const beats=[
     sounds:[[.07,"air",{duration:1.98,freq:305,gain:.68,pan:-.15,endPan:.18}]]},
   {accent:true,frames:117,key:"astrom",intent:"潮汐球引向天球仪",
     join:"dive",wash:.28,draw:exhibit("astrom",117,teal)},
-  {frames:66,key:"silver",intent:"从星空落到静水",
+  {frames:66,key:"silver",intent:"从星盘移到预测值",
     join:"pan",wash:.26,light:"#679BB3",
     sounds:[[0,"air",{duration:.34,pan:.45,endPan:-.45,gain:.36}]],
-    plate:{src:"midnight",seconds:.63,push:.14,drift:.115,panX:.8,panY:1}},
-  {accent:true,frames:78,key:"evening",join:"wave",wash:.32,light:amber,intent:"沉静水面映出余晖",draw:dusk,
+    draw:s=>s.glassSlot({src:"astrom",w:s.d*.85,h:s.d*.52,panY:.71,zoom:2.24,exposure:.68})},
+  {accent:true,frames:78,key:"evening",join:"wave",wash:.32,light:amber,intent:"白色图表引出暖光",draw:dusk,
     sounds:[[.14,"sheen",{duration:.94,gain:.34}]]},
   {accent:true,frames:111,key:"ignis",light:amber,intent:"琥珀弧线接熔岩裂谷",
     join:"slit",wash:.29,draw:extract},
-  {frames:45,key:"ember",join:"relay",intent:"图表的峰形化为一束金丝",draw:relay,light:amber},
-  {accent:true,frames:42,key:"filaments",intent:"金色丝线折起成框",draw:relay,relay:true},
-  {accent:true,frames:84,key:"portal",intent:"线条合成折叠建筑",join:"relay",draw:develop},
+  {frames:45,key:"ember",join:"relay",intent:"提取节点利用率",draw:relay,light:amber},
+  {accent:true,frames:42,key:"metrics",intent:"补齐模拟负载读数",draw:relay,relay:true},
+  {accent:true,frames:84,key:"cluster",intent:"回到监控页面",join:"relay",draw:develop},
   {accent:true,frames:99,kind:"hold",join:"iris",wash:.29,light:amber,intent:"退至品牌与日出余晖",draw:signature,
     sounds:[165,247,330].map((freq,i)=>[.08+.011*i,"tone",{freq,duration:1.24,gain:.49-i*.09}])},
 ];
