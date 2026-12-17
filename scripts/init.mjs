@@ -64,9 +64,9 @@ const cues = srt
       { start: 4.8, end: 8, label: "回放" },
       { start: 8, end: 10, label: "已保存" },
     ] : [
-      { start: 0, end: 1.5, label: "构造生长" },
-      { start: 1.5, end: 3.0, label: "0.01 mm" },
-      { start: 3.0, end: 4.6, label: "精确成型" },
+      { start: 0, end: 1.5, label: "聚焦起点" },
+      { start: 1.5, end: 3.0, label: "轻触响应" },
+      { start: 3.0, end: 4.6, label: "一帧成型" },
       { start: 4.6, end: 6.0, label: "落定成帧" },
     ];
 await mkdir(dir, { recursive: true });
@@ -74,7 +74,7 @@ if ((await readdir(dir)).length) throw Error("target must be empty");
 if (depth) await cp(join(three, "engine/THREE-LICENSE.txt"), join(dir, "engine/THREE-LICENSE.txt"));
 const child = depth ? three : glass ? prism : dark ? aurora : null;
 const studioCyan = [
-  ...shared, "trace", "studio", "finish", "light", "type", "form",
+  ...shared, "trace", "studio", "finish", "light", "type", "form", "atoms",
   "timeline", "camera", "cursors", "stage",
   "fit", "orbit", "device", "deck", "stepped", "ornaments",
 ];
@@ -150,12 +150,12 @@ const d = Math.min(w, h)
 tl.loop = tl.duration >= 2
 tl.springCamera({ freq: 3.9, damping: .84, depthBlur: 1.5, drift: .55 })
 
-// 6 秒 4 景别无控件水湖蓝骨架：定场（制图生长）→ 微距（精度刻度）→ 英雄大字（单次满屏蓝）→ 动作落点。
+// 6 秒 4 景别 HUMAN3.0 水湖蓝工作室骨架：白展台虚线定场 → 微距指令交互 → 满屏水湖蓝英雄字拍与像素洗 → 径向波纹落定成帧。
 const shotSpecs = [
   { size: "establishing", angle: "level", move: "push", focal: 35,
     box: { x: w * .22, y: h * .24, w: w * .56, h: h * .52 } },
   { size: "macro", angle: "left", move: "arc", focal: 85,
-    box: { x: w * .34, y: h * .34, w: w * .32, h: h * .32 } },
+    box: { x: w * .30, y: h * .37, w: w * .40, h: h * .26 } },
   { size: "close", angle: "level", move: "push", focal: 50,
     box: { x: w * .18, y: h * .28, w: w * .64, h: h * .44 } },
   { size: "medium", angle: "right", move: "pull", focal: 50,
@@ -182,8 +182,14 @@ for (const [i, cue] of cues.entries()) {
   })
   const kind = i === 2 ? "burst" : i === 3 ? "hold" : "breath"
   tl.beat(start, kind, i === 2 ? start + .08 : undefined)
-  if (i === 2) tl.sound("bump", start + .04).sound("tone", start + .06, { freqs: [330, 494, 659], interval: .07 })
-  else tl.sound("tone", start, { freq: [440, 554, 659, 494][i % 4], gain: .65 })
+  if (i === 1 && next - start >= .4) {
+    tl.sound("key", start + .12, { count: 4, interval: .085, gain: .6 })
+    tl.sound("click", start + Math.min(.78, (next - start) * .56), { gain: .78 })
+  } else if (i === 2) {
+    tl.sound("bump", start + .04).sound("tone", start + .06, { freqs: [330, 494, 659], interval: .07 })
+  } else {
+    tl.sound("tone", start, { freq: [440, 554, 659, 494][i % 4], gain: .65 })
+  }
 }
 if (tl.loop) {
   tl.focus(tl.duration, { x: w * .5, y: h * .5, zoom: 1, yaw: 0, pitch: 0, roll: 0, focal: 35 }, { sound: false })
@@ -213,82 +219,90 @@ OilVideo.mount({
     const cx = w * .5, cy = h * .5
 
     if (mode === 2) {
-      // 英雄拍：全片唯一一次大面积水湖蓝爆发 + 展示级大字。
+      // 镜 3 · 英雄拍：全屏水湖蓝爆发 + 展示级大字升起 + 24 列硬边像素洗收束。
       s.box(-w * .5, -h * .5, w * 2, h * 2, s.accent, 0, { bleed: true })
-      s.form.dotField({ x: w * .08, y: h * .14, w: w * .84, h: h * .72 }, t, {
-        cols: 18, rows: 9, seed: 23, mode: "radial", progress: smoothstep(u * 2.2),
-        color: s.onAccent, accent: s.white, radius: 2.6,
+      s.atoms.dotMatrixField(t, {
+        cols: 14, rows: 8, mode: "grid", dotRadius: 2.6,
+        color: s.onAccent + "38", accent: s.white, focusIndex: [7, 4],
       })
       s.type({
-        text: cue.label, tier: "display", x: cx, y: cy, u: smoothstep(u * 1.6),
+        text: cue.label, tier: "display", x: cx, y: cy, u: smoothstep(u * 1.55),
         size: Math.min(d * .22, (w * .8) / Math.max(2, [...cue.label].length)),
         color: s.onAccent, align: "center", font: "swiss", mode: "rise", hero: true, key: "hero/title",
       })
+      if (u > .74) {
+        s.pixelWash(smoothstep((u - .74) / .26), w, h, s.white, { cols: 24, seed: 37 })
+      }
       return
     }
 
-    s.backdrop({ base: s.white, intensity: .95 })
+    s.backdrop({ base: s.white, intensity: .96 })
 
     if (mode === 0) {
-      // 镜 1 · 定场：工程制图构造线生长 + 受光物理表面显形。
-      const rect = { x: w * .22, y: h * .24, w: w * .56, h: h * .52 }
-      s.form.morphGrid({ x: w * .08, y: h * .12, w: w * .84, h: h * .76 }, t, {
-        cols: 12, rows: 7, seed: 11, amplitude: 18, progress: .28 + .72 * smoothstep(u * 1.4),
+      // 镜 1 · 定场：纯白无影棚展台 + 点阵空间 + 轻量化白窗、水湖蓝高亮与工程虚线锚点。
+      s.atoms.dotMatrixField(t, {
+        cols: 14, rows: 8, mode: "grid", dotRadius: 2.4, focusIndex: [7, 4], opacity: .62,
       })
-      s.blueprint(rect, .18 + .82 * u, {
-        key: "hero/blueprint", hero: true, unit: "mm", material: "paper", elevation: 1.2, radius: 18,
-        paint(ui, r, bodyU) {
-          const pA = ui.form.shapePoints("diamond", { x: r.x + r.w * .25, y: r.y + r.h * .16, w: r.w * .5, h: r.h * .44 })
-          const pB = ui.form.shapePoints("hexagon", { x: r.x + r.w * .25, y: r.y + r.h * .16, w: r.w * .5, h: r.h * .44 })
-          ui.form.morphPath(pA, pB, bodyU, { stroke: ui.ink, lineWidth: 3.5 })
-        },
-      })
+      const enter = ease.snap(clamp(u * 1.25))
+      const win = {
+        x: w * .22, y: h * .24 + (1 - enter) * d * .08,
+        w: w * .56, h: h * .52,
+      }
+      s.panel(win.x, win.y, win.w, win.h, false, { dots: true, key: "hero/window", hero: true })
+      for (let k = 0; k < 3; k++) {
+        s.box(win.x + 32 + k * 24, win.y + 30, 14, 14, k ? s.ink + "30" : s.accent, 7)
+      }
+      s.line(win.x, win.y + 74, win.x + win.w, win.y + 74, s.ink + "1f", 1.5)
+      s.guide("hero/window", { style: "draft", handle: 14, opacity: .35 + .65 * enter })
+      // 水湖蓝高亮横带随进度展开，建立鲜明 HUMAN3.0 视觉锚点。
+      const bandW = (win.w - 96) * enter
+      if (bandW > 2) {
+        s.box(win.x + 48, win.y + 102, bandW, win.h * .28, s.accent, 14)
+      }
       const label = cue.label
       ctx.save()
-      ctx.globalAlpha *= .35 + .65 * smoothstep(u * 2.2)
-      s.text(label, cx, rect.y + rect.h * .78, Math.min(size, d * .068), s.ink, "center", rect.w * .86, 620, { key: "label/" + index })
+      ctx.globalAlpha *= .2 + .8 * smoothstep(u * 1.6)
+      s.text(label, cx, win.y + win.h * .68, Math.min(size, d * .084), s.ink, "center", win.w * .84, 620, { key: "label/" + index })
       ctx.restore()
     } else if (mode === 1) {
-      // 镜 2 · 微距：精度标尺局部放大 + 机械数字滚轮。
-      const dest = { x: w * .24, y: h * .22, w: w * .52, h: h * .56 }
-      s.detail((dc, rw, rh) => {
-        dc.fillStyle = s.darkSurface
-        dc.fillRect(0, 0, rw, rh)
-        dc.strokeStyle = "#ffffff28"
-        dc.lineWidth = 1.5
-        for (let k = 0; k <= 24; k++) {
-          const x = (rw * k) / 24
-          const tall = k % 4 === 0 ? rh * .26 : rh * .14
-          dc.beginPath()
-          dc.moveTo(x, rh * .76)
-          dc.lineTo(x, rh * .76 - tall)
-          dc.stroke()
-        }
-        const cursorX = rw * (.22 + .56 * ease.snap(u))
-        dc.strokeStyle = s.accent
-        dc.lineWidth = 3
-        dc.beginPath()
-        dc.moveTo(cursorX, rh * .18)
-        dc.lineTo(cursorX, rh * .82)
-        dc.stroke()
-      }, { x: 0, y: 0, w: 640, h: 420 }, dest, { key: "hero/macro", hero: true, radius: 18, draft: true })
-      s.odometer({
-        from: 0.84, to: 0.01, decimals: 2, suffix: " mm",
-        x: cx, y: dest.y + dest.h * .42, u: smoothstep(u * 1.3),
-        tier: "headline", size: d * .11, color: s.white, accent: s.accent,
+      // 镜 2 · 微距：3D 侧倾聚焦单条炭黑指令交互条（自然打字 + 双光流汇合 + 发送变形）。
+      s.atoms.dotMatrixField(t, {
+        cols: 12, rows: 7, mode: "grid", dotRadius: 2.2, opacity: .45,
       })
+      const barW = w * .33, barH = Math.max(82, d * .108)
+      const bar = { x: cx - barW * .5, y: cy - barH * .5, w: barW, h: barH, r: barH * .32 }
+      const shell = { x: w * .28, y: h * .32, w: w * .44, h: h * .36 }
+      s.surface(shell, { elevation: 1.35, material: "ink", radius: 26, key: "hero/macro", hero: true })
+      s.guide("hero/macro", { style: "draft", handle: 12 })
+      const beamU = smoothstep((u - .42) / .34)
+      const rippleU = smoothstep((u - .64) / .32)
+      const sendU = smoothstep((u - .66) / .18)
+      s.atoms.promptBar(bar, {
+        text: cue.label, t, typeProgress: smoothstep(u / .56),
+        attachment: { color: s.accent, pop: smoothstep(u / .28) },
+        beam: beamU, ripple: rippleU, sending: sendU,
+      }, { dark: false })
     } else {
-      // 镜 4 · 动作落点：像素扫描揭示受光物理板落定。
-      const slide = (1 - ease.snap(clamp(u * 1.45))) * d * .12
-      const slab = { x: w * .22, y: h * .28 + slide, w: w * .56, h: h * .44, r: 22 }
-      s.pixelScan({ x: slab.x - 16, y: slab.y - 16, w: slab.w + 32, h: slab.h + 32 }, .08 + .92 * smoothstep(u * 1.5), () => {
-        s.surface(slab, { elevation: 1.6 * ease.snap(clamp(u * 1.5)), material: "paper", key: "hero/landing", hero: true })
-        s.form.flowLines({ x: slab.x + 36, y: slab.y + 32, w: slab.w - 72, h: slab.h * .42 }, t, {
-          count: 8, steps: 26, seed: 37, progress: smoothstep(u * 1.4),
-        })
-        const label = cue.label
-        s.text(label, cx, slab.y + slab.h * .72, Math.min(size, d * .076), s.ink, "center", slab.w * .84, 620, { key: "label/" + index })
-      }, { cols: 28, seed: 53 })
+      // 镜 4 · 落定成帧：径向波纹自水湖蓝翻回白展台，受光画布与高亮点滑入落定。
+      const flipU = .05 + .95 * smoothstep(u / .52)
+      const slide = (1 - ease.snap(clamp(u * 1.45))) * d * .1
+      const slab = { x: w * .23, y: h * .28 + slide, w: w * .54, h: h * .44, r: 22 }
+      s.hero("hero/landing", slab.x, slab.y, slab.w, slab.h)
+      s.atoms.rippleMask({ x: cx, y: cy }, flipU,
+        () => {
+          s.box(-w * .5, -h * .5, w * 2, h * 2, s.accent, 0, { bleed: true })
+        },
+        () => {
+          s.backdrop({ base: s.white, intensity: .96 })
+          s.atoms.dotMatrixField(t, { cols: 14, rows: 8, mode: "grid", dotRadius: 2.3, opacity: .5 })
+          s.surface(slab, { elevation: 1.55 * ease.snap(clamp(u * 1.5)), material: "paper", key: "hero/landing", hero: true })
+          s.guide("hero/landing", { style: "draft", handle: 12, opacity: smoothstep((u - .18) / .45) })
+          const barW = slab.w * .24 * ease.snap(clamp(u * 1.6))
+          s.box(cx - barW * .5, slab.y + slab.h * .32, Math.max(8, barW), 10, s.accent, 5)
+          const label = cue.label
+          s.text(label, cx, slab.y + slab.h * .58, Math.min(size, d * .082), s.ink, "center", slab.w * .84, 620, { key: "label/" + index })
+        },
+      )
     }
   },
 })
@@ -300,7 +314,7 @@ const template = await readFile(new URL("../templates/storyboard.md", import.met
 const duration = Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60;
 const shots = cues.map(({ start, end, label }, i) => {
   const id = String(i + 1).padStart(2, "0");
-  const cyanBeat = ["定场 · 构造生长", "微距 · 精度标尺", "英雄拍 · 单次满屏水湖蓝", "动作落点 · 物理板落定"][i % 4];
+  const cyanBeat = ["定场 · 白展台虚线白窗", "微距 · 炭黑指令微交互", "英雄拍 · 满屏水湖蓝与像素洗", "落定成帧 · 径向波纹回白"][i % 4];
   return `### ${id} | ${start}–${end}s | ${label}（${Number((end - start).toFixed(6))}s）\n\n${srt ? "字幕" : depth ? "屏幕" : glass ? "输入框" : dark ? "字拍" : cyanBeat}「${label}」。`;
 });
 const intro = depth ? `# 旋转屏幕
@@ -327,22 +341,29 @@ ${duration}s · ${ratio} · 60 fps
 
 暗场白字，${accent} 点阵随声音展开。
 
-` : `# 工程制图 · 4 景别骨架
+` : `# HUMAN3.0 水湖蓝 · 4 景别工作室骨架
 
 ${duration}s · ${ratio} · 60 fps
 
 ## 导演六问
 
-- **一句话**：把抽象精度变成可感知的几何成形。
-- **一个画面**：满屏 ${accent} 上的一句展示级大字，配合极克制点阵。
-- **钩子**：前 1.5 秒虚线构造线与尺寸标尺直接从无影棚白场生长出实体。
+- **一句话**：把核心交互与视觉焦点在一镜一变化里清晰立住。
+- **一个画面**：满屏 ${accent} 上的展示级主标题，随后由 24 列硬边像素洗与径向波纹翻回白展台。
+- **钩子**：前 1.5 秒点阵空间与工程细虚线锚点直接锁定轻量化白窗与主标题。
 - **英雄拍**：第 3.0 秒硬切满屏 ${accent}，展示字逐字遮罩升起并与低频冲击重合。
-- **隐喻**：网格变形与几何形变代表从草图到精密成型。
-- **收尾**：第 4.6 秒像素扫描揭示受光物理板滑入落定，保持微推收束。
+- **隐喻**：指令双光流汇合、24 列硬边像素洗与径向波纹表达从触发到落定。
+- **收尾**：第 4.6 秒波纹翻回纯白展台，受光画布与高亮点滑入落定并保持微推收束。
+
+## 工作室分镜四要素
+
+- **视觉资产与分层清单**：按需在 assets/ 放入真实产品截图或 Nano Banana 分层图（A01/A02），保持主角造型与配色统一。
+- **连续空间穿镜锚点**：镜 1 白窗中轴锚点 → 镜 2 炭黑指令条发送键 → 镜 3 水湖蓝满屏字拍 → 镜 4 中心径向波纹翻回白展台。
+- **BPM 拍点与骤停留白**：116 BPM 四段弧线，镜 2 键击收束后留短呼吸，第 3.0s 英雄拍重音落地。
+- **景别跳跃与收尾闭环**：定场（35mm）→ 微距侧倾（85mm）→ 特写字拍（50mm）→ 中景拉回（50mm）闭环。
 
 ## 视觉风格
 
-无影棚受光白场、工程制图生长线、局部微距标尺与单次 ${accent} 满屏爆发。
+纯白无影棚受光展台、${accent} 水湖蓝高亮与工程虚线角点、轻量化白/炭黑界面微交互、24 列硬边像素洗与微颗粒成片层。
 
 `;
 await writeFile(join(dir, "storyboard.md"), intro + "## 分镜与动效\n\n" + shots.join("\n\n") + "\n");

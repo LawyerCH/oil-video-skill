@@ -822,6 +822,82 @@
       resamplePath: OilVideo.form.resamplePath,
     }) : null;
 
+    const atoms = OilVideo.atoms ? Object.freeze({
+      portalZoom: (t, anchor, opts = {}) =>
+        OilVideo.atoms.portalZoom(t, anchor, { viewport: { x: 0, y: 0, w: width, h: height }, ...opts }),
+      dotMatrixField: (...args) => {
+        if (args[0] && typeof args[0] === "object" && typeof args[0].save === "function") {
+          const [ctx, dw, dh, t, opts = {}] = args;
+          return OilVideo.atoms.dotMatrixField(ctx, dw, dh, t, { accent, ...opts });
+        }
+        const [t, opts = {}] = args;
+        const res = OilVideo.atoms.dotMatrixField(c, width, height, t, { accent, ...opts });
+        if (opts.key || opts.hero) {
+          const r = res.focusRect ?? { x: opts.x ?? 0, y: opts.y ?? 0, w: width, h: height };
+          entity(opts.key ?? "hero/dotMatrix", opts.hero ? "hero" : "graphic", r.x, r.y, r.w, r.h, { hero: opts.hero });
+        }
+        return res;
+      },
+      layeredParallax: (...args) => {
+        if (args[0] && typeof args[0] === "object" && typeof args[0].save === "function") {
+          const [ctx, layers, t, opts = {}] = args;
+          return OilVideo.atoms.layeredParallax(ctx, layers, t, { w: width, h: height, color: ink, accent, ...opts });
+        }
+        const [layers, t, opts = {}] = args;
+        return OilVideo.atoms.layeredParallax(c, layers, t, { w: width, h: height, color: ink, accent, ...opts });
+      },
+      rippleMask: (...args) => {
+        if (args[0] && typeof args[0] === "object" && typeof args[0].save === "function") {
+          const [ctx, originPt, progress, drawBefore, drawAfter, opts = {}] = args;
+          return OilVideo.atoms.rippleMask(ctx, originPt, progress, drawBefore, drawAfter, { ringColor: accent, ...opts });
+        }
+        const [originPt, progress, drawBefore, drawAfter, opts = {}] = args;
+        return OilVideo.atoms.rippleMask(c, originPt, progress, drawBefore, drawAfter, {
+          bounds: { x: 0, y: 0, w: width, h: height }, ringColor: accent, ...opts,
+        });
+      },
+      lenticularCard: (...args) => {
+        if (args[0] && typeof args[0] === "object" && typeof args[0].save === "function") {
+          return OilVideo.atoms.lenticularCard(...args);
+        }
+        const [rect, tilt, drawFaces, opts = {}] = args;
+        if (opts.key || opts.hero) {
+          entity(opts.key ?? "hero/lenticular", opts.hero ? "hero" : "card", rect.x, rect.y, rect.w, rect.h, { hero: opts.hero });
+        }
+        return OilVideo.atoms.lenticularCard(c, rect, tilt, drawFaces, opts);
+      },
+      promptBar: (...args) => {
+        if (args[0] && typeof args[0] === "object" && typeof args[0].save === "function") {
+          const [ctx, rect, state = {}, theme = {}] = args;
+          const dark = Boolean(theme.dark);
+          return OilVideo.atoms.promptBar(ctx, rect, state, {
+            accent: dark ? accentOnDark : accent,
+            onAccent: dark ? contrastInk(accentOnDark, ink) : onAccent,
+            surface: dark ? darkSurface : white,
+            ink: dark ? white : ink,
+            ...theme,
+          });
+        }
+        const [rect, state = {}, theme = {}] = args;
+        const dark = Boolean(theme.dark);
+        if (state.key || state.hero || theme.key || theme.hero) {
+          const isHero = Boolean(state.hero || theme.hero);
+          entity(state.key ?? theme.key ?? "hero/promptBar", isHero ? "hero" : "card",
+            rect.x, rect.y, rect.w, rect.h, { hero: isHero });
+        }
+        return OilVideo.atoms.promptBar(c, rect, state, {
+          accent: dark ? accentOnDark : accent,
+          onAccent: dark ? contrastInk(accentOnDark, ink) : onAccent,
+          surface: dark ? darkSurface : white,
+          ink: dark ? white : ink,
+          ...theme,
+        });
+      },
+      dampedDrag: OilVideo.atoms.dampedDrag,
+      universal: OilVideo.atoms.universal,
+      product: OilVideo.atoms.product,
+    }) : null;
+
     // Water-lake Cyan signature: engineering construction lines grow first, then dimensions roll,
     // then the physical entity materializes inside the drafted frame.
     function blueprint(rect, u = 1, {
@@ -1200,6 +1276,7 @@
       type,
       odometer,
       form,
+      atoms,
       blueprint,
       pixelMorph,
       pixelDissolve,
