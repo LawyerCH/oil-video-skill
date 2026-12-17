@@ -332,11 +332,17 @@
       const place = dotIdx >= 0 && i > dotIdx ? -(i - dotIdx) : (intDigits - 1 - i);
       const scale = 10 ** place;
       const continuous = absVal / scale;
-      const floorDigit = Math.floor(continuous) % 10;
+      const floored = Math.floor(continuous + 1e-9);
+      const floorDigit = floored % 10;
       const nextDigit = (floorDigit + 1) % 10;
-      const frac = continuous - Math.floor(continuous);
-      // Roll sharply in the top 28% of the carry transition for mechanical detent feel.
-      const roll = O.smoothstep ? O.smoothstep((frac - 0.72) / 0.28) : Math.max(0, Math.min(1, (frac - 0.72) / 0.28));
+      const frac = Math.max(0, continuous - floored);
+      // Roll higher places in lockstep only during the top 28% of the lowest displayed
+      // digit's carry window so resting values ending in 8/9 (e.g. 18, 19) sit centered.
+      const carryWindow = 0.28 * (10 ** -decimals) / scale;
+      const carryStart = 1 - carryWindow;
+      const roll = O.smoothstep
+        ? O.smoothstep((frac - carryStart) / Math.max(1e-6, carryWindow))
+        : Math.max(0, Math.min(1, (frac - carryStart) / Math.max(1e-6, carryWindow)));
 
       ctx.save();
       ctx.beginPath();

@@ -242,6 +242,18 @@ test("type.js, form.js and cyan drafting primitives (blueprint, pixel wash famil
     const tMetrics = s.type({ text: "精密[成型]", tier: "display", x: 600, y: 200, u: 0.75, align: "center", mode: "rise", hero: true });
     const oMetrics = s.odometer({ from: 10, to: 98.4, decimals: 1, suffix: "%", x: 600, y: 420, u: 0.85, tier: "headline" });
 
+    // Odometer resting integer ending in 9 must not pre-roll tens digit
+    const oCanvas = Object.assign(document.createElement("canvas"), { width: 320, height: 140 });
+    const oCtx = oCanvas.getContext("2d");
+    const drawnDigits = [];
+    const origFillText = oCtx.fillText.bind(oCtx);
+    oCtx.fillText = (str, x, y, ...rest) => {
+      drawnDigits.push({ str, y });
+      return origFillText(str, x, y, ...rest);
+    };
+    OilVideo.type.odometer(oCtx, { from: 0, to: 19, u: 1, x: 160, y: 70, size: 72 });
+    const oRestCentered = drawnDigits.length === 2 && drawnDigits[0].str === "1" && drawnDigits[1].str === "9" && drawnDigits[0].y === 70 && drawnDigits[1].y === 70;
+
     // Blueprint phase progression
     const bpEarly = s.blueprint({ x: 80, y: 500, w: 300, h: 200 }, 0.25, { grid: true });
     const bpFull = s.blueprint({ x: 80, y: 500, w: 300, h: 200 }, 1.0, { material: "paper", elevation: 1.2, hero: true });
@@ -262,10 +274,11 @@ test("type.js, form.js and cyan drafting primitives (blueprint, pixel wash famil
     }, { x: 0, y: 0, w: 100, h: 100 }, { x: 960, y: 120, w: 180, h: 180 }, { draft: true });
     const detailPx = Array.from(ctx.getImageData(1050, 210, 1, 1).data);
 
-    return { hasCjkShift, tMetrics, oMetrics, bpEarly, bpFull, f1, f2, f3, f4, pm, pd, ps, detailPx };
+    return { hasCjkShift, tMetrics, oMetrics, oRestCentered, bpEarly, bpFull, f1, f2, f3, f4, pm, pd, ps, detailPx };
   })()`);
   assert.deepEqual(errors, []);
   assert.equal(out.hasCjkShift, true);
+  assert.equal(out.oRestCentered, true);
   assert.ok(out.tMetrics.w > 100 && out.oMetrics.value > 70);
   assert.ok(out.bpEarly.lineU > 0.3 && out.bpEarly.bodyU === 0);
   assert.ok(out.bpFull.bodyU > 0.99);
