@@ -1,18 +1,18 @@
 ---
 name: oil-video
-description: 用水湖蓝（HUMAN3.0）工作室风格制作软件、AI 工具、产品发布片、概念演绎与工作流演示。纯白无影棚展台、#00C4FF 水湖蓝高亮、工程虚线锚点、轻量化白/炭黑界面微交互、3D 弹簧侧倾、连续空间穿镜运镜与 24 列硬边像素洗，输出带声 60 fps 成片。
+description: 用白盒子（原水湖蓝 / HUMAN3.0）工作室风格制作软件、AI 工具、产品发布片、概念演绎与工作流演示。纯白通透无影棚展台、#00C4FF 高亮、工程虚线锚点、轻阴影白/炭黑界面微交互、3D 弹簧侧倾、原生 tl.scene()+s.scenes() 物理推滑/景深穿镜与 24 列硬边像素洗，输出干净克制的带声 60 fps 成片。
 ---
 
-# Oil Video · 水湖蓝（HUMAN3.0 工作室工作流）
+# Oil Video · 白盒子（原水湖蓝 / HUMAN3.0 工作室工作流）
 
 ## 1. 这套风格是什么感觉
 
-默认采用 **HUMAN3.0 水湖蓝**：在带极缓明度梯度的**纯白无影棚展台**上，墨黑主字讲清动作，`#00C4FF` 水湖蓝高亮块与实心角点标记焦点与反馈（支持 `--theme` 与全片品牌色换色）；工程细虚线参考线（`draft`）建立空间坐标，轻量化白窗与炭黑画布承接精炼微交互，离轴 3D 弹簧相机在平正稳读与有动机的侧倾特写间交替呼吸，跨大场用 **24 列 1-bit 硬边像素洗**与连续空间穿镜转场，配清脆操作音与四段情绪弧线音乐。
+默认采用 **白盒子（原水湖蓝 / HUMAN3.0）**：在极高明度通透的**纯白无影棚展台**上，墨黑主字讲清动作，`#00C4FF` 高亮块与实心角点标记焦点与反馈（支持 `--theme` 与全片品牌色换色）；工程细虚线参考线（`draft`）建立空间坐标，轻阴影白窗与炭黑画布靠锐利轮廓与极轻贴合接触影立住（不拖灰黑投影雾），离轴 3D 弹簧相机在平正稳读与有动机的侧倾特写间交替呼吸，跨大场首选原生 **`tl.scene()` + `s.scenes()` 物理推滑/景深穿镜、共享元素接力与 24 列 1-bit 硬边像素洗**，配留白克制的清脆物理触点音。
 
-在守住水湖蓝原风格灵魂的同时，全片默认叠加工作室成片管线：
-- **成片层 `finish.js`**：按帧号与像素哈希确定的胶片微颗粒、8-bit 去色带三角抖动、克制高光微光晕与极轻暗角/色差，彻底消除纯矢量塑料感；
+在守住白盒子通透轻盈灵魂的同时，全片默认叠加工作室成片管线：
+- **成片层 `finish.js`**：极克制微颗粒（`grain: 0.008–0.010`）、8-bit 去色带三角抖动、零暗角或极轻暗角（`vignette: 0` 或 `≤ 0.008`）与轻高光微光晕，保留微胶片质感同时维持纯白底幕透亮不发脏；
 - **物理相机 `camera.js`**：持续不可通约微动（`drift`）、关键帧速度穿越（`through: true`）、焦段与放大分离（`focal`）和光圈散景（`depthBlur`）；
-- **声音弧线 `music.mjs`**：起 → 推 → 落 → 收四段能量推进、英雄拍前 0.3–0.5 秒骤停留白（`breath`）与清脆操作音/重量级落地音。
+- **声音留白与克制配乐 `music.mjs`**：软件演示允许纯干拟音留白（线性峰值 `-11 dBTP`），需要底衬配乐时首选白盒子极简预设 `whitebox-minimal`（稀疏温暖脉冲、无密集碎鼓与高频抢戏弹拨，`energy: 0.25–0.32, gain: -14..-12`），每拍只留 1–2 个与动作强绑定的干脆触点音。
 
 ### 核心创作边界（精品产品片 vs 廉价后台录屏）
 
@@ -35,8 +35,9 @@ description: 用水湖蓝（HUMAN3.0）工作室风格制作软件、AI 工具�
 1. **视觉资产与分层清单（主角一致性）**
    - 优先采集真实 Logo、产品截图、操作录屏或用 Nano Banana 生成高保真主视觉并拆出**背景补底层 + 前景抠像层**（用于 `layeredParallax` 文字夹层），编号 `A01 / A02` 放进 `assets/`，参考资料编号 `R01 / R02`。
    - 锁定全片主角造型、品牌色板与「展示字 + 功能字」字体配对，禁止使用与题材无关的占位截图或伪造商标。
-2. **连续空间穿镜锚点**
-   - 明确写清相邻镜头的物理接续点：**上一镜的哪一个坐标对象**（一颗点阵圆点、一个输入框发送键、一扇软件窗口边缘、或一张卡片反光点）经 `portalZoom` / `rippleMask` / `match cut` 直接展开成为下一镜入口，消除生硬 PPT 翻页。
+2. **连续空间穿镜与原生切场锚点**
+   - 白盒子跨大场首选引擎原生 **`tl.scene(t, name, { direction: "in" | "left" | "up", duration })` + `s.scenes(state, views)`** 物理推滑与景深推进、**共享元素接力**（`morphRect / moveContainer / expandToBleed`）与 **24 列像素洗**（`tl.scene(t, name, { wash: true, duration })`），**严禁单 scene 里靠手写 `if (t < ...)` 硬切或粗暴叠化替代转场**。
+   - 若使用 `portalZoom`，必须对准真实画框/窗口实体推进，不要把单颗小矢量圆点硬放大成占半屏的粗糙圆环。
 3. **BPM 拍点与骤停留白点**
    - 定好全片 BPM（如 `114 / 116 / 120`）与四段情绪弧线（起 → 推 → 落 → 收）。
    - 标明全片最重英雄拍的时间点，在其前留出 **0.3–0.5 秒骤停留白**（`tl.beat(t, "breath")` 或短抽空），让重音冲击与视觉爆发严丝合缝。
@@ -62,8 +63,8 @@ node scripts/serve.mjs /tmp/film --watch
 OilVideo.mount({
   tl, ratio, accent: "#5431BA", background: "#FFF6E9",
   ink: "#1B1430", darkSurface: "#27163A",
-  finish: { grain: 0.014, halation: 0.07, vignette: 0.02, aberration: 0.3, look: "cyan" },
-  bgm: { preset: "editorial-groove", bpm: 116, energy: 0.55, gain: -6, duck: true },
+  finish: { grain: 0.009, halation: 0.04, vignette: 0, aberration: 0.2, look: "cyan" },
+  bgm: { preset: "whitebox-minimal", bpm: 98, energy: 0.28, gain: -12, duck: true },
   draw,
 });
 ```
@@ -145,8 +146,8 @@ const drag = s.atoms.dampedDrag(t, { w: 1280, h: 720 }, { w: 420, h: 760 }, {
 
 ### 5.1 成片层、灯光与物理相机
 
-- **成片层 `finish`**：`mount({ finish: { grain: 0.014, halation: 0.07, vignette: 0.02, aberration: 0.3, look: "cyan" } })`；排错可用 `?finish=off` 或 `--finish off` 临时关闭。
-- **2D 受光与表面 `light.js`**：`s.backdrop({ base: s.white, intensity: 0.96 })` 无影棚微梯度底幕；`s.surface(rect, { elevation, material: "paper" | "frostedGlass" | "brushedMetal" | "ink", hero })` 定向双层接触影与受光高光边。
+- **成片层 `finish`**：`mount({ finish: { grain: 0.009, halation: 0.04, vignette: 0, aberration: 0.2, look: "cyan" } })`（白盒子默认 `vignette: 0` 或 `≤ 0.008`、`grain: 0.008–0.010`）；排错可用 `?finish=off` 或 `--finish off` 临时关闭。
+- **2D 受光与表面 `light.js`**：`s.backdrop({ base: s.white, intensity: 0.92 })` 极高明度纯白无影棚底幕；`s.surface(rect, { elevation, material: "paper" | "frostedGlass" | "brushedMetal" | "ink", hero })` 轻盈贴合接触影与锐利轮廓（不拖厚重灰黑弥散雾）。
 - **物理相机 `timeline.js` + `camera.js`**：
   - `tl.springCamera({ freq: 3.85, damping: 0.84, depthBlur: 1.6, drift: 0.55 })`
   - `tl.focus(t, { x, y, zoom, yaw, pitch, roll, focal }, { through: true, sound })`
@@ -170,12 +171,14 @@ const drag = s.atoms.dampedDrag(t, { w: 1280, h: 720 }, { w: 420, h: 760 }, {
 
 ---
 
-## 6. 声音弧线与响度规范
+## 6. 声音克制、留白与响度规范
 
-- **四段戏剧弧线**：起（稀疏清脆触点）→ 推（密度与频段渐开、速度峰气流）→ 落（英雄拍前 0.3–0.5 秒 `breath` 骤停留白 + 重音落地）→ 收（`hold` 长尾收束）。
-- **两套声源**：默认程序化 `tl.sound(...)`（`key / click / bump / tone / glide / sheet / sheen / slide`，保留 6–8 kHz 清脆瞬态，大调/五声音阶）；需要实录纸张或物理开关质感时叠加 CC0 采样 `tl.tap / tl.cue`。
-- **配乐与避让**：`mount({ bgm: { preset: "editorial-groove" | "clean-pluck" | "kinetic-beat" | "aurora-pulse", bpm, energy, gain: -6, duck: true } })` 配合 `tl.beat(t, "burst" | "breath" | "hold", accentTime)`。
-- **响度分流**：无旁白/配乐的纯拟音片走线性峰值归一化约 `-11 dBTP`（`normalization.mode !== "dynamic"`）；带配乐或旁白走两遍 `loudnorm` 达 `-16 ± 0.5 LUFS`、真峰 `≤ -1.5 dBTP`。
+- **白盒子声音克制纪律**：优先干净留白与少量干脆清脆的物理触点音——**每拍仅放 1–2 个与真实动作强绑定的触点音**（`click / key / bump` 与转场轻气声 `sheet`），**去掉冗余 `tone` 和弦与高频 `sheen` 堆砌**，绝不让软件演示片「咋咋呼呼」。
+- **纯干拟音 vs 极简配乐**：
+  - 不需要配乐的软件演示直接不传 `bgm`（纯干拟音留白，走线性峰值归一化约 `-11 dBTP`，`normalization.mode !== "dynamic"`）；
+  - 需要轻氛围托底时首选白盒子极简预设 `whitebox-minimal`（稀疏温暖脉冲、无密集碎鼓与高频抢戏弹拨）：`mount({ bgm: { preset: "whitebox-minimal", bpm: 98, energy: 0.28, gain: -12, duck: true } })`，配合 `tl.beat(t, "burst" | "breath" | "hold", accentTime)`；强情绪片再按需选用 `"editorial-groove" | "clean-pluck" | "kinetic-beat" | "aurora-pulse"`。
+- **两套声源**：默认程序化 `tl.sound(...)`（`key / click / bump / glide / sheet / slide`，保留 6–8 kHz 清脆瞬态）；需要实录纸张或物理开关质感时叠加 CC0 采样 `tl.tap / tl.cue`。
+- **响度分流**：无旁白/配乐的纯拟音片走线性峰值归一化约 `-11 dBTP`；带配乐或旁白走两遍 `loudnorm` 达 `-16 ± 0.5 LUFS`、真峰 `≤ -1.5 dBTP`。
 
 ---
 

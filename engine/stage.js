@@ -98,7 +98,7 @@
       if (type) {
         const sx = Math.hypot(m.a, m.b), sy = Math.hypot(m.c, m.d);
         if (sx < .88 * sy) bounds.warn("compressed text: " + label);
-        if (Math.min(sx, sy) < .7) bounds.warn("small text: " + label);
+        if (!transit && Math.min(sx, sy) < .7) bounds.warn("small text: " + label);
       }
       if (!inspecting || bleed || transit) return;
       const centerX = m.a * (x + w / 2) + m.c * (y + h / 2) + m.e - area.x;
@@ -660,9 +660,13 @@
       const draw = (name) => views[name](api, state.time, state, c, width, height);
       const { name, previous, slide, depth } = state.scene();
       if (depth != null) {
-        const fade = OilVideo.smoothstep(depth / 0.4);
+        // Overlap outgoing and incoming opacity so transitions never flash white or drop abruptly.
+        const outFade = OilVideo.smoothstep((depth - 0.08) / 0.5);
+        const inFade = OilVideo.smoothstep(depth / 0.52);
+        const outScale = 1 + 0.06 * OilVideo.smoothstep(depth / 0.58);
+        const inScale = 0.92 + 0.08 * OilVideo.springStep(depth, 11.5, 0.76);
         function plane(key, scale, opacity) {
-          if (!opacity) return;
+          if (opacity <= 0.001) return;
           c.save();
           c.globalAlpha *= opacity;
           c.translate(width / 2, height / 2);
@@ -671,9 +675,10 @@
           draw(key);
           c.restore();
         }
-        plane(previous, 1 + 0.08 * fade, 1 - fade);
-        plane(name, 0.9 + 0.1 * OilVideo.springStep(depth, 12, 0.7), fade);
-        return;
+        return transitLayer(() => {
+          plane(previous, outScale, 1 - outFade);
+          plane(name, inScale, inFade);
+        });
       }
       if (!slide) return draw(name);
       function layer(key, v) {
@@ -685,10 +690,16 @@
         draw(key);
         c.restore();
       }
-      inspecting = false;
-      layer(previous, -slide.u);
-      layer(name, 1 - slide.u);
-      inspecting = true;
+      return transitLayer(() => {
+        const prevInspecting = inspecting;
+        inspecting = false;
+        try {
+          layer(previous, -slide.u);
+          layer(name, 1 - slide.u);
+        } finally {
+          inspecting = prevInspecting;
+        }
+      });
     }
     function pixelWash(u, W, H, color = accent, opts) {
       const grid = OilVideo.washGrid(u, W, H, color, opts);
@@ -1419,7 +1430,10 @@
       return { x: projected.x * tl.width / W, y: projected.y * tl.height / H };
     }) : tl.audit;
     window.washColor = (time) => {
-      const wash = tl.at(time).washes.find((w) => (w.reverse ? w.u : 1 - w.u) <= 0.02);
+      const wash = tl.at(time).washes.find((w) => {
+        if ((w.reverse ? w.u : 1 - w.u) <= 0.02) return true;
+        return OilVideo.washGrid?.(w.u, W, H, w.color ?? accent ?? "#00C4FF", w)?.coverage >= 0.999;
+      });
       return wash && (wash.color ?? accent ?? "#00C4FF");
     };
     window.duration = tl.duration;

@@ -357,3 +357,34 @@ test("s.atoms unordered frame seeks via OilVideo.mount reproduce every RGBA byte
   assert.equal(res.mismatches, 0, "all s.atoms primitives must be byte-exact across unordered seeks");
   assert.equal(res.hasHero, true);
 });
+
+test("portalZoom incomingScale avoids small-text warnings, rippleMask defaults to smooth, promptBar supports custom attachment.draw", () => {
+  // 1. portalZoom incomingScale stays >= 0.72 across entire transition & derives moderate zoom for window rects
+  const winAnchor = { x: 420, y: 240, w: 640, h: 480 };
+  const pzAuto = O.atoms.portalZoom(0.5, winAnchor, { start: 0, duration: 1, viewport: { x: 0, y: 0, w: 1920, h: 1080 } });
+  assert.ok(pzAuto.incomingScale >= 0.72, `incomingScale=${pzAuto.incomingScale}`);
+  const pzEnd = O.atoms.portalZoom(1.0, winAnchor, { start: 0, duration: 1, viewport: { x: 0, y: 0, w: 1920, h: 1080 } });
+  assert.ok(pzEnd.zoom >= 2 && pzEnd.zoom <= 8, `window rect toZoom should be moderate, got ${pzEnd.zoom}`);
+
+  // 2. rippleMask defaults to micro-friendly smooth curve (not abrupt snap)
+  const stub = {
+    canvas: { width: 1920, height: 1080 },
+    save() {}, restore() {}, beginPath() {}, arc() {}, clip() {}, stroke() {},
+  };
+  const rm = O.atoms.rippleMask(stub, { x: 500, y: 500 }, 0.2, null, null, { maxRadius: 400 });
+  assert.ok(rm.shaped < 0.15, `expected smooth ripple curve at u=0.2 (<0.15), got ${rm.shaped}`);
+
+  // 3. promptBar invokes custom attachment.draw callback when provided
+  let drewRect = null;
+  const pStub = {
+    save() {}, restore() {}, beginPath() {}, roundRect() {}, rect() {}, clip() {},
+    fill() {}, stroke() {}, fillRect() {}, strokeRect() {}, fillText() {}, arc() {},
+    moveTo() {}, lineTo() {}, translate() {}, scale() {},
+    measureText: () => ({ width: 80 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+  };
+  O.atoms.promptBar(pStub, { x: 100, y: 100, w: 600, h: 100, r: 24 }, {
+    text: "测试", t: 0.5, attachment: { pop: 1, draw: (_ctx, r) => { drewRect = r; } },
+  });
+  assert.ok(drewRect && drewRect.w > 20 && drewRect.h > 20, "attachment.draw must receive chip rect");
+});

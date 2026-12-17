@@ -324,3 +324,43 @@ test("init.mjs 6s 4-shot no-widget scaffold and check.json studio guard metrics"
   assert.ok(badCheck.studio.focus.unregisteredContainerFrames > 0);
   assert.ok(badCheck.studio.warnings.length >= 3);
 });
+
+test("whitebox defaults: crisp light shadows, bright backdrop, zero-warning s.scenes depth/slide transit", () => {
+  // Lightened cyan finish & material shadow bounds
+  assert.ok(O.finish.STYLE_DEFAULTS.cyan.vignette <= 0.008);
+  assert.ok(O.finish.STYLE_DEFAULTS.cyan.grain <= 0.01);
+  assert.ok(O.light.MATERIALS.paper.castAlpha <= 0.06);
+  assert.ok(O.light.MATERIALS.ink.castAlpha <= 0.1);
+  assert.ok(O.light.MATERIALS.ink.contactAlpha <= 0.12);
+
+  // s.scenes() depth & slide wrap in s.transit() so edge/scale transitions don't emit false warnings
+  const warnings = [];
+  let curScale = 1;
+  const makeCtx = () => {
+    const stack = [1];
+    return {
+      globalAlpha: 1,
+      save() { stack.push(curScale); },
+      restore() { curScale = stack.pop() ?? 1; },
+      translate() {},
+      scale(x) { curScale *= x; },
+      beginPath() {},
+      rect() {},
+      clip() {},
+      measureText: () => ({ width: 120 }),
+      fillText() {},
+      getTransform() {
+        const sc = curScale;
+        return { a: sc, b: 0, c: 0, d: sc, e: 0, f: 0, inverse() { return { multiply: m => m }; } };
+      },
+    };
+  };
+  const s = O.stage(makeCtx(), "#00C4FF", { width: 1920, height: 1080, warn: m => warnings.push(m) }, 1920, 1080);
+  const views = {
+    a: (st) => st.text("EdgeTitle", 10, 10, 48),
+    b: (st) => st.text("Incoming", 10, 10, 48),
+  };
+  s.scenes({ time: 1.1, scene: () => ({ name: "b", previous: "a", depth: 0.25 }) }, views);
+  s.scenes({ time: 2.1, scene: () => ({ name: "b", previous: "a", slide: { dx: 1920, dy: 0, u: 0.5 } }) }, views);
+  assert.deepEqual(warnings, [], `expected zero transition warnings, got: ${warnings}`);
+});

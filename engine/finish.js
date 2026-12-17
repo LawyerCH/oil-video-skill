@@ -62,11 +62,11 @@
 
   const STYLE_DEFAULTS = Object.freeze({
     cyan: Object.freeze({
-      grain: 0.015,
-      halation: 0.075,
-      halationThreshold: 0.84,
-      vignette: 0.02,
-      aberration: 0.35,
+      grain: 0.009,
+      halation: 0.04,
+      halationThreshold: 0.88,
+      vignette: 0.004,
+      aberration: 0.2,
       dither: 1,
       look: "cyan",
     }),

@@ -53,47 +53,47 @@
   const MATERIALS = Object.freeze({
     paper: Object.freeze({
       fill: "#FFFFFF",
-      litShift: 0.045,
-      shadeShift: 0.045,
+      litShift: 0.03,
+      shadeShift: 0.02,
       specAlpha: 0.92,
-      backAlpha: 0.14,
-      contactAlpha: 0.12,
-      castAlpha: 0.11,
+      backAlpha: 0.09,
+      contactAlpha: 0.05,
+      castAlpha: 0.045,
       sheen: 0,
       blur: 0,
     }),
     frostedGlass: Object.freeze({
       fill: "#F6F9FC",
       fillAlpha: 0.72,
-      litShift: 0.08,
-      shadeShift: 0.03,
+      litShift: 0.07,
+      shadeShift: 0.02,
       specAlpha: 0.95,
-      backAlpha: 0.16,
-      contactAlpha: 0.09,
-      castAlpha: 0.12,
-      sheen: 0.22,
+      backAlpha: 0.11,
+      contactAlpha: 0.05,
+      castAlpha: 0.05,
+      sheen: 0.2,
       blur: 14,
     }),
     brushedMetal: Object.freeze({
       fill: "#E8ECF1",
-      litShift: 0.14,
-      shadeShift: 0.12,
-      specAlpha: 0.98,
-      backAlpha: 0.26,
-      contactAlpha: 0.17,
-      castAlpha: 0.15,
-      sheen: 0.34,
+      litShift: 0.12,
+      shadeShift: 0.09,
+      specAlpha: 0.96,
+      backAlpha: 0.16,
+      contactAlpha: 0.08,
+      castAlpha: 0.07,
+      sheen: 0.3,
       blur: 0,
     }),
     ink: Object.freeze({
       fill: "#14171C",
-      litShift: 0.075,
-      shadeShift: 0.04,
-      specAlpha: 0.32,
-      backAlpha: 0.36,
-      contactAlpha: 0.28,
-      castAlpha: 0.24,
-      sheen: 0.08,
+      litShift: 0.06,
+      shadeShift: 0.03,
+      specAlpha: 0.28,
+      backAlpha: 0.18,
+      contactAlpha: 0.1,
+      castAlpha: 0.075,
+      sheen: 0.06,
       blur: 0,
     }),
   });
@@ -111,14 +111,14 @@
     return {
       dir: rig.dir,
       contact: {
-        dx: sx * (1.8 + elev * 2.4),
-        dy: sy * (1.8 + elev * 2.4) + 0.8 * elev,
-        blur: 1.5 + elev * (2.6 + rig.softness * 2),
+        dx: sx * (1.0 + elev * 1.4),
+        dy: sy * (1.0 + elev * 1.4) + 0.6 * elev,
+        blur: 1.2 + elev * (1.6 + rig.softness * 1.4),
       },
       cast: {
-        dx: sx * (8 + elev * 15),
-        dy: sy * (8 + elev * 15) + 4 * elev,
-        blur: 12 + elev * (22 + rig.softness * 26),
+        dx: sx * (3.5 + elev * 7.5),
+        dy: sy * (3.5 + elev * 7.5) + 2.5 * elev,
+        blur: 6 + elev * (10 + rig.softness * 12),
       },
     };
   }
@@ -136,13 +136,13 @@
     const k = Math.max(0, Math.min(2, intensity));
     const litRgb = dark
       ? mixRgb(baseRgb, rig.rgb, 0.08 * k)
-      : mixRgb(baseRgb, rig.rgb, 0.25 * k);
+      : mixRgb(baseRgb, [255, 255, 255], 0.35 * k);
     const midRgb = dark
       ? mixRgb(baseRgb, [0, 0, 0], 0.14 * k)
-      : mixRgb(baseRgb, rig.ambientRgb, 0.28 * k);
+      : mixRgb(baseRgb, rig.ambientRgb, 0.06 * k);
     const deepRgb = dark
       ? mixRgb(baseRgb, [0, 0, 0], 0.34 * k)
-      : mixRgb(baseRgb, mixRgb(rig.ambientRgb, rig.shadowRgb, 0.12), 0.42 * k);
+      : mixRgb(baseRgb, rig.ambientRgb, 0.16 * k);
 
     const x0 = -bleed, y0 = -bleed, w = W + 2 * bleed, h = H + 2 * bleed;
     ctx.save();
@@ -163,9 +163,9 @@
     const poolX = W * (0.5 + lx * 0.42);
     const poolY = H * (0.5 + ly * 0.42);
     const pool = ctx.createRadialGradient(poolX, poolY, 0, poolX, poolY, Math.max(W, H) * 0.92);
-    pool.addColorStop(0, rgba(rig.rgb, (dark ? 0.08 : 0.35) * k));
+    pool.addColorStop(0, rgba(rig.rgb, (dark ? 0.08 : 0.18) * k));
     pool.addColorStop(0.6, rgba(rig.rgb, 0));
-    pool.addColorStop(1, rgba(rig.shadowRgb, (dark ? 0.18 : 0.03) * k));
+    pool.addColorStop(1, rgba(rig.shadowRgb, (dark ? 0.18 : 0.006) * k));
     ctx.fillStyle = pool;
     ctx.fillRect(x0, y0, w, h);
     ctx.restore();
@@ -192,20 +192,25 @@
     const shape = new Path2D();
     shape.roundRect(x, y, w, h, radius);
 
-    // 1. Directional dual-layer shadow (cast soft shadow + tight grounded contact shadow).
+    // 1. Directional dual-layer shadow (crisp tight contact shadow + restrained cast lift).
     if (elevation > 0.01 && opts.shadow !== false) {
-      const inset = Math.min(w * 0.15, h * 0.15, 6 + elevation * 3);
+      const customShadow = opts.shadow && typeof opts.shadow === "object" ? opts.shadow : null;
+      const shadowScale = typeof opts.shadow === "number" ? Math.max(0, opts.shadow) : 1;
+      const inset = Math.min(w * 0.15, h * 0.15, 5 + elevation * 2.5);
       const inner = new Path2D();
       inner.roundRect(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(0, radius - inset));
-      const castOpacity = Math.min(0.42, mat.castAlpha * (0.65 + 0.32 * elevation));
-      const contactOpacity = Math.min(0.45, mat.contactAlpha * (0.75 + 0.18 * elevation));
+      const baseCast = Number.isFinite(customShadow?.castAlpha) ? customShadow.castAlpha : mat.castAlpha;
+      const baseContact = Number.isFinite(customShadow?.contactAlpha) ? customShadow.contactAlpha : mat.contactAlpha;
+      const castOpacity = Math.min(0.36, baseCast * shadowScale * (0.62 + 0.3 * elevation));
+      const contactOpacity = Math.min(0.38, baseContact * shadowScale * (0.72 + 0.16 * elevation));
+      const castBlur = Number.isFinite(customShadow?.blur) ? customShadow.blur : shadow.cast.blur;
 
       ctx.save();
       ctx.fillStyle = rgba(fillRgb, mat.fillAlpha ?? 1);
       ctx.shadowColor = rgba(rig.shadowRgb, castOpacity);
       ctx.shadowOffsetX = shadow.cast.dx * scale;
       ctx.shadowOffsetY = shadow.cast.dy * scale;
-      ctx.shadowBlur = shadow.cast.blur * scale;
+      ctx.shadowBlur = castBlur * scale;
       ctx.fill(inner);
       ctx.restore();
 

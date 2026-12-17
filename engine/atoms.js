@@ -77,19 +77,25 @@
     duration = 1,
     direction = "in",
     fromZoom = 1,
-    toZoom = 18,
+    toZoom = null,
     viewport = { x: 0, y: 0, w: 1920, h: 1080 },
     center = null,
     curve = "whip",
     handover = 0.62,
     handoverBand = 0.24,
+    incomingMinScale = 0.78,
     maxBlur = 1,
     roll = 0,
   } = {}) {
     if (!Number.isFinite(t) || !Number.isFinite(start) || !(duration > 0)) {
       throw RangeError("invalid portalZoom timing");
     }
-    if (!(fromZoom > 0) || !(toZoom > 0) || !Number.isFinite(fromZoom) || !Number.isFinite(toZoom)) {
+    const resolvedToZoom = toZoom == null
+      ? (Number.isFinite(anchor?.w) && Number.isFinite(anchor?.h) && anchor.w >= 40 && anchor.h >= 40
+        ? Math.max(1.8, Math.min(8, Math.max(viewport.w / anchor.w, viewport.h / anchor.h)))
+        : 10)
+      : toZoom;
+    if (!(fromZoom > 0) || !(resolvedToZoom > 0) || !Number.isFinite(fromZoom) || !Number.isFinite(resolvedToZoom)) {
       throw RangeError("invalid portalZoom zoom bounds");
     }
     if (direction !== "in" && direction !== "out") {
@@ -101,8 +107,8 @@
     const curveFn = resolveCurve(curve, "whip");
 
     const rawU = clamp01((t - start) / duration);
-    const zStart = direction === "in" ? fromZoom : toZoom;
-    const zEnd = direction === "in" ? toZoom : fromZoom;
+    const zStart = direction === "in" ? fromZoom : resolvedToZoom;
+    const zEnd = direction === "in" ? resolvedToZoom : fromZoom;
     const logSpan = Math.log(zEnd / zStart);
 
     const p = curveFn(rawU);
@@ -136,10 +142,11 @@
     const outAlpha = 1 - blend;
     const inAlpha = blend;
 
-    const zRatio = Math.max(fromZoom, toZoom) / Math.min(fromZoom, toZoom);
+    // Keep incomingScale >= 0.72 so incoming frames settle crisply without triggering small-text warnings.
+    const minInScale = Number.isFinite(incomingMinScale) ? Math.max(0.72, Math.min(0.98, incomingMinScale)) : 0.78;
     const incomingScale = direction === "in"
-      ? clamp01(zoom / Math.max(1e-6, zEnd))
-      : Math.min(zRatio, zoom / Math.max(1e-6, zEnd));
+      ? lerp(minInScale, 1, blend)
+      : lerp(1, 1 / minInScale, 1 - blend);
 
     const rad = (rollDeg * Math.PI) / 180;
     const cosR = Math.cos(rad);
@@ -153,9 +160,9 @@
     }
 
     function applyIncoming(ctx) {
-      const s = Math.max(1e-4, incomingScale);
+      const s = Math.max(0.72, incomingScale);
       ctx.translate(cx, cy);
-      if (rad) ctx.rotate(rad * 0.5);
+      if (rad) ctx.rotate(rad * 0.35 * (1 - blend));
       ctx.scale(s, s);
       ctx.translate(-cx, -cy);
     }
@@ -336,9 +343,9 @@
       c.beginPath();
       c.roundRect(cell.x, cell.y, cell.w, cell.h, cell.r);
       c.save();
-      c.shadowColor = dark ? "rgba(0,0,0,0.42)" : "rgba(12,18,28,0.12)";
-      c.shadowBlur = (10 + 14 * Math.max(0, cell.z + 0.5)) * morph;
-      c.shadowOffsetY = (4 + 8 * Math.max(0, cell.z + 0.5)) * morph;
+      c.shadowColor = dark ? "rgba(0,0,0,0.28)" : "rgba(12,18,28,0.06)";
+      c.shadowBlur = (6 + 9 * Math.max(0, cell.z + 0.5)) * morph;
+      c.shadowOffsetY = (2.5 + 4.5 * Math.max(0, cell.z + 0.5)) * morph;
       c.fillStyle = cardFill;
       c.fill();
       c.restore();
@@ -541,7 +548,7 @@
     bounds = null,
     maxRadius = null,
     minRadius = 0,
-    curve = "snap",
+    curve = "smooth",
     ringColor = "#00C4FF",
     ringWidth = 4,
     ringGlow = 14,
@@ -562,7 +569,7 @@
     const startR = Math.max(0, Number.isFinite(minRadius) ? minRadius : 0);
 
     const u = clamp01(progress);
-    const shaped = resolveCurve(curve, "snap")(u);
+    const shaped = resolveCurve(curve, "smooth")(u);
     const radius = lerp(startR, endR, shaped);
 
     if (u <= 0) {
@@ -710,9 +717,9 @@
       c.save();
       c.beginPath();
       c.roundRect(rect.x, rect.y, rect.w, rect.h, r);
-      c.shadowColor = "rgba(10,14,22,0.16)";
-      c.shadowBlur = 28 + 14 * flipEnergy;
-      c.shadowOffsetY = 12 + 6 * flipEnergy;
+      c.shadowColor = "rgba(10,14,22,0.08)";
+      c.shadowBlur = 16 + 8 * flipEnergy;
+      c.shadowOffsetY = 6 + 4 * flipEnergy;
       c.fillStyle = "rgba(255,255,255,0.01)";
       c.fill();
       c.restore();
@@ -920,13 +927,15 @@
     const btnCy = rect.y + rect.h * 0.5;
 
     c.save();
-    // Base elevated container.
+    // Base elevated container (crisp, airy contact lift without dark smog).
     c.save();
     c.beginPath();
     c.roundRect(rect.x, rect.y, rect.w, rect.h, r);
-    c.shadowColor = dark ? "rgba(0,0,0,0.46)" : "rgba(12,18,28,0.11)";
-    c.shadowBlur = dark ? 34 : 26;
-    c.shadowOffsetY = dark ? 14 : 10;
+    if (theme.shadow !== false) {
+      c.shadowColor = dark ? "rgba(10,14,22,0.14)" : "rgba(12,18,28,0.065)";
+      c.shadowBlur = dark ? 16 : 14;
+      c.shadowOffsetY = dark ? 6 : 5;
+    }
     c.fillStyle = surface;
     c.fill();
     c.restore();
@@ -989,7 +998,9 @@
         c.beginPath();
         c.roundRect(chipX, chipY, chipW, chipH, chipR);
         c.clip();
-        if (att.image && (att.image.naturalWidth || att.image.width)) {
+        if (typeof att.draw === "function") {
+          att.draw(c, { x: chipX, y: chipY, w: chipW, h: chipH, r: chipR });
+        } else if (att.image && (att.image.naturalWidth || att.image.width)) {
           const iw = att.image.naturalWidth || att.image.width;
           const ih = att.image.naturalHeight || att.image.height;
           const sc = Math.max(chipW / iw, chipH / ih);

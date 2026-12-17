@@ -341,3 +341,17 @@ test("mixAudio returns audio arc summary for check.json and meets -16 LUFS / <=-
   assert.ok(res.master.truePeak <= -1.5, `truePeak=${res.master.truePeak}`);
   assert.ok(Math.abs(res.master.lufs + 16) <= 1.2, `lufs=${res.master.lufs}`);
 });
+
+test("whitebox-minimal preset is calm, sparse, drum-clutter-free and seamless", () => {
+  assert.ok(Object.hasOwn(presets, "whitebox-minimal"), "whitebox-minimal preset must exist");
+  const wbScore = compileScore({ duration: 16, bgm: { preset: "whitebox-minimal", energy: 0.28 }, events: [] });
+  const pluckScore = compileScore({ duration: 16, bgm: { preset: "clean-pluck", energy: 0.58 }, events: [] });
+  assert.equal(wbScore.events.filter((e) => e.track === "snare" || e.track === "hats").length, 0,
+    "whitebox-minimal must avoid busy snare/hi-hat chatter");
+  assert.ok(wbScore.events.length < pluckScore.events.length * 0.55,
+    `whitebox-minimal should be much sparser than clean-pluck (${wbScore.events.length} vs ${pluckScore.events.length})`);
+  const wbLoop = compileScore({ duration: 12, loop: true, bgm: { preset: "whitebox-minimal", energy: 0.28 }, events: [] });
+  const { pcm, seam } = renderMusic(wbLoop);
+  assert.ok(pcm.every(Number.isFinite));
+  assert.ok(seam.every((s) => s.pass));
+});
