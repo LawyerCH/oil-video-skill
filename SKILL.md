@@ -1,219 +1,214 @@
 ---
 name: oil-video
-description: 用水湖蓝风格制作软件、AI 工具与知识内容的产品发布片、工作流演示与功能讲解。采集真实素材，审分镜，逐镜慢放验收，输出带声 60 fps 成片。
+description: 用水湖蓝工程制图风格导演并制作产品发布片、概念演绎与技术讲解。先回答导演六问定画面与景别，以无影棚受光白场、制图生长、局部微距、展示大字与单次水湖蓝爆发组织镜头，输出带声 60 fps 工作室级成片。
 ---
 
-# Oil Video · 水湖蓝
+# Oil Video · 水湖蓝（工程制图与单次蓝色爆发）
 
-默认采用 HUMAN3.0 水湖蓝。纯白展台上，墨黑字讲清动作，`#00C4FF` 标记焦点和反馈。
-离轴针孔相机配合操作，细虚线定位，白窗与炭黑画布承接连续流程，用清脆操作音交代结果。
-可参考 `examples/oil-ui-cyan/storyboard.md` 与 `film.js` 了解用法，再按实际内容安排结构。
+## 1. 这套风格是什么感觉
 
-风格子 Skill · [Aurora 深色极光](skills/oil-video-aurora/SKILL.md) 用 WebGL2 合成粒子与高光，共用分镜、审阅、慢放和音画导出。
+水湖蓝是**精密工程制图片**：在带极缓明度梯度的无影棚白场上，墨黑字与受光物理表面建立秩序，细虚线构造线与尺寸标注先按时间生长，再长出实体。全片 95% 的时间保持克制的黑白灰与纸面微颗粒，只在全片最重的**英雄拍**爆发一次大面积 `#00C4FF` 水湖蓝；其余时刻蓝色只是角点、游标或一个落点。
 
-[Three.js 3D 产品片](skills/oil-video-3d/SKILL.md) 支持离线建模、真实截图贴屏和绝对时间运镜。用 `node scripts/init.mjs /tmp/lens --style 3d` 起片，或查看 [IRIS 镜组拆解](skills/oil-video-3d/examples/iris/storyboard.md)。
+它**不是**「纯白背景放圆角卡片、光标反复点按钮变色打勾的后台截图录屏」。每一镜都要能单独截出来当海报——主角是一个数字、一个词、一个被放大的局部细节或一个抽象形态，而不是塞满 14px 小字的界面列表。
 
-[Prism 光谱显影](skills/oil-video-prism/SKILL.md) 用玻璃输入框、显影和同位对照展示一句指令带来的变化。用 `node scripts/init.mjs /tmp/prism --style prism` 起步，参考[水岸暮色](skills/oil-video-prism/examples/dusk/storyboard.md)。
+风格家族：
+- [Aurora 深色极光](skills/oil-video-aurora/SKILL.md)：大面积近黑与有方向性的体积光学，共用成片层、分镜、慢放与导出管线。
+- [Prism 光谱显影](skills/oil-video-prism/SKILL.md)：纸张纹理、玻璃折射与棱镜色散编辑设计（需要真实高质图像素材）。
+- [Three.js 3D 产品片](skills/oil-video-3d/SKILL.md)：以有体积的实体物件为主角的影棚级 3D 渲染。
 
-需要 Node 22、Chrome、FFmpeg 和 ffprobe。以下命令从仓库根目录运行，输出放在仓库外。
-引擎直接挂载 `OilVideo`，无需打包。新片可从空目录开始，也可先生成脚手架。
+运行环境需要 Node 22、Chrome、FFmpeg 与 ffprobe。命令从仓库根目录执行，中间产物与成片放在仓库外。
 
-## ① 收集素材并编号
+---
 
-先确认要讲清的核心信息、目标观众、画幅和时长。
-核对已有文件，优先使用真实 Logo、产品截图、网页画面、同位对照或操作录屏；给了网址时可先采真实内容与页面截图。
-把获准使用的原件放进项目 `assets/`，用 A01、A02 编号，参考资料用 R01、R02，记录来源、用途与裁切范围。
-缺少辅助画面时再用 AI 生图或生视频并标明来源；缺 Logo 就先用文字占位，不伪造商标。
-区分真实界面与流程演绎。只有确有前后关系的图才标改造前后。
-真实素材保留原有信息、字形和操作关系。容器、光影、色温和聚焦跟随当前场景。白场用细虚线和浅阴影定位，暗场用染色玻璃边和环境反光接住亮屏。优先调视窗曝光和周边压暗，保住界面里的高亮与小字。
+## 2. 导演流程（写任何 `film.js` 之前必须先回答）
 
-```sh
-node scripts/init.mjs /tmp/film --ratio 3:4 --accent '#00C4FF'
-```
+新建分镜 `storyboard.md` 时，开头必须先写清以下 **6 个导演问题**，全部答实后再列镜头清单与写代码：
 
-目标目录需为空。有字幕可加 `--srt /tmp/voice.srt`。脚手架会复制引擎，旧项目更新时核对本地版本。
+1. **一句话**：看完这支片，观众唯一记住的一句话是什么？（不是功能清单。）
+2. **一个画面（海报帧测试）**：如果全片只能留一帧当海报，是哪一帧？画面里只有哪一个主体？（如果答案是「一张仪表盘 / 列表卡」，重想。）
+3. **钩子（前 1.5 秒）**：前 1.5 秒发生什么视觉事件让人不划走？（禁止 Logo 淡入，禁止居中静态标题卡。）
+4. **英雄拍**：全片最重的一拍在第几秒？画面主体、相机运动、大面积水湖蓝与声音落点在这一拍各自做什么？
+5. **隐喻**：核心价值如果不靠界面截图，用什么非界面的几何/制图/粒子形态来表达？
+6. **收尾**：最后一个画面是哪一个物理或视觉动作的自然结果？（禁止「品牌名居中静止 2 秒」。）
 
-### 全片品牌色
-
-水湖蓝脚手架支持 `--accent '#5431BA' --background '#FFF6E9' --ink '#1B1430' --darkSurface '#27163A'`，需要固定反白色时加 `--onAccent '#FFFFFF'`。在已有项目中直接写进 `mount`，颜色用六位十六进制。
-
-```js
-OilVideo.mount({ tl, ratio, accent: "#5431BA", background: "#FFF6E9",
-  ink: "#1B1430", darkSurface: "#27163A", bgm: "clean-pluck", draw });
-```
-
-`background` 同时控制相机底色和亮面板，省略时保留白色渐变。深面板用 `s.darkSurface`，主字用 `s.ink`。按钮、徽章和 `cyanTag` 选中段共用 `s.onAccent`，按相对亮度为深底挑白字、亮底挑深墨字。自绘高亮也用这组颜色。显式 `onAccent` 优先，换色后检查小字对比度至少 4.5∶1。
-
-深窗上用 `s.accentOnDark` 画关键词、连线和进度。引擎会计入活跃行底光，按需提亮主色。亮面划选用 `s.selectedText(str, x, y, fills[i], maxWidth)` 画 42 px 正文，已选字随高亮边缘逐像素改为 `s.onAccent`，光标仍由 `selection.lock` 定位。
-`render.mjs --theme oil-ui` 将主题名传给项目的 `?theme=oil-ui`。主题表由各片定义，例如 `examples/oil-ui-cyan` 省略参数用水湖蓝，选 `oil-ui` 用米白与苔藓绿。保留原始截图中的产品配色。
-
-## ② 写 storyboard.md，打开白蓝审阅页
-
-开头写片名、秒数、画幅和帧率。镜号按时间递增，相邻镜共用同一切点。
-每镜写清素材编号、主视觉占比、构图、镜头运动（平正或侧倾时机）、交互触点、声音节点、过渡和落点。
-让上一镜的结果自然引出下一镜。制作 180–300 秒长片时，分镜蓝图建议逐镜包含「镜头内容 / 新增信息 / 转场衔接」三列，确保每镜都推进新信息，避免模块循环凑时长。先审素材、文案和分镜，再写动作代码。
-
-```md
-# 产品名 · 选择方向
-2.2s · 3:4 · 60fps
-
-## 素材
-A01 [真实三案](assets/A01.png) | 产品截图 | 比较首屏
-
-## 分镜
-### 01 | 0–2.2s | 选定方向
-A01 占宽八成。平正进入后推向分隔线，0.45 秒按住拖开，1.36 秒松手收柄。1.82 秒轻侧倾推近点击确认，双响后回稳。
-```
+起片与审阅命令：
 
 ```sh
+node scripts/init.mjs /tmp/film --ratio 16:9 --accent '#00C4FF'
 node scripts/review.mjs /tmp/film --out /tmp/proof/review.html
 node scripts/serve.mjs /tmp/film --watch
 ```
 
-打开离线 HTML 核对缩略图和时间段。视频素材与热更新用服务打印的本地地址，结束时关闭自己启动的服务。
+> 默认 `init.mjs` 生成 6 秒 4 景别无控件骨架（定场 → 微距 → 英雄大字 → 动作落点）。全片换色支持 `--accent`、`--background`、`--ink`、`--darkSurface`、`--onAccent`（六位十六进制），有字幕加 `--srt /tmp/voice.srt`。真实素材编号 `A01/A02` 存入 `assets/`，禁止放入与题材无关的占位截图。
 
-## ③ 逐镜编码、慢放直看、带声导出
+---
 
-动作时间和声音事件只在 `film.js` 定义。创建时间轴时登记事件，`draw(t)` 按绝对秒采样。
-等待 `assetsReady`，不要依赖上次绘制、墙钟或随机数。快门会在一帧内多次请求不同时间。
-以 60 fps 为主时钟。3:4 用 1152×1536，9:16 用 1080×1920，16:9 用 1920×1080。
-按目标宽高布局。相机焦点、光标热点和按钮共用同一坐标变换，检查倾斜后的四角与文字安全区。
+## 3. 镜头语法与景别跳跃（8 条硬原则）
 
-```js
-const tl = OilVideo.timeline(2.2, 1152, 1536).springCamera({
-  freq: 3.85, damping: .84, zetaBack: .76, lookahead: .069, recoil: .028, depthBlur: 1.6
-});
-tl.focus(0, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
-tl.focus(.92, { x: 650, y: 780, zoom: 1.48, yaw: -11, pitch: 8, roll: -4 });
-tl.cursor([{ t: .3, x: 420, y: 650 }]).click(1.1, 705, 810);
-tl.focus(1.86, { x: 576, y: 768, zoom: 1, yaw: 0, pitch: 0, roll: 0 });
-```
+1. **一镜一焦点**：每镜有且仅有一个主体，必须登记为 `hero`（`s.hero(...)` 或原语选项 `{ hero: true }`）。其余元素要么出画、要么虚化、要么根本不画。
+2. **景别必须跳**：相邻两镜主体屏幕占比至少差 **2 倍**；全片最大与最小主体占比至少差 **4 倍**（`check.json` `studio.scaleRange`）。每片至少包含一个**定场**（`establishing`）和一个**微距**（`macro`）。
+3. **界面只露局部**：展示真实产品界面时，默认用 `s.detail(asset, region, dest)` 把一个数字、一条曲线或一个关键控件放大到满屏微距；完整界面只允许作为不超过 **1 秒**的定场一闪而过。
+4. **字要么很大，要么没有**：画面文字只用展示级三档（`display` / `headline` / `caption`），一眼读完（3–8 字）；禁止为了「解释画面」叠加密密麻麻的小字标签。任意单帧清晰焦内小于画面短边 2% 字高的字符不得超过 **60 字**（`studio.density`）。
+5. **永不静止**：任何非落版时刻，相机或主体至少有一个在持续运动。阅读拍必须开启持续低频微动（`drift`）或缓慢推拉，禁止超过 **0.8 秒**的完全静止（`studio.stillness`）；运动跨镜优先用 `through: true` 速度连续衔接，消除「走、停、走、停」的 PPT 翻页感。
+6. **转场来自内容**：用 `tl.cut(t, { match: "position" | "scale" | "motion" | "color" })` 驱动硬切匹配，或用像素洗家族承接跨度大的场景切换。同一种转场全片最多用 **2 次**。
+7. **强调色稀缺**：大面积 `#00C4FF` 水湖蓝全片只出现 **1 次**，留给英雄拍；其余镜头 95% 保持黑白灰与受光纸面。
+8. **声画同构**：英雄拍必须与音乐/拟音的最重落点严格对齐；落点前留出 0.3–0.5 秒抽空（`breath` / 短静音），切点前收束尾音。
 
-### 镜头、节奏与画面下限
+### 镜头意图 → 可选手法（按剧情组合，不套固定流程）
 
-- **平正与侧倾交替**：平正（`0°` 或 `2–3°` 轻偏）适合信息阅读、代码输入与精细操作；3D 侧倾（`yaw ±8°–14°`、`pitch ±5°–10°`、`roll ±3°–6°`）留给有明确动机的时刻——如关键转场切入、空间纵深展示或 2–3 处 `1.45–1.85×` 高潮特写（全片 `zoom ≥ 1.35` 可参考 20%–35%）。有动机的侧倾与平正稳读交替出现，避免整片同幅左右来回晃动。
-- **连续呼吸与特写铺垫**：`springCamera` 在相邻关键帧间连续插值、点击自带微震；大段阅读可放 1–2 个柔和微推或轻移保持呼吸，推近微距前先交代整体位置，局部强调时别让光标或标签挡住目标文字。
-- **一拍一变化、快慢错开**：短促操作拍（0.7–1.5 秒）与展示阅读拍（2.2–3.4 秒）交错；结果落地后留 0.35–0.5 秒稳态让观众读完。
-- **视觉克制与缩图可读**：纯白展台配墨黑主字，`#00C4FF` 只留给当前焦点、高亮块与点击反馈；优先靠留白、明度面块和 `draft` 细虚线参考线分层。主画面大胆占屏（竖版 ≥ 80% 宽、横版 60–75% 高），横版按宽屏延展双栏或横向排版；16:9 横屏（1920 宽）正文建议 `≥ 20px`、核心结论数字 `≥ 32px`，主要文字缩到 320 px 宽仍清晰。
-- **收尾落版多样性**：片尾静止停留控制在 `≤ 1.2s`；同风格多支作品应交替采用不同落版形态（如主物定格 + 铭牌、大字结论、界面状态回扣、品牌落版），避免清一色纯字落版或相同骨架。
-
-### 通用工艺与水湖蓝招式库
-
-**通用工艺底线**：
-- 字体优先 `Geist / Helvetica Neue / HarmonyOS Sans SC / PingFang SC`，字重克制在 `480–620`（少用 `900` 粗黑）；白窗、黑窗都可用 `draft` 细虚线参考线与实心水湖蓝角点定位。
-- 点击前略停顿，点击后同时翻转按钮文案与底色，随后让光标平滑滑离淡出；勾选、徽章弹入，拖拽手柄松手后淡出。
-- 多行划选按累计字宽用 `selection.rows(widths)` 逐行推进，I 形光标紧贴高亮末端；同位换景用裁切滚字或让旧标题先移开，避免交叉淡化透字。
-
-**水湖蓝可选招式（按内容剧情挑 2–4 个组合，不必每片全套照搬）**：
-- **开场抓角点定位**：抓手光标拖住右下水湖蓝角点收拢，锁定品牌或主题标题。
-- **白窗清单与卡片揭晓**：用分区底板、状态图标、弹性勾选和等待占位框承接步骤触发。
-- **炭黑画布参考连线**：给来源命名并在预览外留接口，`s.link(..., {pulse})` 让白光脉冲沿曲线汇入。
-- **同位拉帘对比**：`s.reveal` 配拖拽抓手，在同一位置左右拉开两种状态或方案。
-- **代码/规范窗与进度**：`codeCard` 带 Tab 栏、活跃行底光、词法高亮与底部状态栏。
-- **1-bit 硬边像素洗**：`washGrid` 默认锐利二值散点（柔边传 `{alpha:true}`），满屏纯蓝时可亮出品牌符号无缝落版。
-
-### 自绘卡片与邻窗坐标
-
-自定义图表、控件或素材时，用 `s.cardSlot` 复用窗体。回调拿到当前主题的 `ui` 和安全区 `rect`，函数也返回 `{ui, rect}`。安全区沿用所在画布的坐标，默认内缩 32，填标题时再让出 86。回调绘制会裁切到安全区，辅助线在内容完成后绘制。
-
-```js
-// 建时间轴时登记邻窗原点和动作
-const next = OilVideo.worldSpace({ x: 1200, y: 160 }, tl)
-next.focus(.8, { x: 480, y: 360, zoom: 1.2 })
-  .cursor([{ t: .9, x: 350, y: 390 }]).click(1.2, 480, 403)
-
-// 在 draw(s, t, state, c) 中调用
-next.draw(c, () => {
-  s.cardSlot(120, 180, 720, 360, {
-    key: "result", dark: true, title: "导出", dots: true, guide: true
-  }, (ui, r) => {
-    ui.text("预览已就绪", r.x, r.y + 36)
-    ui.button(r.x + r.w / 2 - 120, r.y + 64, 240, 82, "确认")
-  })
-})
-```
-
-白窗可省略 `dark`。用 `ui.surface / foreground / accent` 取面色、字色和强调色，配合 `ui.box / line / text / image / button / check`。暗窗下 `ui.button` 默认使用 `accentOnDark` 与高对比文字色。拖拽用 `next.drag(id, opts)`，起终点和控制点随窗口平移，抓手 `anchor` 保持物件局部坐标。在 `next.draw` 内绘制拖拽物件时传 `s.draggable(next.localDrag(state.drag(id)), paint)`。自绘选区用 `next.lock(state.selection(id), x, y)`，内置 `s.promptCard` 直接传原始 selection，它会自行读取画布变换。
-
-#### 四套 Slot 文字与基线速查表
-
-跨风格写片时务必按目标 Skill 传参，注意 `y` 基线差异（中线 vs 字母基线差约 0.35 em）：
-
-| Skill / Slot | 文字调用签名 | `y` 基线 |
-| --- | --- | --- |
-| 水湖蓝 `s.cardSlot` | `ui.text(str, x, y, size=36, color, align, maxWidth, weight, font)`（位置参数） | `middle`（字行中线） |
-| Aurora `s.glassSlot` | `ui.text(value, { x, y, size, color, weight, width, align })`（对象参数） | `middle`（字行中线） |
-| Prism `prism.cardSlot` | `ui.title(label, x, y, size, color, { weight, align, maxWidth })` / `ui.body(...)` | `alphabetic`（字母基线） |
-| 3D `canvasScreen` / `hud` | `text(value, x, y, size, { color, weight, align, family, maxWidth })` | `middle`（字行中线） |
-
-### 按内容编排相邻转场
-
-先连看三个镜头，写下每个切点「什么留下、什么移动、落在哪里」。如果连续两次都是整窗滑出、下一窗滑入，试着保留一个内容锚点。一个切点让缩略图脱离原窗飞到下一窗，另一个切点拉远相机展示两个工作区的位置关系。再把交互动作与停顿穿插进去。粗剪时静音连看，检查方向、速度、画面占比和相机推拉有没有连续重复。换画幅后复看中间帧，特别留意两窗之间的空隙。
-
-水湖蓝示例依次使用标题折线展开、第三案移交、双窗移镜、选框收成数字、斜线检查和片尾像素洗。自绘过渡用 `tl.scene(t, name, {cut:true})` 标记场次，在 `draw` 的过渡区间按绝对时间绘制两侧，另配触点音与快门区间。共享物件在两侧暂时让出，由独立图层只画一次。使用 `s.scenes(state, views)` 分发场景时，每个视图回调都会收到完整 6 个参数 `(s, t, state, c, W, H)`；如需传递额外业务参数，请通过闭包或独立 options 对象传入，不要直接给视图函数追加第 5/6 个位置参数以免误接画布宽高。
-
-- 需要交代空间关系时，给 `mount` 传 `world: {x:-200, y:-200, w:3*W, h:2*H}`。排版检查和滑屏裁切沿世界边界执行，相机只拍当前视口。用 `tl.focus` 先拉远到两窗同屏，再沿对角线推近邻窗。每窗用一个 `OilVideo.worldSpace(origin, tl)` 统一平移。水湖蓝示例 7.55–8.56 秒在同一层画两窗。
-- 用 `OilVideo.moveContainer(c, from, to, u, paint, arc)` 运送整窗，起止点为 `{x,y}`，正弧高使路径中段上抬。传 `u = OilVideo.ease.whip((t-start)/span)` 蓄力爆发，短促揭晓用 `ease.crisp`。两条曲线分别为 `bezier(.67,0,.18,1)` 和 `bezier(.17,.86,.16,1)`。
-- 同屏让位撑框时，`morphRect(a,b,u)` 同步插值位置、宽高、圆角和旋转，保持容器 key。多卡用 `unpack(fromSlots,toSlots,u,{spread:.18})` 错峰展开。穿窗用 `expandToBleed(box,frontView(pose,W,H),u).apply(c)` 等比放大整个图层。上下接力用 `handoff(u,H,"y")` 的 `out.y` 和 `in.y`。标题接代码窗时，在原位裁切滚字，再把标题缩成左上眉标，给编辑器留出空间。
-- 场景跨度大时可用像素洗，示例把它留给片尾 `tl.scene(17.12,"finish",{wash:true,duration:.96,sound:false})`。通常留 0.75–1.1 秒给涌出、满蓝、剥落。时间轴自动为两半分配独立种子，24 列方格经屏幕空间 maskGrid 合成。单独编排可用 `tl.wash(a,m).wash(m,b,{reverse:true})`，传相同 `seed` 可精确反向。满蓝时 `mount({overlay(c,t,W,H){…}})` 可按输出坐标画品牌符号，参考示例 17.6 秒。局部装饰可用 `s.pixelWash`。
-
-`tl.focus(tl.duration, pose)` 可作为终点。声音触发点放在片尾之前。导出把小数秒向上补到完整帧，音轨同步补齐，最后一帧采样在终点之前。
-
-### 音效心法
-
-分镜表每镜写三项。先选一个主声（讲解句、按键或确认音），再标出谁退让（旁白期间压低配乐，确认点让气流提前淡出），最后把尾音结束时间写到下一句或切点之前。用实录按键替换默认点击时写 `tl.click(t, x, y, {sound:false, bump:false})`，再在同一触点登记一次 `tl.tap("press", key, t)`，保留视觉反馈。
-
-- **两套声源按需选**：轻交互、UI 与知识拆解默认用程序化 `tl.sound(...)`（`key / click / bump / tone / glide / sheet / sheen / slide`，零外部文件依赖）；需要真实纸张摩擦、物理开关或环境声时，再用 Wyzowl CC0 采样库 `tl.tap(role, key, at)` / `tl.cue(id, key, at)`（配 `OIL_VIDEO_SFX_CACHE` 与 `scripts/sfx-prepare.mjs --pack essentials25`）。
-- **高频保脆与音阶悦耳**：程序化按放双敲保留 6–8 kHz 脆瞬态、乐音纯正弦无粉噪（实录样本低通留 6.5–8 kHz 避开 1.6 kHz 木质嗡鸣）。勾选、连线与扫屏用大调或五声音阶（`scale: "major" | "pentatonic"` 或显式 `freqs: [440, 554, 659]`），不用等步长半音或减和弦。
-- **物理对齐与防撞车**：确认点配 `click + bump`（`tl.click` / `tl.drag` 已自带触点声，避免重复叠音）；大幅 `focus` 与滑屏 `scene` 自动带 0.25 秒去重气流声，第三参数传 `{sound:false}` 可关闭；气流峰值压在点击下 ≥ 15 dB；拖动与划选配 `pan / endPan`（如 `-0.3 → +0.2`）跟画面走；打字按词留句读停顿，像素扫屏可用约 19 颗轻键点叠五声音阶，结果落地后留 0.3–0.4 秒安静空气。
-- **响度分流与三轨优先级**：无旁白且无 BGM 的纯操作音片，线性峰值归一化到约 `−11 dBTP`（核对 `normalization.mode` 不能是 `dynamic`）；带旁白（`--audio voice.wav --duck`）或配乐（如 `--bgm clean-pluck --bgm-gain=-8`）时，按「旁白 > 交互声 > 配乐」避让，两遍 `loudnorm` 内部预留 `TP=-2.0`，编码回解达 `−16 ± 0.5 LUFS`、真峰 `≤ −1.5 dBTP`。
-
-### 节拍配乐
-
-| 预设 | 默认 BPM | 适合的段落 |
-| --- | --- | --- |
-| `clean-pluck` | 114 | 轻拨弦配清单、勾选 |
-| `editorial-groove` | 116 | 图文编排和案例巡览 |
-| `kinetic-beat` | 120 | 快速交互、连续切换 |
-| `aurora-pulse` | 96 | 暗场空间与低频推进 |
-
-`mount({bgm:{preset:"editorial-groove", bpm:116, energy:.55, gain:-6, duck:true}})` 读取 beatPlan。用 `tl.beat(t,"burst",accentTime)` 标重拍，breath 留呼吸，hold 留尾音。命令行 `--bgm kinetic-beat --bgm-bpm 120 --bgm-gain=-6` 覆盖片内设置，`--bgm none` 关配乐。使用获授权本地音轨时传 `--bgm /tmp/music.wav` 或 `bgm:{file:"/tmp/music.wav", gain:-8}`，外部音轨保持原速。
-
-程序化拟音干轨默认 `masterGain=.30`。有旁白或配乐时默认提高到 `.85`，给 `--audio voice.wav --duck` 的最多 6 dB 语音避让留余量。显式设置 `tl.masterGain` 可固定两种模式的增益。用 check.json 的 foleyGain 和 audio.encoded 核对实际结果。
-
-### 工具速查
-
-| 调用 | 用法 |
+| 镜头意图 | 可选手法（任选其一，勿逐片照搬顺序） |
 | --- | --- |
-| `tl.springCamera()`、`tl.focus(t, pose, {sound})` | 开启跟随，登记六轴位姿（角度用度数），`sound:false` 关自动气流 |
-| `s.panel(x,y,w,h,dark,{dots,key})`、`s.chrome(...)` | 白/炭黑点阵窗，三圆点、居中标题与右侧菜单 |
-| `s.guide("app",{style:"draft"})`、`s.cyanTag("[AI] 写代码",x,y,64,{u})` | 细虚线工程参考线、方括号内水湖蓝裁切高亮块 |
-| `s.link(x,y,X,Y,u,color,{pulse})`、`s.reveal(x,y,w,h,u,paint)` | 脉动贝塞尔连线、同位拉帘并返回分隔边 |
-| `s.codeCard(...)`、`s.progressGrid(...)` | 带 Tab/活跃行/词法高亮/状态栏代码窗、网格进度条 |
-| `tl.selectText(id,{start,end})`、`selection.rows(widths)` | 逐行累加字宽划选并锁定 I 形光标末端 |
-| `s.scenes(state, views)` | 按当前场次分发视图，回调完整签名为 `(s, t, state, c, W, H)`（额外参数用闭包或对象传） |
-| `s.pixelWash(u,w,h)`、`tl.scene(t,name,{wash,sound})` | 1-bit 硬边像素洗或整屏滑切转场 |
-| `tl.sound(type,t,{freqs,scale,pan,endPan})` / `tl.tap` / `tl.cue` | 程序化拟音或 CC0 真实物理采样（`tl.click/drag` 自带触点声） |
-| `fit / device / deck / orbit / stepped / ornaments` | 通用可选工具：安全区排版、设备框、卡组、轨道、硬阶梯、微符号 |
+| **开场破题** | `s.blueprint` 构造线先画再长出实体 / `s.detail` 直接贴脸微距后急拉定场 / `s.pixelMorph` 1-bit 像素聚合成大数字 |
+| **抽象隐喻** | `s.form.flowLines` 信号流 / `s.form.morphGrid` 空间拓扑变形 / `s.form.morphPath` 几何形变 / `s.form.swarm` 粒子汇聚分裂 |
+| **核心证据** | `s.detail` 满屏锐利局部微距 / `s.odometer` 机械滚轮大数字 / 受光物理表面 `s.surface` 配合定向投影与移轴推近 |
+| **情绪高潮（英雄拍）** | 单次满屏水湖蓝 + `s.type({ tier: "display", mode: "rise" })` 逐字遮罩升起 / `s.pixelScan` 扫描揭示大字结论 |
+| **动作收尾** | 运动实体落定成铭牌 / 像素洗反卷显出最终状态 / 微距急拉回全景并保持微推收束（静止 ≤ 1.2s） |
 
-### 视频验收
+---
+
+## 4. 声音弧线
+
+- **四段戏剧结构**：起（稀疏单色 / 构造轻音）→ 推（密度与频段打开 / 速度峰气流）→ 落（落点前短抽空 + 英雄拍重音冲击）→ 收（长尾收束，不戛然而止）。
+- **两套声源**：轻触点与几何节奏默认程序化 `tl.sound(...)`（`key / click / bump / tone / glide / sheet / sheen / slide`）；物理质感（纸张、机械开关）用 CC0 采样 `tl.tap(role, key, at)` / `tl.cue(id, key, at)`。
+- **配乐与响度**：`mount({ bgm: { preset: "editorial-groove", bpm: 116, energy: 0.55, gain: -6, duck: true } })` 配合 `tl.beat(t, "burst" | "breath" | "hold", accentTime)`。纯拟音片走线性峰值归一化约 `-11 dBTP`（`normalization.mode !== "dynamic"`）；带配乐或旁白达 `-16 ± 0.5 LUFS`、真峰 `≤ -1.5 dBTP`。
+
+---
+
+## 5. 原语速查（先成片与导演，界面容器在附录）
+
+### 5.1 成片层 `finish`（消除矢量塑料感，默认开启）
+
+在合成终端施加确定性（按帧号 + 像素坐标哈希）亮度相关胶片微颗粒、8-bit 去色带三角抖动、高光微光晕、极克制边缘暗角与微色差、风格调色 `look`（`cyan / neutral / warm-paper / noir / aurora / prism / 3d`）：
+
+```js
+OilVideo.mount({
+  tl, ratio, accent: "#00C4FF",
+  finish: { grain: 0.015, halation: 0.075, vignette: 0.025, aberration: 0.35, look: "cyan" },
+  light: { dir: [-0.48, -0.76, 0.92], softness: 0.45 },
+  draw,
+});
+```
+
+排版排错时可传 URL `?finish=off` 或命令行 `--finish off` 临时关闭；各项参数自动记录在 `check.json` 的 `finish` 字段。
+
+### 5.2 物理相机与导演语法（`timeline.js` + `camera.js`）
+
+```js
+tl.springCamera({ freq: 3.85, damping: 0.84, depthBlur: 1.8, drift: 0.65 });
+tl.subject("core", { x: 420, y: 220, w: 1080, h: 640 });
+tl.shot(0,   { end: 1.5, size: "establishing", subject: "core", angle: "level", move: "push", focal: 35 });
+tl.cut(1.5,  { match: "scale", from: "core", to: "gauge" });
+tl.shot(1.5, { end: 3.0, size: "macro", subject: "gauge", angle: "left", move: "arc", focal: 85 });
+tl.focus(3.0, { x: 960, y: 540, zoom: 1.15, yaw: 0, pitch: 0, roll: 0, focal: 50 }, { through: true });
+```
+
+- `tl.cameraDrift(opts)`：不可通约多频正弦持续微动，纯函数 `t`，静读镜头永远活着。
+- `tl.focus(t, pose, { through: true })`：速度连续穿越关键帧不归零；`focal`（12–200mm，默认 50mm）将透视压缩与 `zoom` 放大分离；`depthBlur` 自动启用光圈散景核并保形高光。
+- `tl.shot(t, { size, subject, angle, move, end, focal })`：`size` 取 `establishing | wide | medium | close | macro`；`move` 取 `push | pull | arc | crane | whip | lock`。
+- `tl.cut(t, { match, from, to, color })`：`match` 取 `position | scale | motion | color`，自动做帧量化硬切隔离快门。
+
+### 5.3 展示级排版 `s.type` & `s.odometer`（`engine/type.js`）
+
+只提供 `display`（短边 18–45%）、`headline`（6.5–16%）、`caption`（2.6–5.5%）三档，**不提供正文档**。内置中西文光学基线对齐、混排细空格与标点挤压：
+
+```js
+s.type({
+  text: "一帧[成型]", tier: "display", x: W / 2, y: H / 2, u,
+  align: "center", font: "swiss", mode: "rise", unit: "char",
+  highlightStyle: "color", lit: true, hero: true,
+});
+s.odometer({ from: 12.4, to: 99.8, decimals: 1, suffix: "%", x: W / 2, y: H / 2, u, tier: "display", hero: true });
+```
+
+- 动画模式：`mode: "rise"`（逐字/逐词遮罩升起）、`"track"`（字距收拢）、`"weight"`（字重插值 `weightFrom -> weightTo`），配合 `[方括号]` 或 `highlight` 局部强调。
+- **字体配对原则**：打破全仓单一 `Geist 540` 惯性，每片按气质选定一对「展示字 + 功能字」栈（内置 `swiss / grotesk / editorial / technical`，也支持自定义可变字重字体栈，字重在 `300–760` 间拉出对比）。
+
+### 5.4 2D 受光与物理表面（`engine/light.js`）
+
+```js
+s.backdrop({ base: s.white, intensity: 1 }); // 无影棚极缓明度梯度底幕
+s.surface({ x: 320, y: 200, w: 1280, h: 680, r: 20 }, {
+  elevation: 1.4, material: "paper", hero: true, key: "slab",
+});
+```
+
+- `material` 支持 `paper`、`frostedGlass`、`brushedMetal`、`ink` 四种物理表面：按场景 `light.dir` 与当前相机位姿连续算出定向双层影（紧贴接触影 + 柔和投影）、受光侧 1px 高光边、背光暗边与面内微梯度。
+
+### 5.5 抽象图形原语 `s.form`（`engine/form.js`）
+
+全部为 `(t, seed)` 纯函数，让无界面拍子具备强视觉叙事力：
+- `s.form.dotField(rect, t, { cols, rows, seed, mode: "wave" | "converge" | "pulse" | "radial", progress })`
+- `s.form.flowLines(rect, t, { count, steps, seed, curl, progress })`
+- `s.form.morphGrid(rect, t, { cols, rows, seed, amplitude, progress })`
+- `s.form.morphPath(pathA, pathB, u, { stroke, fill, lineWidth })`（配合 `s.form.shapePoints("circle" | "diamond" | "square" | "hexagon" | "wave", rect)`）
+- `s.form.swarm(rect, t, { count, seed, formation: "orbit" | "converge" | "split" | "grid" | "stream", shape })`
+
+### 5.6 水湖蓝专属制图语言（`engine/stage.js`）
+
+- `s.blueprint(rect, u, { unit, material, elevation, grid, hero, paint })`：虚线构造线与角点先按 `t` 生长，尺寸标注数字滚动，随后实体在框内显形。
+- `s.pixelMorph(textOrPaint, rect, u, { cols, seed, reverse, hero })`：1-bit 硬边像素散落并聚合成大数字或图形轮廓。
+- `s.pixelDissolve(rect, u, paint, { cols, seed, reverse })`：确定性 1-bit 像素格溶解与前沿蓝闪。
+- `s.pixelScan(rect, u, paint, { axis, cols, seed })`：1-bit 像素扫描线揭示。
+- `s.detail(assetOrPaint, region, destRect, { draft, radius, hero })`：界面或矢量局部满屏微距锐利呈现。
+- `tl.scene(t, name, { wash: true, duration })` / `s.pixelWash(u, W, H)`：全屏像素洗转场。
+
+---
+
+## 6. 反过拟合禁用清单与陌生题材演练
+
+### 默认禁用清单（除非分镜中写明不可替代的理由，否则禁止）
+
+1. 以「点击按钮，按钮变色打勾」作为叙事推进手段超过 **1 次**。
+2. 把进度条、加载网格作为镜头主体。
+3. 片尾居中或左对齐品牌字静止落版超过 **1.2 秒**且缺乏前序动作结果。
+4. 「左标题、右卡片」构图连续出现 **2 镜**。
+5. 完整仪表盘、后台列表或表格作为主体持续超过 **1 秒**。
+6. 章节编号眉标（如 `02 · 并行执行流` 这类工程目录抬头）。
+7. 使用与题材无关的占位截图或第三方无关素材。
+
+> 仓库内示例仅用于说明引擎能力，**严禁复用示例的镜头顺序与骨架**。
+
+### 陌生题材自测演练
+
+写新片前，可用以下三个与软件后台无关的题材做 2 分钟心智演练——先写导演六问与 4 镜景别跳跃清单，对照上面 7 条禁用清单全部过关后再落代码：
+- **题材 A · 一款冷杉香水**：构图能否用 `s.blueprint` 瓶身比例线 → `s.form.flowLines` 气味扩散 → 单次蓝色爆发大字 → 玻璃质感表面落定，全程零控件？
+- **题材 B · 一个开源时序数据库**：能否用 `s.form.dotField` 亿级点阵汇聚 → `s.odometer` 微距延迟数字滚落 → `s.detail` 单条查询曲线微距 → 像素扫描收束？
+- **题材 C · 一场城市建筑音乐节**：能否用 `s.form.morphGrid` 声波建筑网格 → `s.pixelMorph` 日期大数字聚合 → 满屏水湖蓝主视觉字拍 → 声场构图落定？
+
+---
+
+## 7. 工作室验收标尺与命令行核验
 
 ```sh
 node scripts/render.mjs /tmp/film --sheet --fast-sheet --out /tmp/proof/fast.jpg --report /tmp/proof/fast.json
-node scripts/render.mjs /tmp/film --sheet --range 0..60 --out /tmp/proof/seg-01.jpg --report /tmp/proof/seg-01.json
+node scripts/render.mjs /tmp/film --sheet --out /tmp/proof/grid.jpg --report /tmp/proof/check.json
+node scripts/render.mjs /tmp/film --sheet --finish off --out /tmp/proof/nofinish.jpg --report /tmp/proof/nofinish.json
 node scripts/render.mjs /tmp/film --beat 01 --slow 4 --export --out /tmp/proof/slow/01.mp4 --report /tmp/proof/slow/01.json
-node scripts/render.mjs /tmp/film --range 0.3..1.8 --sample-fps 30 --strip --out /tmp/proof/strip.jpg
-node scripts/render.mjs /tmp/film --sheet --ratio 3:4 --out /tmp/proof/sheet/grid.jpg
-node scripts/render.mjs /tmp/film --export --ratio 3:4 --fps 60 --out /tmp/proof/tall/final.mp4
 node scripts/render.mjs /tmp/film --export --ratio 16:9 --fps 60 --out /tmp/proof/wide/final.mp4
 ```
 
-自定接触表时，`window.sheetTimes` 恰好填 16 个有限秒数，含 0、早于片尾。省略时自动等分取样。`--fast-sheet` 只画 16 格，跳过全片统计与音频计划，适合改布局。长片（如 180–300 秒）按每 60 秒分段执行 `--sheet --range 0..60`、`--sheet --range 60..120` 依次出 16 格分段接触表，避免全片 16 格漏镜；关键动作再配合 `--range a..b --sample-fps 15 --strip` 或 `--slow 4` 细看。验收用普通 `--sheet`，严格或循环检查也走完整模式。同目录反复慢放或分段出表时用 `--report 路径.json` 分开保存（`--report` 路径必须以 `.json` 结尾），默认仍用 `check.json` 和原有前缀规则。长片或 4K 单帧耗时较长时，可用环境变量 `OIL_VIDEO_CDP_TIMEOUT_MS` 调高 CDP 超时（默认 30000 ms）。
+每次交付前同时核验两套标尺：
+- **机检 `check.json`**：
+  - `ok === true`、`errors === []`、`finish.enabled === true`；
+  - 读取 `studio` 守卫：`focus.heroFrameRatio`（每镜有明确 hero）、`density.maxSmallChars ≤ 60`、`scaleRange.ratio ≥ 4`、`stillness.intervals` 为空、`repeat.maxConsecutive < 3`、`studio.warnings` 逐条清零或有明确导演理由；
+  - 带声导出核对 `audio.sync`、`audio.encoded.lufs`（`-16 ± 0.5`）与 `truePeak ≤ -1.5 dBTP`。
+- **直看直听六维（参照商业工作室片）**：
+  - **D1 海报帧与焦点**：随机抽 6 帧至少 4 帧可直接当海报，0.5s 内看懂唯一主体；
+  - **D2 景别与剪辑**：定场/中景/特写/微距跳跃明显，静音看连拍能看出节奏；
+  - **D3 材质与成片质感**：受光有方向、接触影贴地、大渐变无色带、颗粒克制不塑料；
+  - **D4 运动与相机**：有惯性与持续微动、转场由内容驱动、字级动效无整块淡入；
+  - **D5 声音与弧线**：起推落收明确，英雄拍与音乐落点严丝合缝；
+  - **D6 原创性与反过拟合**：同风格两片接触表并排看不出模板复用。
 
-带声导出后看 `audio.sync` 的声道、采样率、时长、母带和回解折单声道能量、延迟与填充。短静音没有相关峰，延迟标空。配乐或旁白片达到 3 秒后，查看 `audio.encoded.normalization_type` 与 `deviationLU`，超出 −16 ± 0.5 LUFS 会有试听提示。纯拟音按峰值复核。
+---
 
-逐镜用 `--slow 4` 编码 30 fps 静音慢放（2 秒变 8 秒，可加 `--handles 0.2` 看衔接）。
-优先直接用视频读取工具（Antigravity `read_file`、Codex `video_understanding` / `video_view`）直看 0.25× 慢放并直看直听 1× 带声成片；视觉侧内部仍为采样帧，快动效与惯性配合 `--slow 4` 或高密 `--strip` 复核。无视频工具时退回 `--strip` 并交由支持视频的工具或人工核验。
-- **看片核对**：倾斜是否有动机且克制、有无单帧跳变/叠影/手柄闪失/跨行跳选、点击前后状态是否翻转且光标离场、读 `framing` 复看特写占比。
-- **听片核对**：点击与打字是否清脆不发闷、密集音有无嗡鸣、动作触点与声音是否严丝合缝、纯拟音 `normalization.mode` 是否非 `dynamic`（有配乐时是否不盖操作声）。
-- 核对各目录 `check.json`、`probe.json` 与接触表；修改仓库代码后运行 `npm test`。
+## 附录：界面容器原语（降级 · 仅用于承载真实产品素材局部）
+
+以下原语仍保留并完全兼容旧片，但**不再作为水湖蓝默认主招式**；使用时必须先在场景内登记 `hero` 焦点，避免堆砌后台卡片：
+
+- `s.cardSlot(x, y, w, h, { dark, title, dots, guide, padding, key, hero }, (ui, rect) => ...)`（`ui.text` `y` 基线为 `middle`；安全区默认内缩 32，有标题再让 86）
+- `s.panel` / `s.chrome` / `s.codeCard` / `s.promptCard` / `s.selectedText` / `s.progressGrid` / `s.flowNodes` / `s.button`
+- `OilVideo.worldSpace(origin, tl)` / `OilVideo.moveContainer` / `morphRect` / `unpack` / `expandToBleed` / `handoff`
+- `fit / device / deck / orbit / stepped / ornaments` 通用辅助模块
+
+> 跨风格 Slot 文字基线速查：水湖蓝 `cardSlot`（位置参数，`middle`）、Aurora `glassSlot`（对象参数，`middle`）、Prism `cardSlot`（`ui.title/body`，`alphabetic`）、3D `canvasScreen`（`middle`）。
