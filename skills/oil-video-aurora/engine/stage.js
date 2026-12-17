@@ -615,10 +615,11 @@
             strength * 0.62,
           );
       },
-      // Directional volumetric light beam with foreground occluder god-rays
-      // and camera-parallax dark atmospheric fog strata. Leaves 60%+ true black.
+      // Organic off-frame wide-aperture aurora light curtain / soft-feathered volumetric veil.
+      // Diffuses softly from beyond the frame edge with undulating ribbon bands, foreground
+      // occluder shadow lanes, and camera-parallax dark fog strata—no sharp laser apex or hard cone.
       volumetricBeam({
-        x = w * 0.18,
+        x = w * 0.08,
         y = h * 0.08,
         angle = 0.62,
         spread = 0.34,
@@ -643,70 +644,104 @@
         try {
           bc.save();
           bc.globalCompositeOperation = "lighter";
-          // Core directional volumetric light cone
-          const ex = x + cos(angle) * length, ey = y + sin(angle) * length;
-          const coneGrad = bc.createLinearGradient(x, y, ex, ey);
-          coneGrad.addColorStop(0, color + "cc");
-          coneGrad.addColorStop(0.24, color + "58");
-          coneGrad.addColorStop(0.62, secondary + "22");
-          coneGrad.addColorStop(1, secondary + "00");
 
-          // Soft volumetric aperture glow at the beam origin so the apex reads as a real light source
-          const apexR = d * 0.14;
-          const ag = bc.createRadialGradient(x, y, 0, x, y, apexR);
-          ag.addColorStop(0, color + "88");
-          ag.addColorStop(0.42, color + "28");
-          ag.addColorStop(1, color + "00");
-          bc.fillStyle = ag;
-          bc.fillRect(x - apexR, y - apexR, apexR * 2, apexR * 2);
+          // Pull the effective emitter aperture behind the entry point so light flows
+          // in as a broad, organic aurora curtain rather than shooting from a visible apex.
+          const backShift = d * 0.34;
+          const baseHalfW = d * (0.20 + spread * 0.42);
+          const farHalfW = baseHalfW + length * Math.tan(min(0.68, spread * 0.62));
+          const ca = cos(angle), sa = sin(angle);
 
-          // Layered soft-feathered volumetric shafts (outer mist cone + bright core + ray striations)
-          bc.filter = "blur(" + (d * 0.015).toFixed(1) + "px)";
-          const layers = [
-            [spread * 1.35, 0.24 * strength],
-            [spread * 0.85, 0.42 * strength],
-            [spread * 0.38, 0.36 * strength],
+          bc.save();
+          bc.translate(x, y);
+          bc.rotate(angle);
+
+          // Longitudinal aurora curtain gradient: gentle entry, lush mid-curtain bloom, clean fade into dark center
+          const curtainGrad = bc.createLinearGradient(-backShift, 0, length * 0.96, 0);
+          curtainGrad.addColorStop(0, color + "00");
+          curtainGrad.addColorStop(0.16, color + "52");
+          curtainGrad.addColorStop(0.38, color + "44");
+          curtainGrad.addColorStop(0.66, secondary + "24");
+          curtainGrad.addColorStop(1, secondary + "00");
+
+          // Broad off-frame edge bloom (soft elliptical spill, never a pinpoint spotlight dot)
+          bc.save();
+          bc.scale(1.35, 0.92);
+          const edgeR = d * (0.42 + spread * 0.38);
+          const eg = bc.createRadialGradient(-backShift * 0.35, 0, 0, -backShift * 0.35, 0, edgeR);
+          eg.addColorStop(0, color + "38");
+          eg.addColorStop(0.45, secondary + "1c");
+          eg.addColorStop(1, secondary + "00");
+          bc.globalAlpha = clamp(strength * 0.85);
+          bc.fillStyle = eg;
+          bc.fillRect(-backShift * 0.35 - edgeR, -edgeR, edgeR * 2, edgeR * 2);
+          bc.restore();
+
+          // Wide feathered aurora curtain envelope with curved organic walls (no triangular vertex)
+          bc.filter = "blur(" + max(8, d * 0.052).toFixed(1) + "px)";
+          const veilLayers = [
+            [1.18, 0.24 * strength],
+            [0.74, 0.34 * strength],
           ];
-          for (const [halfA, alpha] of layers) {
+          for (const [wScale, alpha] of veilLayers) {
+            const w0 = baseHalfW * wScale;
+            const wMid = lerp(baseHalfW, farHalfW, 0.48) * wScale;
+            const w1 = farHalfW * wScale;
+            const sway = d * 0.06 * sin(clock * 0.42 + wScale * 2.1);
             bc.save();
             bc.globalAlpha = clamp(alpha);
-            bc.fillStyle = coneGrad;
+            bc.fillStyle = curtainGrad;
             bc.beginPath();
-            bc.moveTo(x, y);
-            bc.lineTo(x + cos(angle - halfA) * length, y + sin(angle - halfA) * length);
-            bc.lineTo(x + cos(angle + halfA) * length, y + sin(angle + halfA) * length);
+            bc.moveTo(-backShift, -w0);
+            bc.quadraticCurveTo(length * 0.42, -wMid + sway, length * 0.96, -w1);
+            bc.lineTo(length * 0.96, w1);
+            bc.quadraticCurveTo(length * 0.42, wMid + sway * 0.8, -backShift, w0);
             bc.closePath();
             bc.fill();
             bc.restore();
           }
 
-          // Subtle internal volumetric ray striations animated cleanly by clock
-          bc.filter = "blur(" + (d * 0.008).toFixed(1) + "px)";
-          for (let i = 0; i < 7; i++) {
-            const u = (i + 0.5) / 7 - 0.5;
-            const rayAng = angle + u * spread * 1.65 + 0.025 * sin(clock * (0.55 + i * 0.13) + i * 1.9);
-            const rayW = spread * (0.04 + 0.045 * (0.5 + 0.5 * sin(i * 3.7 + clock * 0.7)));
+          // Undulating soft-feathered aurora ribbon drapes (organic liquid-light bands, not sharp rays)
+          bc.filter = "blur(" + max(6, d * 0.036).toFixed(1) + "px)";
+          bc.lineCap = "round";
+          const ribbonCount = 5;
+          for (let i = 0; i < ribbonCount; i++) {
+            const u = (i + 0.5) / ribbonCount - 0.5;
+            const y0 = u * baseHalfW * 1.45;
+            const y1 = u * lerp(baseHalfW, farHalfW, 0.52) * 1.35 + d * 0.08 * sin(clock * (0.38 + i * 0.09) + i * 1.7);
+            const y2 = u * farHalfW * 1.15 + d * 0.11 * cos(clock * (0.31 + i * 0.07) + i * 2.3);
+            const ribColor = i % 2 === 0 ? color : secondary;
+            const rg = bc.createLinearGradient(-backShift * 0.8, y0, length * 0.88, y2);
+            rg.addColorStop(0, ribColor + "00");
+            rg.addColorStop(0.22, ribColor + "54");
+            rg.addColorStop(0.58, (i % 2 === 0 ? secondary : color) + "28");
+            rg.addColorStop(1, secondary + "00");
             bc.save();
-            bc.globalAlpha = clamp(strength * (0.14 + 0.10 * sin(i * 2.3 + clock * 0.9)));
-            bc.fillStyle = coneGrad;
+            bc.globalAlpha = clamp(strength * (0.24 + 0.08 * sin(clock * 0.65 + i * 1.9)));
+            bc.strokeStyle = rg;
+            bc.lineWidth = d * (0.11 + 0.045 * (1 - abs(u * 2)));
             bc.beginPath();
-            bc.moveTo(x, y);
-            bc.lineTo(x + cos(rayAng - rayW) * length, y + sin(rayAng - rayW) * length);
-            bc.lineTo(x + cos(rayAng + rayW) * length, y + sin(rayAng + rayW) * length);
-            bc.closePath();
-            bc.fill();
+            bc.moveTo(-backShift * 0.8, y0);
+            bc.bezierCurveTo(
+              length * 0.25, y0 + (y1 - y0) * 0.65 + d * 0.045 * sin(clock * 0.5 + i),
+              length * 0.58, y1 + (y2 - y1) * 0.45 - d * 0.045 * cos(clock * 0.44 + i * 1.3),
+              length * 0.88, y2,
+            );
+            bc.stroke();
             bc.restore();
           }
           bc.filter = "none";
+          bc.restore();
 
-          // Project real dark shadow wedges & light gaps behind foreground occluders
+          // Project soft-penumbra dark shadow lanes behind foreground occluders
           if (Array.isArray(occluders) && occluders.length) {
             bc.globalCompositeOperation = "destination-out";
             const castDist = length * 1.2;
+            const sx = x - ca * d * 0.08, sy = y - sa * d * 0.08;
             for (const occ of occluders) {
               const pts = occ.r != null
                 ? (() => {
-                    const dx = occ.x - x, dy = occ.y - y;
+                    const dx = occ.x - sx, dy = occ.y - sy;
                     const dist = max(1, Math.hypot(dx, dy));
                     const px = (-dy / dist) * occ.r, py = (dx / dist) * occ.r;
                     return [[occ.x + px, occ.y + py], [occ.x - px, occ.y - py]];
@@ -718,9 +753,9 @@
                       [occ.x + hw, occ.y + hh], [occ.x - hw, occ.y + hh],
                     ];
                     let minA = Infinity, maxA = -Infinity, pMin = corners[0], pMax = corners[1];
-                    const baseA = Math.atan2(occ.y - y, occ.x - x);
+                    const baseA = Math.atan2(occ.y - sy, occ.x - sx);
                     for (const pt of corners) {
-                      let da = Math.atan2(pt[1] - y, pt[0] - x) - baseA;
+                      let da = Math.atan2(pt[1] - sy, pt[0] - sx) - baseA;
                       while (da > PI) da -= 2 * PI;
                       while (da < -PI) da += 2 * PI;
                       if (da < minA) { minA = da; pMin = pt; }
@@ -729,12 +764,12 @@
                     return [pMin, pMax];
                   })();
               const [p1, p2] = pts;
-              const a1 = Math.atan2(p1[1] - y, p1[0] - x);
-              const a2 = Math.atan2(p2[1] - y, p2[0] - x);
+              const a1 = Math.atan2(p1[1] - sy, p1[0] - sx);
+              const a2 = Math.atan2(p2[1] - sy, p2[0] - sx);
               const f1 = [p1[0] + cos(a1) * castDist, p1[1] + sin(a1) * castDist];
               const f2 = [p2[0] + cos(a2) * castDist, p2[1] + sin(a2) * castDist];
               bc.save();
-              bc.filter = "blur(" + (d * 0.012) + "px)";
+              bc.filter = "blur(" + max(4, d * 0.018).toFixed(1) + "px)";
               bc.fillStyle = "rgba(0,0,0," + clamp(occ.opacity ?? 0.92).toFixed(3) + ")";
               bc.beginPath();
               bc.moveTo(p1[0], p1[1]);
@@ -766,9 +801,9 @@
               + parallax * (camYaw * w * 0.18 * depthK + w * 0.04 * sin(clock * (0.28 + i * 0.11) + i * 2.1));
             const py = y + sin(angle) * length * (0.22 + i * 0.18)
               + parallax * (camPitch * h * 0.14 * depthK + (camZ + 3) * h * 0.05 * depthK);
-            const rx = d * (0.42 + i * 0.14);
-            const ry = d * (0.22 + i * 0.08);
-            glow(px, py, rx, ry, i % 2 ? secondary : color, strength * (0.11 - i * 0.02));
+            const rx = d * (0.44 + i * 0.14);
+            const ry = d * (0.24 + i * 0.08);
+            glow(px, py, rx, ry, i % 2 ? secondary : color, strength * (0.095 - i * 0.016));
           }
         }
       },

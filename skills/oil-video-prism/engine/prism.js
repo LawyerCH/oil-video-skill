@@ -28,13 +28,13 @@
   }
 
   const defaults = {
-    paper: "#f7f2e8", warm: "#e6b385", cool: "#b5b0dc", card: "#fffdf8",
+    paper: "#f8f3ea", warm: "#ebb98e", cool: "#b4aedd", card: "#fffdf8",
     ink: "#1f1b24", line: "#3b30422e", accent: "#6754ee", shadow: "#2d1f3a36",
     rim: ["#b8a3ff", "#96dffa", "#fffcec", "#ffbf94", "#ffacce"],
     glows: null,
     lightDir: [-0.62, -0.78],
     fiber: 0.085,
-    beam: 0.16,
+    beam: 0.14,
     serif: 'Georgia, "Songti SC", "STSong", serif',
     sans: '"PingFang SC", "HarmonyOS Sans SC", "Helvetica Neue", sans-serif',
     promptBg: "#fffffff5",
@@ -126,7 +126,7 @@
     const size = 256;
     finishTilePool = Array.from({ length: FINISH_TILE_COUNT }, (_, idx) => {
       const tile = new OffscreenCanvas(size, size);
-      const ctx = tile.getContext("2d");
+      const ctx = tile.getContext("2d", { willReadFrequently: true });
       const img = ctx.createImageData(size, size);
       const d = img.data;
       const seedA = 911 + idx * 131;
@@ -228,19 +228,19 @@
       c.fillStyle = rake;
       c.fillRect(0, 0, w, h);
 
-      // Breathing & drifting studio light glows
-      const glows = pal.glows ?? [[.16, .84, pal.warm], [.86, .16, pal.cool]];
+      // Breathing & drifting studio diffused pastel light glows (signature Prism warmth)
+      const glows = pal.glows ?? [[.14, .84, pal.warm], [.86, .16, pal.cool]];
       glows.forEach(([gx, gy, tint], idx) => {
         checkHex(tint, "glow tint");
-        const driftX = t ? 0.035 * sin(t * (0.43 + idx * 0.19) + idx * 2.1) : 0;
-        const driftY = t ? 0.03 * cos(t * (0.37 + idx * 0.13) + idx * 1.4) : 0;
-        const breath = t ? 1 + 0.08 * sin(t * (0.61 + idx * 0.17) + idx * 1.7) : 1;
+        const driftX = t ? 0.038 * sin(t * (0.43 + idx * 0.19) + idx * 2.1) : 0;
+        const driftY = t ? 0.032 * cos(t * (0.37 + idx * 0.13) + idx * 1.4) : 0;
+        const breath = t ? 1 + 0.085 * sin(t * (0.61 + idx * 0.17) + idx * 1.7) : 1;
         const px = (gx + driftX) * w;
         const py = (gy + driftY) * h;
-        const radius = min(w, h) * (0.94 + 0.06 * (idx % 2)) * breath;
+        const radius = min(w, h) * (0.98 + 0.06 * (idx % 2)) * breath;
         const g = c.createRadialGradient(px, py, 0, px, py, radius);
-        g.addColorStop(0, tint + "70");
-        g.addColorStop(0.55, tint + "24");
+        g.addColorStop(0, tint + "82");
+        g.addColorStop(0.52, tint + "30");
         g.addColorStop(1, tint + "00");
         c.fillStyle = g;
         c.fillRect(0, 0, w, h);
@@ -352,6 +352,11 @@
     c.shadowColor = "transparent";
     const inset = h * .035;
     rounded(c, x + inset, y + inset, w - 2 * inset, h - 2 * inset, h / 2, bg);
+    // Subtle top frosted glass highlight across the spectral prompt pill
+    const sheen = c.createLinearGradient(x, y + inset, x, y + h * 0.56);
+    sheen.addColorStop(0, "rgba(255,255,255,0.52)");
+    sheen.addColorStop(1, "rgba(255,255,255,0)");
+    rounded(c, x + inset, y + inset, w - 2 * inset, (h - 2 * inset) * 0.52, h / 2, sheen);
     const button = x + w - h / 2, cy = y + h / 2;
     const radius = h * (.38 - .07 * clamp(press));
     rounded(c, button - radius, cy - radius, radius * 2, radius * 2, radius, btnAccent);
@@ -410,11 +415,18 @@
   // Refracts underlying canvas pixels with RGB chromatic dispersion, Fresnel rim
   // highlights and colored caustics projected onto the paper beneath.
   let opticBuffer = null;
+  let opticReadBuffer = null;
   function getOpticBuffer(w, h) {
     if (!opticBuffer || opticBuffer.width !== w || opticBuffer.height !== h) {
       opticBuffer = new OffscreenCanvas(w, h);
     }
     return opticBuffer;
+  }
+  function getOpticReadBuffer(w, h) {
+    if (!opticReadBuffer || opticReadBuffer.width !== w || opticReadBuffer.height !== h) {
+      opticReadBuffer = new OffscreenCanvas(w, h);
+    }
+    return opticReadBuffer;
   }
 
   function sampleBilinear(data, w, h, fx, fy, ch) {
@@ -556,7 +568,13 @@
     const rx0 = max(0, minX - pad), ry0 = max(0, minY - pad);
     const rx1 = min(cw, maxX + pad), ry1 = min(ch, maxY + pad);
     const rw = rx1 - rx0, rh = ry1 - ry0;
-    const srcImg = c.getImageData(rx0, ry0, rw, rh);
+    // Read via a dedicated willReadFrequently scratch surface so Chromium never
+    // demotes the main canvas backing store from GPU to CPU mid-render.
+    const readBuf = getOpticReadBuffer(rw, rh);
+    const readCtx = readBuf.getContext("2d", { willReadFrequently: true });
+    readCtx.clearRect(0, 0, rw, rh);
+    readCtx.drawImage(canvas, rx0, ry0, rw, rh, 0, 0, rw, rh);
+    const srcImg = readCtx.getImageData(0, 0, rw, rh);
     const srcData = srcImg.data;
 
     // 2. Project colored caustics & glass shadow onto the paper beneath the glass
@@ -568,7 +586,7 @@
     const gw = max(2, round(boxW * resScale));
     const gh = max(2, round(boxH * resScale));
     const outCanvas = getOpticBuffer(gw, gh);
-    const outCtx = outCanvas.getContext("2d");
+    const outCtx = outCanvas.getContext("2d", { willReadFrequently: true });
     const outImg = outCtx.createImageData(gw, gh);
     const out = outImg.data;
 
