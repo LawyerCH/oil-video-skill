@@ -1,5 +1,7 @@
-// Render bright-pass to a separate pyramid. Focus acts on the source image,
-// while the two wider halation lobes are driven only by its highlights.
+// Render bright-pass to a separate pyramid. Focus acts on the source image
+// with an aperture bokeh kernel (highlight-preserving + micro chromatic shift),
+// while the terminal pass adds deterministic film micro-grain, triangular
+// anti-banding dither, and restrained cinema vignette.
 OilVideo.lens = (canvas) => {
   const gl = canvas.getContext("webgl2", {
     alpha: false,
@@ -25,7 +27,11 @@ OilVideo.lens = (canvas) => {
     precision highp float;
     in vec2 uv;
     uniform sampler2D src, bright;
-    uniform vec2 light; uniform float rays, aberration, invert; uniform float blur, gain, peripheral, vertical, threshold; uniform vec2 resolution;
+    uniform vec2 light;
+    uniform float rays, aberration, invert;
+    uniform float blur, bokeh, gain, peripheral, vertical, threshold;
+    uniform float frameIndex, grainAmount, ditherAmount, vignetteAmount, finishEnabled;
+    uniform vec2 resolution;
     out vec4 color;
     ` + body,
       ],
@@ -47,6 +53,11 @@ OilVideo.lens = (canvas) => {
     color=vec4(c*smoothstep(threshold,min(1.,threshold+.56),max(c.r,max(c.g,c.b))),1.);
   }`);
   const compose = program(`
+  float hash12(vec2 p, float seed){
+    vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973) + seed * .06180339);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
   vec3 disk(sampler2D tex,vec2 p,float radius,float level){
     vec3 sum=textureLod(tex,p,level).rgb;
     vec2 v=vec2(radius,0.);
@@ -56,27 +67,79 @@ OilVideo.lens = (canvas) => {
     }
     return sum/9.;
   }
+  // Highlight-preserving circular/aperture bokeh disc with subtle RGB chromatic dispersion.
+  vec3 apertureBokeh(sampler2D tex, vec2 p, float radius, float chroma){
+    float lod = clamp(log2(max(1., radius * .28)), 0., 4.);
+    vec3 acc = vec3(0.);
+    vec3 wSum = vec3(0.);
+    const float GOLDEN = 2.39996323;
+    for(int i=0; i<24; i++){
+      float fi = float(i) + .5;
+      float rad = sqrt(fi / 24.);
+      float ang = fi * GOLDEN;
+      vec2 dir = vec2(cos(ang), sin(ang)) * rad;
+      vec2 offR = dir * radius * (1. + chroma) / resolution;
+      vec2 offG = dir * radius / resolution;
+      vec2 offB = dir * radius * (1. - chroma) / resolution;
+      float sr = textureLod(tex, clamp(p + offR, vec2(.001), vec2(.999)), lod).r;
+      float sg = textureLod(tex, clamp(p + offG, vec2(.001), vec2(.999)), lod).g;
+      float sb = textureLod(tex, clamp(p + offB, vec2(.001), vec2(.999)), lod).b;
+      // Preserve luminous bokeh shapes: highlights keep stronger disc weight
+      vec3 s = vec3(sr, sg, sb);
+      vec3 w = vec3(1.) + 3.4 * pow(s, vec3(2.2));
+      acc += s * w;
+      wSum += w;
+    }
+    return acc / max(wSum, vec3(.0001));
+  }
   void main(){
     vec2 p=vec2(uv.x,1.-uv.y);
     float unit=min(resolution.x,resolution.y)/1080.;
     float edge=resolution.x<resolution.y?abs(p.y-.5):abs(p.x-.5);
     float r=blur+unit*(peripheral*smoothstep(.44,.5,edge)+vertical*smoothstep(.94,1.,p.y));
-    vec3 c=r<.1?textureLod(src,p,0.).rgb:disk(src,p,.72*r,max(0.,log2(r)));
+    vec3 c;
+    if(bokeh>.001 && r>.25){
+      float bRad = max(r * 1.15, bokeh * 26. * unit);
+      vec3 bk = apertureBokeh(src, p, bRad, .085 * bokeh);
+      vec3 sharp = textureLod(src, p, 0.).rgb;
+      c = mix(sharp, bk, clamp(bokeh * 1.15, 0., 1.));
+    } else {
+      c = r<.1 ? textureLod(src,p,0.).rgb : disk(src,p,.72*r,max(0.,log2(r)));
+    }
     vec3 h=disk(bright,p,8.*unit+r,2.+log2(unit+r/8.))+.7*disk(bright,p,36.*unit,4.3+log2(unit));
-    float d=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
     if(aberration>.001){
- vec2 delta=(p-.5)*2.*aberration/resolution;
- c.r=textureLod(src,p+delta,max(0.,log2(max(1.,r)))).r;
- c.b=textureLod(src,p-delta,max(0.,log2(max(1.,r)))).b;
- }
- if(rays>.001){
- float decay=1.;
- for(int i=1;i<=12;++i){
- c+=rays*.1*decay*textureLod(bright,mix(p,light,float(i)/13.),2.).rgb;
- decay*=.92;
- }}
- c=clamp(c+gain*h*(1.-c)+d/255.,0.,1.);
- color=vec4(mix(c,1.-c,invert),1.);
+      vec2 delta=(p-.5)*2.*aberration/resolution;
+      float lod = max(0., log2(max(1., r)));
+      c.r=mix(c.r, textureLod(src,clamp(p+delta,vec2(.001),vec2(.999)),lod).r, .85);
+      c.b=mix(c.b, textureLod(src,clamp(p-delta,vec2(.001),vec2(.999)),lod).b, .85);
+    }
+    if(rays>.001){
+      float decay=1.;
+      for(int i=1;i<=12;++i){
+        c+=rays*.1*decay*textureLod(bright,mix(p,light,float(i)/13.),2.).rgb;
+        decay*=.92;
+      }
+    }
+    c=clamp(c+gain*h*(1.-c),0.,1.);
+    if(finishEnabled>.5){
+      // Restrained cinema edge vignette preserving true-black corners
+      vec2 vp = (p - .5) * vec2(resolution.x / max(resolution.x, resolution.y), resolution.y / max(resolution.x, resolution.y)) * 2.;
+      float vig = 1. - vignetteAmount * smoothstep(.42, 1.35, dot(vp, vp));
+      c *= clamp(vig, .65, 1.);
+      // Deterministic frame-indexed triangular PDF noise (zero bias)
+      float fMod = mod(frameIndex, 4096.);
+      float h1 = hash12(gl_FragCoord.xy, fMod * 1.37 + 11.3);
+      float h2 = hash12(gl_FragCoord.xy + vec2(37.1, 17.9), fMod * 2.13 + 73.7);
+      float tri = h1 - h2;
+      // Luminance-weighted film micro-grain: peaks in midtones, vanishes in pure black/white
+      float luma = dot(c, vec3(.2126, .7152, .0722));
+      float midMask = 4. * luma * (1. - luma);
+      c += grainAmount * midMask * tri;
+      // Exact 1-LSB triangular anti-banding dither for smooth dark gradients
+      c += ditherAmount * (tri / 255.);
+      c = clamp(c, 0., 1.);
+    }
+    color=vec4(mix(c,1.-c,invert),1.);
   }`);
   function texture(unit) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -161,10 +224,16 @@ OilVideo.lens = (canvas) => {
       invert = 0,
       aberration = 0,
       blur = 0,
+      bokeh = 0,
       gain = 0.07,
       peripheral = 0,
       vertical = 0,
       threshold = 0.38,
+      frameIndex = 0,
+      grainAmount = 0.018,
+      ditherAmount = 1.0,
+      vignetteAmount = 0.14,
+      finishEnabled = 1.0,
     },
   ) => {
     if (image) upload(image);
@@ -193,9 +262,15 @@ OilVideo.lens = (canvas) => {
       invert,
       aberration,
       blur,
+      bokeh,
       gain,
       peripheral,
       vertical,
+      frameIndex,
+      grainAmount,
+      ditherAmount,
+      vignetteAmount,
+      finishEnabled,
     }))
       gl.uniform1f(gl.getUniformLocation(compose, key), n);
     gl.viewport(0, 0, W, H);
@@ -248,8 +323,8 @@ OilVideo.shutter = (source, lens, fps) => {
     const data = pixels.data;
     for (let i=0;i<data.length;i++) sum[i] += weight*decode[data[i]];
   }
-  return (clock, shots, sample) => {
-    const settings = {rays:0,lightX:0,lightY:0,invert:0,aberration:0,blur:0,
+  return (clock, shots, sample, finishUniforms = {}) => {
+    const settings = {rays:0,lightX:0,lightY:0,invert:0,aberration:0,blur:0,bokeh:0,
       peripheral:0,vertical:0,gain:0,threshold:0};
     const taps = OilVideo.exposureTaps({...clock, fps});
     let first = true;
@@ -271,7 +346,7 @@ OilVideo.shutter = (source, lens, fps) => {
         pixels.data[i] = encode[Math.min(65535,Math.round(65535*sum[i]))];
       ctx.putImageData(pixels,0,0);
     }
-    lens(sum ? source : null, settings);
+    lens(sum ? source : null, { ...settings, ...finishUniforms });
     return taps;
   };
 };

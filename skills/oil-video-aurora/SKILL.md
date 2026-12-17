@@ -1,99 +1,165 @@
 ---
 name: oil-video-aurora
-description: 为 AI 产品发布、数据演示和交互流程制作流动暗幕、透视磨砂玻璃、真实截图特写与轻拟音的 Aurora 视频。
+description: 用大面积真黑留白、因果体积光束、真实折射光学玻璃、自发光暗场大字与光圈散景失焦制作电影级深色光学短片。
 ---
 
-# Oil Video Aurora · 深色极光
+# Oil Video · Aurora
 
-按题材挑选 3–4 种光学 join，构图与节奏自定，不必照抄示例 7 镜结构。参考 [Aurora Studio](examples/aurora-studio/film.js) 与 [Optical Gallery](examples/optical-gallery/film.js) 了解外层材质镜头与内层业务状态的分层方式。
+## 1. 这套风格是什么感觉
 
-沿用[根 Skill](../../SKILL.md) 的审阅和交付流程，需要支持 WebGL2 的 Chrome。以下命令从仓库根目录执行。
+Aurora 的核心法则是：**大面积真黑、一处光**。
 
-## ① 明确观众要看懂的动作
+- 画面默认保留 **60% 以上深邃真黑**（如 `#03050A`），告别均匀铺满全屏的廉价紫青渐变。
+- 极光不是背景壁纸，而是有结构、有因果关系的**定向体积光源**（`s.volumetricBeam`、`s.focalLight`）：前景物体遮挡光束产生明暗光隙，多层暗雾随相机视差缓慢流动；光的位置与色彩由叙事焦点驱动。
+- 光学玻璃（`s.glassSlot`）真实折射背后光束与暗幕，边缘带 RGB 色散、随相机倾角变化的菲涅尔高光与玻璃厚度感；绝不再作为居中的后台列表容器使用。
+- 展示级大字（`s.luminousText`）本身就是暗场里的发光体，会照亮周围暗雾与玻璃；转场失焦（`rack`）采用真实光圈散景核，高光保形为光斑并带微色差；WebGL2 末端默认叠加确定性胶片微颗粒、三角去色带抖动与极克制暗角。
 
-先写下用户输入、系统反馈、结果和下一步。每拍只让一个变化占据视线。把获准使用的本地截图放在 assets/，分镜按 A01 编号登记来源和可裁范围。全页用于识别产品，读数用特写。示例里的语音、选择与发布是演示状态，Astrom、Ignis 是实际截图。
+参考 [Aurora Studio](examples/aurora-studio/film.js) 与 [Optical Gallery](examples/optical-gallery/film.js) 了解底层光学管线（注意：**不要复用旧示例的「左标题 + 右卡片」或固定 7 镜骨架**）。共用[根 Skill](../../SKILL.md)，需要支持 WebGL2 的 Chrome，下列命令从仓库根目录运行。
 
 ```sh
-node scripts/init.mjs /tmp/night --style aurora --ratio 9:16 --accent '#50E9D7'
-film=skills/oil-video-aurora/examples/aurora-studio
-out=/tmp/night-proof
-node scripts/review.mjs "$film" --out "$out/review.html"
-node scripts/serve.mjs "$film" --watch
+node scripts/init.mjs /tmp/night-film --style aurora --ratio 16:9 --accent '#50E9D7'
 ```
 
-新项目将 film 改为 /tmp/night。可加 `--srt` 初始化字幕。脚手架的玻璃卡展示当前字幕片段与序号，把它换成产品实际动作。对白较长时拆成短句，按短边 s.d 定字号，分别看横竖屏的边距。
+新项目会得到 6 秒 4 景别的无列表卡骨架（真黑光束起势 → 粒子汇聚微距 → 偏置光学聚焦 → 动势收束）。
 
-## ② 让暗幕、玻璃、内容各管一层
+---
 
-在 mount 里用近黑底，`colors:["#57F5CF","#457DFF","#9778FF"]`、`aurora:{strength:.7,speed:.71}` 和 `bloom:{strength:.105,threshold:.66}` 可作起点。暗幕沿绝对时间流动，留暗中心托白字。第二种产品色只在对应结果出现时接入边缘反光。主标题用 s.kineticText 或 OilVideo.opticalBeat，给内容留一块安静的阅读区。
+## 2. 写分镜前必须回答的 6 个导演问题
+
+写任何 `film.js` 之前，必须在 `storyboard.md` 开头逐条写出答案：
+
+1. **一句话**：看完这支片，观众只记住的一句话是什么？（不是功能清单。）
+2. **一个画面**：如果只留一帧当海报，是哪一帧？画面里有什么？（如果答案是「右边一张后台列表玻璃卡」，重想。）
+3. **钩子**：前 1.5 秒发生了什么让人不划走？（不能是 Logo 淡入，不能是静止标题卡。）
+4. **英雄拍**：全片最重的一拍在第几秒？哪一束体积光、哪个主体动作与音乐落点在这一拍重合？
+5. **隐喻**：核心能力如何用粒子汇聚、信号流、光束穿透遮挡物或暗场大字来视觉化，而非后台界面？
+6. **收尾**：最后一个画面是什么物理/光学动势的结果？（禁止「居中或左对齐品牌名静止 2 秒」。）
+
+---
+
+## 3. 镜头语法、景别与节奏
+
+- **一镜一焦点**：每镜只立一个绝对主角，其余区域交给深黑负空间或散景虚化。
+- **景别必须大跳跃**：相邻镜头主体屏幕占比至少差 `2×`，全片最大与最小占比至少差 `4×`；必须包含全景定场、贴脸微距与大字拍。
+- **字要么很大，要么没有**：主字采用自发光展示级大字（短边 `18%–42%`，3–8 字一眼读完）；禁止在玻璃卡里堆叠 14–18px 列表行、进度条或章节眉标（如 `02 · 并行执行流`）。
+- **永不静止**：每镜配连续相机轨迹 `camera: [{ t: 0, ... }, { t: dur, ... }]` 或持续粒子/光束运动，杜绝超过 `0.8s` 的死帧。
+- **声画同构**：英雄拍前留出呼吸抽空，英雄拍同时触发 `accent: true` 与重量级拟音/低击。
+
+### 光学衔接 `join`（按镜头意图选用，不绑死题材）
+
+所有动作与声音在 `film.js` 定时。`OilVideo.lightSequence(beats)` 每拍给整数 `frames`，入镜拍声明 `join`（`wash` 默认 `.32`，最多占相邻镜头各一半；同一种转场全片最多用 `2` 次）：
+
+| join | 镜头意图与光学特征 |
+| --- | --- |
+| `rack` | 真实光圈散景失焦再回清：高光保形为光斑并伴随微色差，适合情绪转换或焦点重聚 |
+| `dive` | 沿纵深穿过前缘、近点径向拉长，适合从宏观潜入微观粒子或细节 |
+| `pan` | 竖向高光竖棂横移并带动视差，适合空间横向切换 |
+| `wave` | 斜向体积光扫过揭幕，适合强情绪起势或高潮揭示 |
+| `slit` | 沿水平光缝收拢再展开，适合利落的对比切换 |
+| `iris` | 光圈收束成点再打开，适合聚光收尾或独立章节 |
+| `relay` | 保留同一主体、轨迹与焦面连续衔接，省去遮片 |
+
+---
+
+## 4. 声音弧线
+
+- `bgm: { preset: "aurora-pulse", bpm: 96, energy: .47, duck: true }` 或按情绪指定预设；阅读与留白拍显式标 `kind: "breath"`，关键落点标 `accent: true`，尾拍用 `kind: "hold"` 且静止停留 `≤ 1.2s`。
+- 拟音与音乐共空间：过渡配实录 whoosh / 低击（`sfxEvents`），焦点与光束汇聚配镜内 `sounds`。
+- 纯拟音用 `--bgm none` 验收 `linear-peak` 约 `−11 dBTP`；混音回解核对 `−16 ± 0.5 LUFS`、真峰 `≤ −1.5 dBTP`。
+
+---
+
+## 5. 原语速查（按使用优先级排序）
+
+### A. 成片质感与真黑体积光底座
+
+- `OilVideo.mount({ ..., background: "#03050A", aurora: false, finish: { grain: 0.018, dither: 1, vignette: 0.14 } })`：
+  - WebGL2 末端默认开启亮度相关胶片微颗粒（中间调最强、纯黑白收敛）、三角分布去色带抖动与克制暗角；传 `finish: false` 或 URL 带 `?finish=off` 可关闭以核对排版。
+  - 建议片级设 `aurora: false` 或 `aurora: { direction: "volumetric" | "focal", strength: .58 }`，将光作为镜头里的因果要素而非铺满全屏的渐变背景。
+- `s.volumetricBeam({ x, y, angle, spread, length, color, secondary, strength, occluders, fogLayers, parallax, clock })`：
+  - 绘制定向体积光束与多层视差暗雾；传入 `occluders: [{ x, y, w, h }]` 或 `[{ x, y, r }]` 可让前景物体真实遮挡光束、投出明暗光隙。
+- `s.focalLight({ x, y, color, secondary, radius, strength, beamAngle })`：在叙事焦点或结果位置点亮局部因果光源，四周保持真黑。
+
+### B. 自发光暗场展示大字
 
 ```js
-function metric(s,t) {
-  const settle = OilVideo.ease.snap(t/.7);
-  s.glassSlot({
-    key:"latency", w:.84*s.d, h:.49*s.d, y:.55*s.h,
-    yaw:-19+16*settle, pitch:3, roll:-1, focus:.43, aperture:.47-.38*settle,
-    edgeLight:.78, spill:.2, scan:{at:.1,duration:1.1,gain:.08},
-    slot(ui,{w,h}) {
-      ui.text("请求耗时",{x:w*.08,y:h*.2,size:ui.type.title});
-      ui.pill({x:w*.64,y:h*.12,w:w*.28,h:h*.16,label:"近 1 小时",active:true});
-      ui.sparkline({x:w*.09,y:h*.38,w:w*.82,h:h*.48,
-        values:[.78,.66,.74,.34,.38,.25,.3,.19]});
-    },
-  });
-}
+s.luminousText({
+  key: "hero-word",
+  text: "ZERO LATENCY",
+  x: s.w * 0.10,
+  y: s.h * 0.52,
+  align: "left",
+  size: s.d * 0.21,
+  glowColor: s.colors[0],
+  intensity: 0.88,
+  progress: OilVideo.ease.snap(t / 0.55),
+});
 ```
 
-`s.glassSlot` 为 s.frame 预设磨砂边框、受光边缘、环境反光、扫光和阅读焦面，默认宽度按画幅自适应 `min(.84*s.w, 1.35*s.d)`、高度 `min(.72*s.h, w*.625)`，并按 `key + 尺寸` 复用离屏画布避免长片逐帧分配。需要暖色、浅色或品牌自定义 Slot 配色时，传 `palette: { white, muted, accent, ink, surface, inputBg, pillBg, rowBg }` 覆盖默认色板。回调同步画在独立 Canvas 上，按两倍分辨率取样，长边上限 4096。纹理跟随三维投影与景深，再由 WebGL2 合成曝光。外框 x、y 是中心，rect 是扣除 pad 后的局部区域，左上角为 (0,0)。回调使用逻辑像素，无需自行缩放。返回的映射函数把局部点 [x,y] 投影到外层，适合对齐触点。
+- `s.luminousText` 自动向周围暗雾散发多层柔光，并将自身登记为场景光源，照亮临近的光学玻璃面。也可配合 `OilVideo.opticalBeat` 做纵深推进字拍。
 
-| 内容 | 调用和取值 |
-| --- | --- |
-| 字阶与色板 | ui.text(value,{x,y,size,color,weight,width,align}) 以 y 为字行中线；省略 width 时按 align 自动扣除安全内边距推导默认宽度，实测文字超宽压缩（> maxWidth / 0.88）会触发 compressed text 告警。ui.type 提供 title、body、small，ui.palette 提供 white、muted、accent、ink。 |
-| 交互控件 | 以下控件均传对象，x、y 是左上角，w、h 是宽高。pill 用 label、active，input 用 value、caret、size，row 用 label、detail、active。行高亮 active 可从 0 连续变化到 1。 |
-| 数据和音量 | eqBars 与 sparkline 读取归一化 values 数组，可指定 color。真实录音用预分析的包络，统计曲线用产品指标。演示数据在分镜写明用途。用离散竖条清楚呈现起伏，装饰性正弦带容易抢走注意力。 |
-| 实图 | 在 mount.images 声明本地图片。ui.media({src:"page",zoom:1.8,panY:.72,dim:.25,feather:.06}) 默认铺满，按需给 x、y、w、h、radius。panX、panY 从 0 到 1，dim 压白，feather 在边缘向暗底过渡。 |
-| 其他业务图形 | ui.ctx 提供局部 Canvas 2D，用 save/restore 隔离样式。先检查暗底对比，再叠一个强调色。ui.t 是镜内秒，ui.at 是全片秒。 |
+### C. 有目的的粒子群集
 
-只有静态截图时直接写 `s.glassSlot({src:"page",exposure:.8,focus:.5})`，也可沿用 `s.frame({src:"page"})`。同一窗需要图和标注时用 slot 内的 ui.media。白底产品页先收曝光再加反光，focus 表示从左至右的焦点比例，aperture 越小越清晰。读数时让 yaw 靠近零，扫光错开小字和操作峰值。
+- `s.points({ shape: "converge", converge: u, lightSource: "auto", ... })`：粒子从深黑空间沿螺旋引力轨迹聚合成核心或环体（可叠加 `morph: "glyph", targetText` 聚合成字形）。
+- `s.points({ shape: "stream", strands: 5, lightSource: { x, y, color, radius, boost }, ... })`：多束流线沿三维路径高速流动，进入体积光区域的粒子被真实照亮提辉，暗区保持深沉克制。
 
-## ③ 安排衔接、声音与验收
+### D. 真光学玻璃与非对称构图预设
 
-所有动作与声音在 film.js 定时。`OilVideo.lightSequence(beats)` 每拍给整数 frames，在 draw、title、plate 中选一个。入镜拍写 join，wash 是切点每侧秒数，默认 .32，最多各占相邻镜头的一半。light 可指定六位十六进制色。按动作选接法，连续操作可以一直用同一个窗口。
+`s.glassSlot` 默认启用真实背景折射（`refract`）、RGB 色散边缘（`dispersion`）、随相机倾角变化的菲涅尔高光边、玻璃厚度侧边（`thickness`）与细微表面纹理（`surfaceGrain`）。**不要再使用默认居中大卡，务必指定 `layout` 构图预设或显式极端偏置坐标：**
 
-| join | 镜头意图 | 旗舰用法 |
-| --- | --- | --- |
-| dive | 沿纵深穿过前缘，近点拉长 | 声球进入输入框 |
-| pan | 竖向亮边横移，带动视差 | 从描述进入选项 |
-| wave | 借斜向光扫揭幕 | 展示第一版 |
-| slit | 沿水平缝隙收拢再展开 | 两个页面切换 |
-| rack | 焦面散开再回清 | 从数据回到发布键 |
-| iris | 收成圆点再打开 | 落版 |
-| relay | 保留同一个物件、轨迹和焦面，省去遮片 | 见[连续镜头示例](examples/optical-gallery/film.js)的节点读数 |
+- `layout` 预设：`"bleed-right"`、`"bleed-left"`、`"offset-right"`、`"offset-left"`、`"foreground-occlude"`、`"depth-back"`、`"depth-front"`、`"macro-corner"`。
 
-### 构图多样性（避免整片「上标题 + 中卡 + 下编号」）
+```js
+// 偏置出血光学玻璃：只承载一个巨型指标或局部实图，不堆列表与进度条
+s.glassSlot({
+  key: "peak-metric",
+  layout: "offset-right",
+  ambient: s.colors[0],
+  slot(ui, { w, h }) {
+    ui.text("0.4 ms", { x: w * 0.10, y: h * 0.44, size: w * 0.24, weight: 700 });
+    ui.text("P99 端到端", { x: w * 0.10, y: h * 0.72, size: w * 0.068, color: ui.palette.muted });
+  },
+});
+```
 
-同一支片或同系列多支片应交替使用不同构图，防止镜头趋同：
+- 实图特写可用 `s.frame({ src: "page", w: s.w, h: s.h, bleed: true, zoom: 1.8, panY: .4 })` 或在 `slot` 内调用 `ui.media({ src, zoom, panX, panY, dim, feather })`。
 
-| 构图 | 布局要点 | 适用拍型 |
-| --- | --- | --- |
-| 偏置大字 + 小卡 | 左侧大号 `kineticText`（`align: "left"`），右侧偏置 `glassSlot` 实时指标或状态 | 功能亮点、数据结论 |
-| 全屏截图出血 | `s.frame({ src, w: s.w, h: s.h, bleed: true, zoom, panY })` 局部微距推扫 | 产品界面细节展示 |
-| 双卡对位 | 两张 `glassSlot` 左右或上下错位透视（反向 `yaw`），用 `ambient` 区分对比项 | 前后对比、双端协同 |
-| 纯字拍 / 粒子拍 | 仅 `opticalBeat` 或 `s.points` 占据主画幅，不强加玻璃卡片 | 章节开场、核心观点、落版 |
-| 居中玻璃卡 | 大占比横/竖卡（横屏高 60–72%），顶部标题留足 `≥ 6%` 安全边距 | 交互演示、核心面板 |
+### E. 附录：兼容界面控件（默认不用）
 
-收尾落版静止停留控制在 `≤ 1.2s`，多支同风格作品应交替采用不同落版形态（主物/粒子定格 + 铭牌、大字数据结论、界面状态回扣或品牌落版），避免全部使用相同的纯字落版模板。
+- `ui.row`、`ui.input`、`ui.pill`、`ui.eqBars`、`ui.sparkline`、`s.promptBox`、`s.wheelList`、`s.tabs` 保留向后兼容，仅用于承载真实产品界面的微距局部，严禁用来拼装整屏后台卡片。
 
-relay 也可写 relay:true。绝对时间 s.at 穿过拍界，局部 t 会归零。相机跨拍用 cameraOffset 对齐。按编号和时间独立推导每颗点的位置；用同一规则处理手势、字幕与控件，确保从 300 秒附近回跳仍可逐像素复现。扫光默认使用局部 t，跨拍延续时调整 scan.at 或设 scan:false。
+---
 
-`bgm:{preset:"aurora-pulse",bpm:96,energy:.47,duck:true}` 留出轻触空间。阅读和持续操作显式写 kind:"breath"，短镜头也适用。只给关键结果和落版加 accent:true，尾拍可用 kind:"hold"。旗舰在 6.5 和 12.9 秒各落一次重拍。实录 whoosh 与低击按 atFrame 放置，触键用镜内 sounds。用 --bgm none 单听拟音，混音回解核对 −16 ± 0.5 LUFS、真峰 ≤ −1.5 dBTP。
+## 6. 禁用清单与陌生题材演练
+
+### 禁用清单（默认禁止，除非分镜明确论证）
+
+- 均匀铺满全屏、缺乏真黑对比与方向性的紫青背景渐变。
+- 「左标题、右玻璃卡」构图连续出现两镜。
+- 在 `glassSlot` 内堆叠多行后台列表、加载进度条或 14–18px 小字墙超过 `1s`。
+- 章节编号眉标（如 `02 · 算力监控`）或与题材无关的第三方占位截图。
+- 居中或左对齐品牌字干停超过 `1.2s` 落版。
+- 用整屏均匀糊掉替代真实光圈散景失焦。
+
+### 陌生题材演练（开写代码前自检）
+
+试着为以下三个完全无关的题材只写「6 个导演问题答案 + 4–6 镜景别与光学手法清单」，对照禁用清单通过后再动代码：
+
+1. **一款木质调香水**：真黑中一束暖琥珀体积光被瓶身剪影遮出光隙 → 微距颗粒流 `stream` 模拟香气扩散 → `rack` 散景转入偏置玻璃折射香调大字 → 光束收束定格。
+2. **一个开源时序数据库**：自发光巨型吞吐量数字点亮暗雾 → `dive` 潜入 `converge` 粒子写入汇聚流 → `foreground-occlude` 光学玻璃折射实时延迟微距峰值 → `wave` 光扫落版。
+3. **一场独立电子音乐节**：低频同步体积光柱切开暗雾 → `stream` 声场粒子沿弧线穿行 → `bleed-left` 玻璃折射主视觉大字与日期 → `iris` 聚光收束。
+
+---
+
+## 7. 审阅与交付
 
 ```sh
 export OIL_VIDEO_SFX_CACHE=/tmp/oil-video-sfx-cache
-node scripts/render.mjs "$film" --sheet --ratio 9:16 --out "$out/vertical/grid.jpg"
-node scripts/render.mjs "$film" --sheet --ratio 16:9 --out "$out/landscape/grid.jpg"
-node scripts/render.mjs "$film" --beat 04 --slow 4 --export --out "$out/04/slow.mp4"
-node scripts/render.mjs "$film" --export --ratio 9:16 --fps 60 --out "$out/master/final.mp4"
+film=/tmp/night-film
+node scripts/review.mjs "$film" --out /tmp/night-proof/review.html
+node scripts/render.mjs "$film" --sheet --ratio 16:9 --out /tmp/night-proof/wide/grid.jpg
+node scripts/render.mjs "$film" --sheet --ratio 9:16 --out /tmp/night-proof/tall/grid.jpg
+node scripts/render.mjs "$film" --export --ratio 16:9 --fps 60 --out /tmp/night-proof/master/final.mp4
 ```
 
-看接触表和 check.json，核对标题、玻璃边缘与安全区。用 video_view 直看直听成片，再看 0.25× 慢放，检查字形、遮片、焦面和扫光有无跳变。用 ffprobe 复查流规格。结束后关闭自己启动的服务。
+直看 1080p 关键帧与 60fps 带声成片，确认画面拥有 ≥60% 真黑负空间、清晰体积光束与光隙、真实玻璃折射与散景光斑、无暗部色带、无小字墙，且 `check.json` 零错误。

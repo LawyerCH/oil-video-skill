@@ -6,6 +6,74 @@
     const a = sin(i * 77.123) * 43758.5453;
     return a - Math.floor(a);
   };
+  let glassGrainTile = null;
+  function getGlassGrainTile() {
+    if (glassGrainTile) return glassGrainTile;
+    const size = 128;
+    const tile = surface(size, size);
+    const c = tile.getContext("2d", { willReadFrequently: true });
+    const img = c.createImageData(size, size);
+    const d = img.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const n = hash(x * 13.7 + y * 57.3) - hash(x * 31.1 + y * 19.9 + 7.1);
+        const v = Math.max(0, Math.min(255, Math.round(128 + n * 96)));
+        const k = (y * size + x) * 4;
+        d[k] = v;
+        d[k + 1] = v;
+        d[k + 2] = Math.min(255, v + 8);
+        d[k + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+    // Faint optical micro-brush sheen lines
+    c.strokeStyle = "rgba(220,242,255,0.10)";
+    c.lineWidth = 0.7;
+    for (let i = 0; i < 24; i++) {
+      const y = hash(i + 401) * size;
+      c.beginPath();
+      c.moveTo(0, y);
+      c.lineTo(size, y + (hash(i + 503) - 0.5) * 6);
+      c.stroke();
+    }
+    glassGrainTile = tile;
+    return tile;
+  }
+  // Composition presets for s.glassSlot to break the centered-card template
+  O.glassLayouts = {
+    "bleed-right": (w, h, d) => ({
+      x: w * 0.74, y: h * 0.52, w: w * 0.64, h: h * 0.76,
+      yaw: -22, pitch: 4, roll: -1.5, bleed: true, refract: 0.75, thickness: 1.3,
+    }),
+    "bleed-left": (w, h, d) => ({
+      x: w * 0.26, y: h * 0.52, w: w * 0.64, h: h * 0.76,
+      yaw: 22, pitch: 4, roll: 1.5, bleed: true, refract: 0.75, thickness: 1.3,
+    }),
+    "offset-right": (w, h, d) => ({
+      x: w * 0.69, y: h * 0.54, w: min(w * 0.50, d * 0.90), h: min(h * 0.56, d * 0.62),
+      yaw: -16, pitch: 3, roll: -1, refract: 0.68, thickness: 1.15,
+    }),
+    "offset-left": (w, h, d) => ({
+      x: w * 0.31, y: h * 0.54, w: min(w * 0.50, d * 0.90), h: min(h * 0.56, d * 0.62),
+      yaw: 16, pitch: 3, roll: 1, refract: 0.68, thickness: 1.15,
+    }),
+    "foreground-occlude": (w, h, d) => ({
+      x: w * 0.78, y: h * 0.60, w: w * 0.46, h: h * 0.64,
+      yaw: -28, pitch: 6, roll: -2, bleed: true, aperture: 0.42, refract: 0.85, thickness: 1.5,
+    }),
+    "depth-back": (w, h, d) => ({
+      x: w * 0.36, y: h * 0.44, w: min(w * 0.46, d * 0.82), h: min(h * 0.46, d * 0.52),
+      yaw: 18, pitch: 4, aperture: 0.65, exposure: 0.76, refract: 0.5, thickness: 0.9,
+    }),
+    "depth-front": (w, h, d) => ({
+      x: w * 0.64, y: h * 0.58, w: min(w * 0.50, d * 0.86), h: min(h * 0.48, d * 0.56),
+      yaw: -14, pitch: 2, aperture: 0.08, exposure: 1.0, refract: 0.74, thickness: 1.25,
+    }),
+    "macro-corner": (w, h, d) => ({
+      x: w * 0.74, y: h * 0.66, w: w * 0.68, h: h * 0.62,
+      yaw: -12, pitch: 5, roll: -1, bleed: true, refract: 0.8, thickness: 1.4,
+    }),
+  };
   const surface = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
   const scratchPool = new Map();
   function acquireSurface(width, height, readback = false) {
@@ -427,6 +495,10 @@
       ridges = 0,
       phase = t,
       depth = 1,
+      converge = 0,
+      path,
+      strands = 5,
+      lightSource,
     } = {}) => {
       checkColors(stops);
 
@@ -504,6 +576,35 @@
               a = u * 4 - phase * 1.8;
             return [u, 0.35 * sin(a) + v * 0.68 * cos(a * 0.83), v * 1.8 * sin(a * 0.83)];
           };
+        if (kind === "converge") {
+          const gather = O.velocityCurve ? O.velocityCurve(clamp(converge || progress)) : O.ease.smooth(clamp(converge || progress));
+          return (i) => {
+            const ang = (i / n) * PI * 2 * 7 + hash(i + 13) * 0.45;
+            const ringR = 0.62 + 0.08 * sin(ang * 3 + phase * 1.6);
+            const startR = 1.65 + 1.4 * hash(i + 31);
+            const swirl = (1 - gather) * (1.8 + 1.2 * hash(i + 71));
+            const a = ang + swirl + phase * 0.32;
+            const r = lerp(startR, ringR, gather);
+            const z0 = (hash(i + 97) - 0.5) * 2.6;
+            const z1 = 0.14 * sin(ang * 2 - phase * 1.4) + 0.06 * (hash(i + 41) - 0.5);
+            const coreBright = 0.45 + 0.95 * gather * (0.7 + 0.3 * sin(ang * 4 - phase * 2.4));
+            return [r * cos(a), r * sin(a) * 0.78, lerp(z0, z1, gather), coreBright, gather * 0.6];
+          };
+        }
+        if (kind === "stream") {
+          const strandCount = max(1, Math.round(strands));
+          return (i) => {
+            const strand = i % strandCount;
+            const baseU = ((Math.floor(i / strandCount) / max(1, Math.floor(n / strandCount))) + phase * (0.24 + strand * 0.035) + hash(strand + 11)) % 1;
+            if (typeof path === "function") return path(baseU, strand, phase, i);
+            const lane = (strand - (strandCount - 1) * 0.5) / max(1, strandCount * 0.5);
+            const X = (baseU - 0.5) * 3.1;
+            const Y = lane * 0.55 + 0.24 * sin(baseU * PI * 3 - phase * 2.1 + strand * 1.1) + 0.03 * (hash(i + 5) - 0.5);
+            const Z = 0.45 * cos(baseU * PI * 2.2 + strand * 1.4 - phase * 1.5) + 0.12 * (hash(i + 17) - 0.5);
+            const headPulse = exp(-(((baseU - ((phase * 0.45 + strand * 0.21) % 1)) / 0.09) ** 2));
+            return [X, Y, Z, 0.55 + 0.95 * headPulse, headPulse * 0.85];
+          };
+        }
         if (kind !== "sphere") throw Error("unknown point shape " + kind);
         return (i) => {
           const a = (2 * PI * (i % cols)) / cols + phase * 0.25 + yaw,
@@ -524,6 +625,15 @@
       const ring = shape === "rings" ? 1 - p : 0;
       const meter = s.trace && cloud(s,key,"particles");
       if (pool && terrain && n<6144) throw Error("terrain pool needs 6144 points");
+      // Resolve optional volumetric/focal light source illuminating the swarm
+      const lightSrc = lightSource === "auto"
+        ? (s._emitters?.[0] ?? s._beams?.[0] ?? null)
+        : (lightSource && typeof lightSource === "object" ? lightSource : null);
+      const lpx = lightSrc ? (lightSrc.x <= 1 && lightSrc.x >= 0 ? lightSrc.x * w : lightSrc.x) : 0;
+      const lpy = lightSrc ? (lightSrc.y <= 1 && lightSrc.y >= 0 ? lightSrc.y * h : lightSrc.y) : 0;
+      const lRad = lightSrc ? (lightSrc.radius ?? d * 0.48) : 1;
+      const lBoost = lightSrc ? (lightSrc.boost ?? 1.45) : 0;
+      const lColor = lightSrc?.color ?? "#F4FBFF";
       glow(x, y, radius * lerp(1.65,.7,ring), radius * lerp(1.65,.7,ring), stops[0], (0.11 + ring * 0.52)*intensity);
       batch(() => {
         for (let i = 0; i < n; i++) {
@@ -554,10 +664,18 @@
             clamp(0.49 + 0.27 * X + 0.32 * Y + 0.1 * Z + 0.09 * sin(i * 7)) * (stops.length - 0.001),
           );
           pt.rim = 0.55 + 0.45 * min(1, pt.rim);
+          let beamLit = 0;
+          if (lightSrc) {
+            const distL = Math.hypot(pt.sx - lpx, pt.sy - lpy);
+            beamLit = exp(-((distL / max(1, lRad)) ** 2));
+          }
           const r=scale*(terrain ? pool ? lerp(.0055,.0078,p) : .0078 : .0055)
-            *(1+signal*.62+hash(i)*.44);
-          const color=(!fixedPalette && signal>.25) || hash(i+43)>.95 ? "#F4FBFF" : stops[index];
-          const opacity=lit*1.22*intensity*(extra ? 1-O.smoothstep(p*(1+.35*hash(i+19))) : 1);
+            *(1+signal*.62+hash(i)*.44 + beamLit * 0.45);
+          const color=(!fixedPalette && (signal>.25 || beamLit > 0.62)) || hash(i+43)>.95
+            ? (beamLit > 0.62 ? lColor : "#F4FBFF")
+            : stops[index];
+          const litGain = lightSrc ? (0.34 + lBoost * beamLit) : 1;
+          const opacity=lit*1.22*intensity*litGain*(extra ? 1-O.smoothstep(p*(1+.35*hash(i+19))) : 1);
           meter?.add(i,pt.sx,pt.sy,extra ? 1-p : 1,opacity*pt.fog*pt.rim*(r*pt.k)**2);
           put(pt,r,color,opacity);
         }
@@ -824,14 +942,23 @@
       });
     };
     s.glassSlot = (options = {}) => {
+      const { layout, ...rest } = options;
+      let preset = {};
+      if (layout != null) {
+        if (!Object.hasOwn(O.glassLayouts, layout))
+          throw RangeError("unknown glassSlot layout: " + layout);
+        preset = O.glassLayouts[layout](w, h, d);
+      }
       const defaultW = min(0.84 * w, 1.35 * d);
-      const slotW = options.w ?? defaultW;
+      const slotW = rest.w ?? preset.w ?? defaultW;
       const defaultH = min(0.72 * h, slotW * 0.625);
       return s.frame({
-        w: slotW, h: defaultH,
+        w: slotW, h: rest.h ?? preset.h ?? defaultH,
         glass:.92, edgeLight:.77, spill:.19, scan:{at:.08,duration:1.1,gain:.08},
         focus:.5, aperture:.14, exposure:1, falloff:.15, yaw:-9, pitch:3, roll:-1,
-        ...options,
+        refract: 0.65, dispersion: 0.42, thickness: 1.1, surfaceGrain: 0.06,
+        ...preset,
+        ...rest,
       });
     };
     s.frame = ({
@@ -858,6 +985,7 @@
       spill = 0.22,
       feather = 0,
       edgeLight = 0, glass = 0, ambient = colors[0],
+      refract = 0, dispersion = 0.4, thickness = 1, surfaceGrain = 0,
       bleed = false,
     }) => {
 
@@ -872,6 +1000,12 @@
         scratch = feather || reveal < 1 ? acquireSurface(w, h, readback) : null,
         c = scratch ? scratch.ctx : dest,
         angle = yaw * rad;
+      // Capture underlying dark-field aurora/beams for real optical glass refraction
+      let bgCapture = null;
+      if (glass > 0 && refract > 0 && dest?.canvas?.width > 0 && dest?.canvas?.height > 0) {
+        bgCapture = acquireSurface(w, h, readback);
+        bgCapture.ctx.drawImage(dest.canvas, 0, 0, w, h);
+      }
       const k = max(a / img.width, b / img.height) * (macro.zoom ?? zoom);
       const left = clamp(macro.x ?? panX) * (img.width - a / k),
         top = clamp(macro.y ?? panY) * (img.height - b / k);
@@ -882,6 +1016,7 @@
         ((slot ? v*img.height/b : v)-top)*k/b);
       if (sampleOnly) {
         if (scratch) releaseSurface(scratch);
+        if (bgCapture) releaseSurface(bgCapture);
         return map;
       }
       try {
@@ -912,8 +1047,25 @@
         }
         c.closePath();
         if (glass || edgeLight) {
+          // Camera-angle-responsive Fresnel highlight & physical glass slab thickness
+          const effYaw = yaw + ((cam?.yaw ?? 0) / rad) * 0.65;
+          const fresnelBoost = 0.55 + 0.45 * min(1, abs(effYaw) / 26);
+          const slabDx = Math.sign(effYaw || -1) * min(0.016 * d, (0.004 + 0.010 * abs(sin(effYaw * rad))) * d * thickness);
           c.save();
           c.lineJoin = "round";
+          if (glass && thickness > 0) {
+            // Physical glass slab thickness edge behind the front face
+            c.save();
+            c.translate(slabDx, 0.003 * d * thickness);
+            c.lineWidth = .012 * d * thickness;
+            c.strokeStyle = "#081022d0";
+            c.globalAlpha *= glass;
+            c.stroke();
+            c.lineWidth = .004 * d * thickness;
+            c.strokeStyle = ambient + "88";
+            c.stroke();
+            c.restore();
+          }
           if (glass) {
             c.lineWidth = .036*d;
             c.strokeStyle = "#091123bc";
@@ -923,16 +1075,30 @@
             c.strokeStyle = "#d3edff1c";
             c.stroke();
           }
+          // Subtle RGB chromatic dispersion rim along glass bevel
+          if (glass && dispersion > 0) {
+            const dispPx = max(1.2, d * 0.0028 * dispersion);
+            c.save();
+            c.globalCompositeOperation = "lighter";
+            c.lineWidth = .0038 * d;
+            c.translate(-dispPx, 0);
+            c.strokeStyle = "rgba(255,96,128," + (0.34 * glass * fresnelBoost).toFixed(3) + ")";
+            c.stroke();
+            c.translate(2 * dispPx, 0);
+            c.strokeStyle = "rgba(78,224,255," + (0.38 * glass * fresnelBoost).toFixed(3) + ")";
+            c.stroke();
+            c.restore();
+          }
           const rim = c.createLinearGradient(L, U-H/2, R, V+J/2);
           rim.addColorStop(0, ambient);
-          rim.addColorStop(.38, "#ffffff66");
-          rim.addColorStop(.61, "#ffffff15");
+          rim.addColorStop(.32, "#ffffff" + Math.round(min(255, 110 + 115 * fresnelBoost)).toString(16).padStart(2, "0"));
+          rim.addColorStop(.61, "#ffffff1a");
           rim.addColorStop(1, colors.at(-1));
           c.strokeStyle = rim;
-          c.globalAlpha *= edgeLight;
+          c.globalAlpha *= clamp(edgeLight * fresnelBoost);
           c.shadowColor = ambient;
-          c.shadowBlur = .012*d;
-          c.lineWidth = .005*d;
+          c.shadowBlur = .014*d*fresnelBoost;
+          c.lineWidth = .0048*d;
           c.stroke();
           c.restore();
         }
@@ -940,6 +1106,25 @@
         c.beginPath();
         c.roundRect(L, -b * 0.75, R - L, b * 1.5, radius);
         c.clip();
+        // Real refracted background transmission (bends behind-glass aurora/beams with optical offset)
+        if (bgCapture && glass > 0 && refract > 0) {
+          c.save();
+          const shiftX = sin(angle) * d * 0.022 * refract;
+          const shiftY = sin(pitch * rad) * d * 0.014 * refract;
+          c.rotate(-roll * rad);
+          c.translate(-x + shiftX, -y + shiftY);
+          c.filter = "blur(" + (d * 0.011 * (0.5 + 0.5 * refract)).toFixed(2) + "px)";
+          c.globalAlpha *= clamp(0.46 * glass * refract);
+          c.drawImage(bgCapture.canvas, 0, 0, w, h);
+          // Chromatic dispersion internal edge sheen from refracted background
+          if (dispersion > 0) {
+            const dispShift = d * 0.008 * dispersion * refract;
+            c.globalCompositeOperation = "lighter";
+            c.globalAlpha *= 0.28;
+            c.drawImage(bgCapture.canvas, dispShift, -dispShift * 0.4, w, h);
+          }
+          c.restore();
+        }
         for (let j = 0; j < 48; j++) {
           const u = j / 48,
             [X, B, Y] = edge(u),
@@ -1000,6 +1185,27 @@
           g.addColorStop(1, s.background + "00");
           overlay(g, "source-over", falloff);
         }
+        if (glass && surfaceGrain > 0) {
+          c.save();
+          const pat = c.createPattern(getGlassGrainTile(), "repeat");
+          c.globalCompositeOperation = "overlay";
+          c.globalAlpha *= clamp(surfaceGrain * glass * 2.2);
+          c.fillStyle = pat;
+          c.fillRect(L, -b, R - L, 2 * b);
+          c.restore();
+        }
+        if (glass && s._emitters?.length) {
+          // Nearby luminous typography / focal lights cast subtle reflection onto the glass face
+          for (const em of s._emitters) {
+            const lx = em.x - x, ly = em.y - y;
+            if (Math.hypot(lx, ly) < max(a, b) * 1.4) {
+              const eg = c.createRadialGradient(lx * 0.55, ly * 0.55, 0, lx * 0.55, ly * 0.55, max(a, b) * 0.72);
+              eg.addColorStop(0, em.color + "38");
+              eg.addColorStop(1, em.color + "00");
+              overlay(eg, "lighter", 0.32 * glass * clamp(em.intensity ?? 1));
+            }
+          }
+        }
         if (scan) {
           const { at = 0.6, duration = 1.1, angle = -24, width = 0.14, gain = 0.22 } = scan;
           const u = O.ease.smooth((t - at) / duration),
@@ -1051,6 +1257,7 @@
       });
       } finally {
         if (scratch) releaseSurface(scratch);
+        if (bgCapture) releaseSurface(bgCapture);
       }
       return map;
     };
