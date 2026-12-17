@@ -1,6 +1,73 @@
 (() => {
   const sans = '"Geist", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", sans-serif';
   const activeStages = new WeakMap();
+  const duotoneCache = new WeakMap();
+  const STYLE_ALIASES = Object.freeze({ piko: "cyan", whitebox: "cyan" });
+  function normalizeStyle(style = "cyan") {
+    return STYLE_ALIASES[style] ?? style;
+  }
+  function parseHexRGB(hex, fallback = [7, 8, 9]) {
+    if (typeof hex !== "string") return fallback;
+    const raw = hex.trim().replace(/^#/, "");
+    const full = raw.length === 3 ? raw.replace(/(.)/g, "$1$1") : raw;
+    if (!/^[\da-f]{6}$/i.test(full)) return fallback;
+    return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+  }
+  // Map any illustration or bitmap to a crisp two-colour print (ink + accent),
+  // caching offscreen plates by source image and options so frames never recompute pixels.
+  function duotone(image, opts = {}) {
+    if (!image) return null;
+    if ("complete" in image && !image.complete) return null;
+    const srcW = image.naturalWidth ?? image.width ?? 0;
+    const srcH = image.naturalHeight ?? image.height ?? 0;
+    if (!(srcW > 0 && srcH > 0)) return null;
+    const darkHex = opts.dark ?? opts.ink ?? "#070809";
+    const lightHex = opts.light ?? opts.accent ?? "#00C4FF";
+    const invert = Boolean(opts.invert);
+    const rawLow = Number.isFinite(opts.low) ? opts.low : 0.35;
+    const rawHigh = Number.isFinite(opts.high) ? opts.high : 0.85;
+    const scale255 = rawLow > 1 || rawHigh > 1;
+    const lo = Math.min(0.99, Math.max(0, scale255 ? rawLow / 255 : rawLow));
+    const hi = Math.min(1, Math.max(lo + 0.01, scale255 ? rawHigh / 255 : rawHigh));
+    const crop = Array.isArray(opts.crop) && opts.crop.length === 4 ? opts.crop : null;
+    const sx = crop ? crop[0] : 0;
+    const sy = crop ? crop[1] : 0;
+    const sw = crop ? crop[2] : srcW;
+    const sh = crop ? crop[3] : srcH;
+    const outW = Math.max(1, Math.round(Number.isFinite(opts.width) && opts.width > 0 ? opts.width : sw));
+    const outH = Math.max(1, Math.round(Number.isFinite(opts.height) && opts.height > 0 ? opts.height : sh));
+    const key = `${darkHex}|${lightHex}|${invert ? 1 : 0}|${lo.toFixed(4)}|${hi.toFixed(4)}|${sx},${sy},${sw},${sh}|${outW}x${outH}`;
+    let bucket = duotoneCache.get(image);
+    if (!bucket) {
+      bucket = new Map();
+      duotoneCache.set(image, bucket);
+    }
+    const cached = bucket.get(key);
+    if (cached) return cached;
+    const plate = typeof document !== "undefined"
+      ? Object.assign(document.createElement("canvas"), { width: outW, height: outH })
+      : new OffscreenCanvas(outW, outH);
+    const ctx = plate.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, outW, outH);
+    const imgData = ctx.getImageData(0, 0, outW, outH);
+    const px = imgData.data;
+    const dark = parseHexRGB(darkHex, [7, 8, 9]);
+    const light = parseHexRGB(lightHex, [0, 196, 255]);
+    const span = Math.max(1e-4, hi - lo);
+    for (let i = 0; i < px.length; i += 4) {
+      const l = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+      let v = (l - lo) / span;
+      if (v < 0) v = 0;
+      else if (v > 1) v = 1;
+      if (invert) v = 1 - v;
+      px[i] = Math.round(dark[0] + (light[0] - dark[0]) * v);
+      px[i + 1] = Math.round(dark[1] + (light[1] - dark[1]) * v);
+      px[i + 2] = Math.round(dark[2] + (light[2] - dark[2]) * v);
+    }
+    ctx.putImageData(imgData, 0, 0);
+    bucket.set(key, plate);
+    return plate;
+  }
   function adjustedLuminance(hex) {
     return hex.slice(1).match(/../g).reduce((sum, pair, i) => {
       const v = parseInt(pair, 16) / 255;
@@ -709,7 +776,9 @@
     function image(asset, x, y, w, h, opts = {}) {
       const { crop, radius = 0, key, hero: isHero = false } = opts;
       if (key || isHero) entity(key ?? "hero/image", isHero ? "hero" : "image", x, y, w, h, { ...opts, uv: crop });
-      if (!asset.complete || !asset.naturalWidth) return;
+      const aw = asset?.naturalWidth ?? asset?.width ?? 0;
+      const ah = asset?.naturalHeight ?? asset?.height ?? 0;
+      if (!asset || ("complete" in asset && !asset.complete) || !aw || !ah) return;
       if (bounds && opts.fullBleed && !transit) {
         // A full-frame artwork has the opposite constraint to an inset:
         // cover the design and the fitted output, including under transforms.
@@ -728,8 +797,174 @@
       c.beginPath();
       c.roundRect(x, y, w, h, radius);
       c.clip();
-      c.drawImage(asset, ...(crop ?? [0, 0, asset.naturalWidth, asset.naturalHeight]), x, y, w, h);
+      c.drawImage(asset, ...(crop ?? [0, 0, aw, ah]), x, y, w, h);
       c.restore();
+    }
+    function duotoneAsset(asset, x, y, w, h, opts = {}) {
+      if (typeof x !== "number") {
+        const cfg = x && typeof x === "object" ? x : {};
+        return duotone(asset, { ink, accent, ...cfg });
+      }
+      const plate = duotone(asset, { ink, accent, ...opts });
+      if (plate) image(plate, x, y, w, h, { ...opts, crop: undefined });
+      return plate;
+    }
+    // Untangle crossed Bezier wires between left and right label pills as u moves 0 -> 1.
+    function untangle(leftLabels, rightLabels, u = 0, opts = {}) {
+      if (!Array.isArray(leftLabels) || !Array.isArray(rightLabels) ||
+          leftLabels.length < 2 || leftLabels.length !== rightLabels.length) {
+        throw RangeError("untangle needs matching label lists of length >= 2");
+      }
+      const n = leftLabels.length;
+      const p = OilVideo.clamp(u);
+      const dark = Boolean(opts.dark);
+      const w = Number.isFinite(opts.w) ? opts.w : Math.round(width * 0.54);
+      const pillH = Number.isFinite(opts.pillH) ? opts.pillH : Math.round(Math.min(86, Math.max(54, height * 0.072)));
+      const gap = Number.isFinite(opts.gap) ? opts.gap : Math.round(pillH * 1.15);
+      const h = Number.isFinite(opts.h) ? opts.h : (n - 1) * (pillH + gap) + pillH;
+      const x = Number.isFinite(opts.x) ? opts.x : Math.round((width - w) / 2);
+      const y = Number.isFinite(opts.y) ? opts.y : Math.round((height - h) / 2);
+      const pillW = Number.isFinite(opts.pillW) ? opts.pillW : Math.round(Math.min(w * 0.34, Math.max(160, pillH * 2.55)));
+      const fontSize = Number.isFinite(opts.fontSize) ? opts.fontSize : Math.round(pillH * 0.44);
+      const radius = Number.isFinite(opts.radius) ? opts.radius : Math.round(pillH * 0.22);
+      if (opts.key || opts.hero) {
+        entity(opts.key ?? "hero/untangle", opts.hero ? "hero" : "graphic", x, y, w, h, { hero: opts.hero });
+      }
+      const activeAccent = dark ? accentOnDark : accent;
+      const activeOnAccent = dark ? contrastInk(accentOnDark, ink) : onAccent;
+      const pillFill = dark ? "#f5f7f9" : "#f2f5f8";
+      const mutedWire = dark ? "#f5f7f9cc" : "#9ba4ae";
+      const leftX = x;
+      const rightX = x + w - pillW;
+      const wireX1 = leftX + pillW;
+      const wireX2 = rightX;
+      const wireSpan = Math.max(40, wireX2 - wireX1);
+      const rowStep = n > 1 ? (h - pillH) / (n - 1) : 0;
+      const rowY = i => y + pillH / 2 + i * rowStep;
+      const order = Array.isArray(opts.order) && opts.order.length === n
+        ? opts.order
+        : Array.from({ length: n }, (_, i) => (n % 2 === 1 ? (i + 1) % n : n - 1 - i));
+      const wireColor = p >= 0.4 ? activeAccent : mutedWire;
+      const lit = p >= 0.78;
+      const pulse = Number.isFinite(opts.pulse)
+        ? opts.pulse
+        : (p > 0.55 && p < 1 ? (p - 0.55) / 0.45 : -1);
+      const leftPoints = [];
+      const rightPoints = [];
+
+      c.save();
+      for (let i = 0; i < n; i++) {
+        const y1 = rowY(i);
+        const yFrom = rowY(order[i]);
+        const ty = OilVideo.lerp(yFrom, y1, p);
+        leftPoints.push({ x: wireX1, y: y1 });
+        rightPoints.push({ x: wireX2, y: ty });
+
+        // Left capsule
+        box(leftX, y1 - pillH / 2, pillW, pillH, pillFill, radius);
+        if (!dark) {
+          c.save();
+          c.strokeStyle = "#d8dfe6";
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.roundRect(leftX, y1 - pillH / 2, pillW, pillH, radius);
+          c.stroke();
+          c.restore();
+        }
+        text(leftLabels[i], leftX + pillW / 2, y1, fontSize, ink, "center", pillW - 28, 560);
+
+        // Right capsule (pops and lights up as untangle locks in)
+        const pop = 1 - 0.06 * Math.sin(Math.PI * p);
+        const rcx = rightX + pillW / 2;
+        c.save();
+        c.translate(rcx, y1);
+        c.scale(pop, pop);
+        box(-pillW / 2, -pillH / 2, pillW, pillH, lit ? activeAccent : pillFill, radius);
+        if (!dark && !lit) {
+          c.strokeStyle = "#d8dfe6";
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, radius);
+          c.stroke();
+        }
+        text(rightLabels[i], 0, 0, fontSize, lit ? activeOnAccent : ink, "center", pillW - 28, 560);
+        c.restore();
+
+        // Crossing -> parallel Bezier wire
+        const c1x = wireX1 + wireSpan * 0.38;
+        const c2x = wireX2 - wireSpan * 0.38;
+        c.save();
+        c.beginPath();
+        c.moveTo(wireX1, y1);
+        c.bezierCurveTo(c1x, y1, c2x, ty, wireX2, ty);
+        c.strokeStyle = wireColor;
+        c.lineWidth = Math.max(3, Math.round(pillH * 0.055));
+        c.lineCap = "round";
+        c.stroke();
+        c.restore();
+
+        // Connector terminal dots
+        const dotR = Math.max(5, Math.round(pillH * 0.1));
+        c.save();
+        c.fillStyle = activeAccent;
+        for (const [dxPt, dyPt] of [[wireX1, y1], [wireX2, ty]]) {
+          c.beginPath();
+          c.arc(dxPt, dyPt, dotR, 0, Math.PI * 2);
+          c.fill();
+        }
+        // Flowing pulse light dot along the wire
+        if (pulse > 0 && pulse < 1) {
+          const m = 1 - pulse;
+          const px = m * m * m * wireX1 + 3 * m * m * pulse * c1x + 3 * m * pulse * pulse * c2x + pulse * pulse * pulse * wireX2;
+          const py = m * m * m * y1 + 3 * m * m * pulse * y1 + 3 * m * pulse * pulse * ty + pulse * pulse * pulse * ty;
+          c.shadowBlur = 12;
+          c.shadowColor = activeAccent;
+          c.fillStyle = white;
+          c.beginPath();
+          c.arc(px, py, dotR * 0.95, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+      }
+
+      // Center cross badge while wires are tangled
+      const cx = (wireX1 + wireX2) / 2;
+      const cy = y + h / 2;
+      const crossAlpha = 1 - OilVideo.smoothstep(p / 0.34);
+      if (crossAlpha > 0.01) {
+        const badgeR = Math.max(18, Math.round(pillH * 0.32));
+        const arm = badgeR * 0.38;
+        c.save();
+        c.globalAlpha *= crossAlpha;
+        c.translate(cx, cy);
+        const sCross = 0.65 + 0.35 * crossAlpha;
+        c.scale(sCross, sCross);
+        c.fillStyle = activeAccent;
+        c.beginPath();
+        c.arc(0, 0, badgeR, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = activeOnAccent;
+        c.lineWidth = Math.max(3, Math.round(badgeR * 0.16));
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(-arm, -arm);
+        c.lineTo(arm, arm);
+        c.moveTo(arm, -arm);
+        c.lineTo(-arm, arm);
+        c.stroke();
+        c.restore();
+      }
+      c.restore();
+
+      return {
+        center: { x: cx, y: cy },
+        bounds: { x, y, w, h },
+        progress: p,
+        crossed: crossAlpha > 0.01,
+        lit,
+        leftPoints,
+        rightPoints,
+      };
     }
     function bubbles(items, x, y, width, gap = 115) {
       for (const item of items) {
@@ -1393,6 +1628,8 @@
       pixelScan,
       detail,
       image,
+      duotone: duotoneAsset,
+      untangle,
       bubbles,
       box,
       line,
@@ -1473,18 +1710,34 @@
     };
     return frame;
   }
-  function mount({ tl, draw, accent, background, ink, darkSurface, onAccent, world, overlay, finish, light, style = "cyan", ratio = "16:9", fps = 60, assets = [], bgm, bpm }) {
+  function mount({ tl, draw, accent, background, ink, darkSurface, onAccent, world, overlay, finish, light, style = "cyan", ratio = "16:9", fps = 60, assets = [], bgm, bpm, maxTaps }) {
     const params = new URLSearchParams(location.search);
     const [W, H] = OilVideo.ratios[params.get("ratio") || ratio];
     const canvas = document.querySelector("canvas");
     canvas.width = W;
     canvas.height = H;
     const finishForcedOff = params.get("finish") === "off" || params.get("finish") === "0";
+    const resolvedStyle = normalizeStyle(style);
     const finishConfig = OilVideo.finish
-      ? OilVideo.finish.normalize(finish, style, finishForcedOff)
+      ? OilVideo.finish.normalize(finish, resolvedStyle, finishForcedOff)
       : null;
     window.finishConfig = finishConfig ? OilVideo.finish.summary(finishConfig) : null;
-    const render = OilVideo.camera(canvas, W, H, params.has("flat"), background, finishConfig);
+    const paramMaxTaps = Number(params.get("maxTaps"));
+    const resolvedMaxTaps = Number.isFinite(maxTaps) && maxTaps >= 1
+      ? Math.round(maxTaps)
+      : Number.isFinite(paramMaxTaps) && paramMaxTaps >= 1
+        ? Math.round(paramMaxTaps)
+        : undefined;
+    const render = OilVideo.camera(
+      canvas,
+      W,
+      H,
+      params.has("flat"),
+      background,
+      finishConfig,
+      resolvedMaxTaps != null ? { maxTaps: resolvedMaxTaps } : undefined,
+    );
+    window.renderMode = render.mode;
     const screen = overlay && new OffscreenCanvas(W, H).getContext("2d");
     // Fit a fixed design space when an export overrides the aspect ratio.
     const fitHeight = W >= H && tl.wideHeight ? tl.wideHeight : tl.height;
@@ -1631,7 +1884,7 @@
     window.draw(0);
   }
   Object.assign((globalThis.OilVideo ??= {}), {
-    stage, contrastInk, worldSpace,
+    stage, contrastInk, worldSpace, duotone, normalizeStyle,
     _stageFor: c => activeStages.get(c),
     mount,
     buttonPoint,

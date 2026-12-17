@@ -4,12 +4,12 @@ import { resolve, join } from "node:path";
 import "../engine/stage.js";
 import { three, spatial, aurora, prism, canvas, shared, cyan, optics, repo } from "./engines.mjs";
 const {
-  values: { ratio, accent, srt, style, ink, background, darkSurface, onAccent },
+  values: { ratio, accent, srt, style: rawStyle, ink, background, darkSurface, onAccent },
   positionals: [target],
 } = parseArgs({
   allowPositionals: true,
   options: {
-    style: { type: "string", default: "cyan" },
+    style: { type: "string", default: "piko" },
     ratio: { type: "string", default: "16:9" },
     accent: { type: "string", default: "#00C4FF" },
     ink: { type: "string" },
@@ -19,13 +19,14 @@ const {
     srt: { type: "string" },
   },
 });
+const style = rawStyle === "piko" || rawStyle === "whitebox" ? "cyan" : rawStyle;
 if (
   !target || !["cyan", "aurora", "prism", "3d"].includes(style) ||
   !Object.hasOwn(OilVideo.ratios, ratio) ||
   [accent, ink, background, darkSurface, onAccent].some(v => v != null && !/^#[\da-f]{6}$/i.test(v))
 )
   throw Error(
-    'init.mjs target [--style cyan|aurora|prism|3d] [--ratio 16:9] [--accent "#00C4FF"] [--ink "#070809"] [--background "#ffffff"] [--darkSurface "#15171a"] [--onAccent "#070809"] [--srt path]',
+    'init.mjs target [--style piko|cyan|whitebox|aurora|prism|3d] [--ratio 16:9] [--accent "#00C4FF"] [--ink "#070809"] [--background "#ffffff"] [--darkSurface "#15171a"] [--onAccent "#070809"] [--srt path]',
   );
 if (style === "aurora" && (darkSurface != null || onAccent != null))
   throw Error("style aurora does not support --darkSurface/--onAccent; use --accent, --background, --ink");
@@ -358,7 +359,7 @@ ${duration}s · ${ratio} · 60 fps
 
 暗场白字，${accent} 点阵随声音展开。
 
-` : `# 白盒子（Whitebox，原水湖蓝） · 4 景别工作室骨架
+` : `# Piko · 4 景别工作室骨架
 
 ${duration}s · ${ratio} · 60 fps
 
@@ -380,7 +381,7 @@ ${duration}s · ${ratio} · 60 fps
 
 ## 视觉风格
 
-白盒子（Whitebox，原水湖蓝，默认 #00C4FF，支持 --accent / --background / --ink / --darkSurface / --theme 全片自由换色）：极高明度通透纯白无影棚展台、${accent} 高亮与工程虚线角点、轻接触影白/炭黑界面微交互、原生推滑/景深与 24 列硬边像素洗、极克制微颗粒零暗角成片层。
+Piko（默认 #00C4FF，兼容 cyan / whitebox，支持 --accent / --background / --ink / --darkSurface / --theme 全片自由换色）：极高明度通透纯白无影棚展台、${accent} 高亮与工程虚线角点、轻接触影白/炭黑界面微交互、原生推滑/景深与 24 列硬边像素洗、极克制微颗粒零暗角成片层。
 
 `;
 await writeFile(join(dir, "storyboard.md"), intro + "## 分镜与动效\n\n" + shots.join("\n\n") + "\n");

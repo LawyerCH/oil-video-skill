@@ -285,19 +285,41 @@ void main(){
     const count = active || speed > 5 || slideSpeed > 5 ? 5 : speed > 1 ? 3 : 1;
     return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) / (2 * count * fps));
   }
+  function isOfflineRender(search = globalThis.location?.search) {
+    if (globalThis.__OIL_VIDEO_EXPORT__ === true || globalThis.__OIL_VIDEO_RENDER__ === true) return true;
+    if (globalThis.__OIL_VIDEO_EXPORT__ === false || globalThis.__OIL_VIDEO_RENDER__ === false) return false;
+    if (typeof search === "string" && search.length > 1) {
+      const p = new URLSearchParams(search);
+      if (p.has("render")) {
+        const v = p.get("render");
+        return v !== "0" && v !== "false";
+      }
+      if (p.has("export")) {
+        const v = p.get("export");
+        return v !== "0" && v !== "false";
+      }
+    }
+    return false;
+  }
   function camera(canvas, W, H, force2D = false, paper, finishConfig = null, options = null) {
     const pad = Number.isFinite(options?.pad) ? Math.max(0, Math.round(options.pad)) : 160;
-    const defaultMaxTaps = Number.isFinite(options?.maxTaps) && options.maxTaps >= 1 ? Math.round(options.maxTaps) : null;
+    const offline = isOfflineRender(options?.search);
+    const explicitMaxTaps = Number.isFinite(options?.maxTaps) && options.maxTaps >= 1
+      ? Math.round(options.maxTaps)
+      : null;
+    const defaultMaxTaps = explicitMaxTaps ?? (offline ? 5 : 1);
     const plate = document.createElement("canvas");
     plate.width = W + 2 * pad;
     plate.height = H + 2 * pad;
     const gl = !force2D && canvas.getContext("webgl2", { preserveDrawingBuffer: true, alpha: false });
-    const ctx = plate.getContext("2d", gl ? { alpha: false } : { alpha: false, willReadFrequently: true });
+    const ctx = plate.getContext("2d", { alpha: false, willReadFrequently: true });
     const background = ctx.createRadialGradient(pad, pad, 0, pad, pad, W);
     background.addColorStop(0, paper ?? "#FFFFFF");
     background.addColorStop(1, paper ?? "#FCFCFD");
     const output = gl ? pipeline(gl, W, H, finishConfig) : flatPipeline(canvas, W, H, finishConfig);
     canvas.dataset.renderer = gl ? "webgl2" : "2d";
+    canvas.dataset.mode = offline ? "export" : "preview";
+    canvas.dataset.maxTaps = String(defaultMaxTaps);
     const render = (t, tl, paint, fps = 60, callOptions = null) => {
       const { duration, loop } = tl;
       const bLen = tl.bridges?.length ?? 0;
@@ -351,8 +373,10 @@ void main(){
       }
       return taps;
     };
+    render.mode = offline ? "export" : "preview";
+    render.maxTaps = defaultMaxTaps;
     render.dispose = () => output.dispose?.();
     return render;
   }
-  Object.assign(OilVideo, { camera, cameraDrift, shutter, pivotPose, inversePlane, studioTilt });
+  Object.assign(OilVideo, { camera, cameraDrift, shutter, pivotPose, inversePlane, studioTilt, isOfflineRender });
 })();

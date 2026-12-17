@@ -99,18 +99,29 @@
     }),
   });
 
+  const STYLE_ALIASES = Object.freeze({
+    piko: "cyan",
+    whitebox: "cyan",
+  });
+
+  function canonicalStyle(style = "cyan") {
+    return STYLE_ALIASES[style] ?? style;
+  }
+
   function clampNum(value, min, max, fallback) {
     return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
   }
 
   function resolveLook(look, fallbackName = "cyan") {
+    const fb = canonicalStyle(fallbackName);
     if (typeof look === "string") {
-      if (!Object.hasOwn(LOOKS, look)) throw RangeError("unknown finish look: " + look);
-      return { name: look, ...LOOKS[look] };
+      const key = canonicalStyle(look);
+      if (!Object.hasOwn(LOOKS, key)) throw RangeError("unknown finish look: " + look);
+      return { name: key, ...LOOKS[key] };
     }
-    const base = LOOKS[fallbackName] ?? LOOKS.neutral;
-    if (!look || typeof look !== "object") return { name: fallbackName, ...base };
-    const vec3 = (v, fb) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? [...v] : [...fb]);
+    const base = LOOKS[fb] ?? LOOKS.neutral;
+    if (!look || typeof look !== "object") return { name: fb, ...base };
+    const vec3 = (v, fbVec) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? [...v] : [...fbVec]);
     return {
       name: typeof look.name === "string" ? look.name : "custom",
       lift: vec3(look.lift, base.lift),
@@ -123,7 +134,8 @@
   }
 
   function normalize(input, style = "cyan", forcedOff = false) {
-    const base = STYLE_DEFAULTS[style] ?? STYLE_DEFAULTS.cyan;
+    const canonical = canonicalStyle(style);
+    const base = STYLE_DEFAULTS[canonical] ?? STYLE_DEFAULTS.cyan;
     if (forcedOff || input === false || input === "off" || input?.enabled === false) {
       return {
         enabled: false,
@@ -458,6 +470,8 @@ void main() {
   O.finish = Object.freeze({
     LOOKS,
     STYLE_DEFAULTS,
+    STYLE_ALIASES,
+    canonicalStyle,
     normalize,
     summary,
     hash3,
