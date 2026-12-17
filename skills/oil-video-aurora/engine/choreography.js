@@ -404,8 +404,23 @@
       s.ctx.restore();
     },
     rack(s, paint, before, phase, power, color) {
-      s.layer({ alpha: 1 - power, blur: .034*s.d*power, scale: 1 + .12*power }, paint);
-      s.glow(.5*s.w, s.h*(.68-.48*phase), s.w, .39*s.d, color, .26*power);
+      // Optical aperture bokeh defocus: drive WebGL2 highlight-preserving bokeh
+      // & subtle chromatic aberration when the lens pipeline is active.
+      if (s.fx) {
+        s.fx.bokeh = Math.max(s.fx.bokeh ?? 0, power);
+        s.fx.blur = Math.max(s.fx.blur ?? 0, .026 * s.d * power);
+        s.fx.aberration = Math.max(s.fx.aberration ?? 0, 5.2 * power);
+      }
+      s.layer({
+        alpha: 1 - power,
+        blur: (s.fx ? .007 : .034) * s.d * power,
+        scale: 1 + .12 * power,
+      }, paint);
+      // Specular bokeh light discs blossoming symmetrically across the focus rack
+      s.glow(.5 * s.w, s.h * (.68 - .48 * phase), s.w * .75, .28 * s.d, color, .22 * power);
+      const discR = .09 * s.d * (0.45 + 0.85 * power);
+      s.glow(.36 * s.w, s.h * (.56 - .24 * phase), discR, discR, color, .24 * power);
+      s.glow(.64 * s.w, s.h * (.44 + .24 * phase), discR * .78, discR * .78, s.colors.at(-1), .20 * power);
     },
     pan(s, paint, before, phase, power, color) {
       // A close vertical mullion crosses faster than the recessed print.
