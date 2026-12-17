@@ -26,6 +26,16 @@ description: 用白盒子（Whitebox，原水湖蓝，默认 #00C4FF、支持 --
 
 运行环境需要 Node 22、Chrome、FFmpeg 与 ffprobe。命令从仓库根目录执行，中间产物与成片放在仓库外。
 
+### 白盒子统一设计体系（全镜头铁律）
+
+所有白盒子镜头共用同一套视觉秩序，新增镜头先过这 5 条再谈创意：
+
+1. **底幕与坐标**：纯净亮白（或 `--background` 暖纸）无影棚底 + 贯穿全片的 `1px` 工程细虚线（`s.guide(..., { style: "draft" })`）与实心主题色角点。容器显影用 `s.pixelScan` 默认的**左上→右下对角 1-bit 像素波前**，与全屏 24 列 `pixelWash` 同源；穿镜用 `portalZoom` 时开 `guide: true`（或 `portal.guide()`），让虚线锚框和 4 枚角点锁在被穿入的画框上随推入飞出视口。
+2. **浅色优先**：白窗为主，`promptBar` 默认浅色（纯白底、`1px #DCE2EA` 边、墨黑主字、浅灰占位字）。炭黑面只用于代码编辑器或明暗翻转的「暗面」一拍，不做全片底色。
+3. **鼠标指针是交互主角**：用 `tl.cursor` / `click` / `drag` / `selectText` 讲动作——带惯性移入、悬停反馈、点击涟漪、阻尼拖拽、拉帘比选、对角划选、点亮双光流发送键与径向波纹，动作完成后利落滑出画框留白。禁止的是「机械连点 4 次表单按钮」，不是指针本身；一镜至少要有一个由指针或手势触发的因果动作。
+4. **色彩与阴影**：只用极轻贴合接触影与锐利 1px 轮廓，不画脏灰投影、不铺廉价半透明填色几何；主题色只给焦点、角点、波前与反馈。
+5. **镜头精选（宁缺毋滥）**：`s.form.dotField + flowLines` 杂乱波浪线、`morphGrid + morphPath + swarm` 扭曲灰格纸与半透明填色多边形**不进白盒子推荐镜头清单**（代码保留兼容旧片，但白盒子短片不要用）。需要抽象隐喻时，优先 `dotMatrixField` 点阵图海、`s.blueprint` 构造线、`pixelScan` 像素显影与 `rippleMask` 波纹。
+
 ---
 
 ## 2. 导演级分镜设计（`storyboard.md`）
@@ -98,7 +108,7 @@ OilVideo.mount({
 
 | 原子 | 核心能力与典型场景 |
 | --- | --- |
-| `portalZoom(t, anchor, opts)` | 指数级穿镜推入/退出，内置光射线防偏移聚焦与速度峰动静分离模糊系数（`blur / bgBlur / fgBlur`）及 `apply(c)` / `applyIncoming(c)`。**硬规则：只允许用于前后两镜存在真实视觉/物理包含关系的锚点（如 `dotMatrixField` 图海中的真实缩略卡片冲进去展开成全屏，或冲进窗口/画框内部），严禁把背景里一颗与下一镜无视觉包含关系的圆点放大成粗环再叠化** |
+| `portalZoom(t, anchor, opts)` | 指数级穿镜推入/退出，内置光射线防偏移聚焦与速度峰动静分离模糊系数（`blur / bgBlur / fgBlur`）及 `apply(c)` / `applyIncoming(c)`。矩形锚点默认推到恰好铺满视口，`applyIncoming` 与锚框实时投影**同一矩阵**（交接窗口内四角误差 `< 1e-3`，零双影零跳变）；`s.atoms.portalZoom` 另给 `portal.paint(world, inner)`（按「外层世界不透明 → 锁在锚框里的内镜渐显 → 虚线锚框」正确排序，推入/拉出通用）与 `portal.outgoing / incoming(paint)`（自动带透明度与 `s.transit()` 免小字误报）和 `guide: true` / `portal.guide()` 工程虚线锚框。**硬规则：只允许用于前后两镜存在真实视觉/物理包含关系的锚点（如 `dotMatrixField` 图海中的真实缩略卡片冲进去展开成全屏，或冲进窗口/画框内部），严禁把背景里一颗与下一镜无视觉包含关系的圆点放大成粗环再叠化** |
 | `dotMatrixField(c, w, h, t, opts)` | 点阵圆点空间与 3D 悬浮图海聚散（`mode: "grid" \| "expand" \| "sea" \| "collapse"`），支持填入真实截图/渲染回调、指定 `focusIndex` 导出 `focusRect` 衔接 `portalZoom`，`expand(0)` 与 `collapse(1)` 精确重合实现首尾闭环，自适应亮白底与深暗底 |
 | `layeredParallax(c, layers, t, opts)` | 分层多平面视差与**文字夹层合成**（`{ bg, mid, fg, overlay }` 或数组），把巨型展示字夹在背景补底层与 Nano Banana 抠像前景主体层之间，随推拉与微动产生真实空间纵深 |
 | `rippleMask(c, origin, progress, drawBefore, drawAfter, opts)` | 以点击或焦点坐标为圆心的径向波纹扩散切换（带光晕前缘环与轻回波），适合一键换色、明暗主题翻转或局部状态切换 |
@@ -109,7 +119,11 @@ OilVideo.mount({
 const field = s.atoms.dotMatrixField(t, {
   cols: 12, rows: 7, mode: "sea", focusIndex: [6, 3], items: screenshots,
 });
-const portal = s.atoms.portalZoom(t, field.focusRect, { start: 1.4, duration: 0.7, roll: 3 });
+const portal = s.atoms.portalZoom(t, field.focusRect, { start: 1.4, duration: 0.7, roll: 3, guide: true });
+portal.paint(
+  ui => drawField(ui),    // 图海（目标卡片就在 focusRect 里）
+  ui => drawNextShot(ui), // 下一镜，严格锁在目标卡片同一像素矩形内渐显
+);
 
 // 示例 2：具名布局槽位跨镜接力（零手算像素插值，自动算矩形/圆角/中心/对数缩放）
 const slots = {
@@ -132,7 +146,7 @@ s.atoms.layeredParallax({
 
 | 原子 | 核心能力与典型场景 |
 | --- | --- |
-| `promptBar(c, rect, state, theme)` | 高还原 AI 指令输入框：拖入缩略图弹性弹入（`attachment.pop`）、不均匀自然打字节奏、冷暖/品牌双光流沿圆角边框相向汇合于发送键并激起波纹（`beam` / `ripple`）、发送箭头平滑变形为停止方块（`sending`），自动适配白/炭黑主题 |
+| `promptBar(c, rect, state, theme)` | 高还原 AI 指令输入框：拖入缩略图弹性弹入（`attachment.pop`）、不均匀自然打字节奏、冷暖/品牌双光流沿圆角边框相向汇合于发送键并激起波纹（`beam` / `ripple`）、发送箭头平滑变形为停止方块（`sending`）。**默认浅色白盒子**：纯白底、`1px #DCE2EA` 边、极轻接触影、墨黑主字、浅灰占位、附件细边框，双光流用主题色与其高光色；`{ dark: true }` 仅留给暗面镜头 |
 | `dampedDrag(t, from, to, opts)` | 带物理阻尼与刻度吸附（`detents` / `snapRadius` / `snapStrength`）的手势拖拽轨道计算器，支持标量、点坐标与矩形（可用于拖动视口边缘从桌面吸附成手机竖屏、拖动滑块或光线控制器） |
 
 ```js
@@ -141,7 +155,7 @@ s.atoms.promptBar({ x: 420, y: 470, w: 1080, h: 124, r: 30 }, {
   text: "把主视觉展开成 3D 悬浮画廊", t, typeStart: 0.1, typeEnd: 1.0,
   attachment: { image: thumbA01, pop: attachU },
   beam: beamU, ripple: rippleU, sending: sendU, hero: true,
-}, { dark: true });
+}); // 默认浅色；暗面镜头才传 { dark: true }
 
 // 示例 4：视口宽度从桌面拖到竖屏并吸附刻度
 const drag = s.atoms.dampedDrag(t, { w: 1280, h: 720 }, { w: 420, h: 760 }, {
@@ -171,8 +185,8 @@ const drag = s.atoms.dampedDrag(t, { w: 1280, h: 720 }, { w: 420, h: 760 }, {
 | `s.guide("host", { style: "draft", handle: 14 })` | 工程细虚线参考线 + 四角实心品牌锚点，随容器变换实时跟随 |
 | `s.panel` / `s.chrome` / `s.cardSlot` | 轻量化白/炭黑窗口与安全区槽位（`ui.text` `y` 基线为 `middle`，内缩 32，有标题再让 86）；配合 `OilVideo.worldSpace(origin, tl)` 编排跨窗空间移镜 |
 | `s.detail(assetOrPaint, region, dest, { draft, hero })` | 真实界面截图或矢量微距局部放大，锐利呈现单个核心细节 |
-| `s.pixelWash` / `s.pixelMorph` / `s.pixelDissolve` / `s.pixelScan` | 24 列 1-bit 硬边像素洗转场（`tl.scene(t, name, { wash: true, duration })`）及像素聚合/溶解/扫描家族 |
-| `s.blueprint` / `s.form.*` | 制图构造线生长；以及非界面隐喻的 `dotField / flowLines / morphGrid / morphPath / swarm` |
+| `s.pixelWash` / `s.pixelMorph` / `s.pixelDissolve` / `s.pixelScan` | 24 列 1-bit 硬边像素洗转场（`tl.scene(t, name, { wash: true, duration })`）及像素聚合/溶解/扫描家族；`s.pixelScan(rect, u, paint)` 默认左上→右下对角像素波前（`direction: "horizontal" \| "vertical"` 保留旧扫描线） |
+| `s.blueprint` | 制图构造线生长（`s.form.*` 生成图形仅为旧片兼容保留，不推荐用于白盒子短片，见「白盒子统一设计体系」第 5 条） |
 | `s.reveal` / `s.link` / `s.codeCard` / `s.promptCard` / `s.selectedText` | 同位拉帘对比、脉动贝塞尔参考连线、词法高亮代码窗、逐行累计字宽划选 |
 | `OilVideo.slotRelay` / `s.relay` | 具名布局槽位跨镜接力（`slotRelay(slots, fromKey, toKey, t, { start, duration, ease })`），自动算起止矩形、圆角、中心与缩放进度，纯函数 `f(t)`；`s.relay(..., paint)` 自动包 `s.transit()` |
 | `OilVideo.moveContainer / morphRect / unpack / expandToBleed / handoff` | 底层共享元素连续转场与跨屏接力原语 |

@@ -834,8 +834,38 @@
     }) : null;
 
     const atoms = OilVideo.atoms ? Object.freeze({
-      portalZoom: (t, anchor, opts = {}) =>
-        OilVideo.atoms.portalZoom(t, anchor, { viewport: { x: 0, y: 0, w: width, h: height }, ...opts }),
+      portalZoom: (t, anchor, opts = {}) => {
+        const portal = OilVideo.atoms.portalZoom(t, anchor, { viewport: { x: 0, y: 0, w: width, h: height }, ...opts });
+        // Layers drawn through the camera are mid-transition by definition: the
+        // geometry stays exact and small-text inspection is muted via transit.
+        const layer = (applyFn, alpha) => paint => {
+          if (!(alpha > 0.001)) return;
+          c.save();
+          c.globalAlpha *= alpha;
+          applyFn(c);
+          transitLayer(() => paint(api));
+          c.restore();
+        };
+        const guide = (gOpts = {}) => portal.drawGuide(c, { color: accent, ...gOpts });
+        const pushIn = portal.applyOutgoing === portal.apply;
+        // The containing world stays opaque; only the inner shot (locked inside
+        // the anchor) fades, so the handover never washes out to a lighter mix.
+        const world = layer(portal.apply, 1);
+        const inner = layer(portal.applyInner, pushIn ? portal.inAlpha : portal.outAlpha);
+        const paintGuide = () => { if (opts.guide) guide(typeof opts.guide === "object" ? opts.guide : {}); };
+        return {
+          ...portal,
+          outgoing: pushIn ? world : inner,
+          incoming: pushIn ? inner : world,
+          // Correct order for either direction: world, inner, then drafting guide.
+          paint: (worldPaint, innerPaint) => {
+            world(worldPaint);
+            inner(innerPaint);
+            paintGuide();
+          },
+          guide,
+        };
+      },
       dotMatrixField: (...args) => {
         if (args[0] && typeof args[0] === "object" && typeof args[0].save === "function") {
           const [ctx, dw, dh, t, opts = {}] = args;
@@ -884,7 +914,7 @@
           return OilVideo.atoms.promptBar(ctx, rect, state, {
             accent: dark ? accentOnDark : accent,
             onAccent: dark ? contrastInk(accentOnDark, ink) : onAccent,
-            surface: dark ? darkSurface : white,
+            surface: dark ? darkSurface : "#FFFFFF",
             ink: dark ? white : ink,
             ...theme,
           });
@@ -899,7 +929,7 @@
         return OilVideo.atoms.promptBar(c, rect, state, {
           accent: dark ? accentOnDark : accent,
           onAccent: dark ? contrastInk(accentOnDark, ink) : onAccent,
-          surface: dark ? darkSurface : white,
+          surface: dark ? darkSurface : "#FFFFFF",
           ink: dark ? white : ink,
           ...theme,
         });
@@ -1173,22 +1203,54 @@
       return { remaining: keep.length, frontier: frontier.length };
     }
 
-    // 1-bit pixel scanline reveal with sharp cyan leading frontier.
+    // 1-bit pixel reveal. Default "diagonal" is the container-scale sibling of
+    // pixelWash: hard-edged blocks travel from the top-left corner through the
+    // centre to the bottom-right corner, revealing content cell by cell behind a
+    // crisp accent frontier. "horizontal" / "vertical" keep the legacy scanline.
     function pixelScan(rect, u = 1, paint, {
-      axis = "x",
-      cols = 32,
+      direction,
+      axis,
+      cols,
       seed = 47,
       color = accent,
-      band = 0.08,
+      band,
+      jitter = 0.08,
     } = {}) {
       const { x, y, w, h } = rect;
       const p = OilVideo.clamp(u);
-      const d = Math.max(6, Math.ceil((axis === "y" ? h : w) / cols));
-      const lead = axis === "y" ? y + h * p : x + w * p;
+      const mode = direction ?? (axis === "y" ? "vertical" : axis === "x" ? "horizontal" : "diagonal");
+      if (mode === "diagonal") {
+        const grid = OilVideo.scanGrid(rect, p, { cols: cols ?? 24, seed, band: band ?? 0.1, jitter });
+        if (grid.revealed && paint) {
+          c.save();
+          c.beginPath();
+          if (grid.revealed === grid.cells.length) c.rect(x, y, w, h);
+          else for (const cell of grid.cells) if (cell.state === 2) c.rect(cell.x, cell.y, cell.w, cell.h);
+          c.clip();
+          paint(api, rect);
+          c.restore();
+        }
+        if (grid.frontier) {
+          c.save();
+          c.fillStyle = color;
+          for (const cell of grid.cells) {
+            if (cell.state === 1) c.fillRect(cell.x, cell.y, Math.max(1, cell.w - 1), Math.max(1, cell.h - 1));
+          }
+          c.restore();
+        }
+        const lead = x + w * p;
+        return { progress: p, lead, direction: mode, revealed: grid.revealed, frontier: grid.frontier,
+          coverage: grid.coverage, cells: grid.cells.length };
+      }
+      if (mode !== "horizontal" && mode !== "vertical") throw RangeError("pixelScan direction must be diagonal, horizontal or vertical");
+      const vertical = mode === "vertical";
+      const bandU = band ?? 0.08;
+      const d = Math.max(6, Math.ceil((vertical ? h : w) / (cols ?? 32)));
+      const lead = vertical ? y + h * p : x + w * p;
       if (p > 0.001 && paint) {
         c.save();
         c.beginPath();
-        if (axis === "y") c.rect(x, y, w, h * p);
+        if (vertical) c.rect(x, y, w, h * p);
         else c.rect(x, y, w * p, h);
         c.clip();
         paint(api, rect);
@@ -1197,8 +1259,8 @@
       if (p > 0.005 && p < 0.995) {
         c.save();
         c.fillStyle = color;
-        const span = Math.max(d, (axis === "y" ? h : w) * band);
-        const cross = axis === "y" ? w : h;
+        const span = Math.max(d, (vertical ? h : w) * bandU);
+        const cross = vertical ? w : h;
         const nCross = Math.ceil(cross / d);
         const nBand = Math.max(1, Math.ceil(span / d));
         for (let i = 0; i < nCross; i++) {
@@ -1207,14 +1269,14 @@
             hv = Math.imul(hv ^ (hv >>> 16), 0x45d9f3b);
             const r = ((hv ^ (hv >>> 16)) >>> 0) / 4294967296;
             if (r > 1 - b / nBand) continue;
-            const px = axis === "y" ? x + i * d : lead - b * d;
-            const py = axis === "y" ? lead - b * d : y + i * d;
+            const px = vertical ? x + i * d : lead - b * d;
+            const py = vertical ? lead - b * d : y + i * d;
             c.fillRect(px, py, d - 1, d - 1);
           }
         }
         c.restore();
       }
-      return { progress: p, lead };
+      return { progress: p, lead, direction: mode };
     }
 
     // Macro detail presentation of a small UI asset region or vector redraw callback.

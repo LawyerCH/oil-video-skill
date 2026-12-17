@@ -31,6 +31,37 @@
     return { d, cols, rows, rgba, blocks, color, swap, coverage: coverage / (W * H),
       key: "wash/" + t, front: phase * Math.min(W, H) };
   }
+  // Container-level diagonal 1-bit wavefront: same hard-edged block language as
+  // washGrid, travelling from the top-left corner through the centre to the
+  // bottom-right corner. Pure f(u): state 0 = untouched, 1 = accent frontier
+  // block, 2 = revealed. u <= 0 leaves every cell untouched, u >= 1 reveals all.
+  function scanGrid(rect, u, { cols = 24, seed = 47, band = 0.1, jitter = 0.08 } = {}) {
+    const { x, y, w, h } = rect;
+    const d = Math.max(6, Math.ceil(w / Math.max(1, cols)));
+    const nx = Math.ceil(w / d), ny = Math.ceil(h / d);
+    const p = O.clamp(u);
+    const width = Math.max(.01, Math.min(.5, band));
+    const span = Math.max(1, nx + ny - 2);
+    const cells = [];
+    let revealed = 0, frontier = 0;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const hv0 = Math.imul((i + seed) * 73 ^ (j + 11) * 2027, 0x45d9f3b);
+        const hv = Math.imul(hv0 ^ (hv0 >>> 16), 0x45d9f3b);
+        const scatter = ((hv ^ (hv >>> 16)) >>> 0) / 2 ** 32 - .5;
+        const diag = O.clamp((i + j) / span + jitter * scatter);
+        // Arrival lives in (0, 1 - band) so both endpoints close exactly.
+        const arrive = .001 + (1 - width - .002) * diag;
+        const state = p >= arrive + width ? 2 : p > arrive ? 1 : 0;
+        if (state === 2) revealed++;
+        else if (state === 1) frontier++;
+        cells.push({ i, j, x: x + i * d, y: y + j * d,
+          w: Math.min(d, x + w - (x + i * d)), h: Math.min(d, y + h - (y + j * d)), arrive, state });
+      }
+    }
+    return { d, cols: nx, rows: ny, cells, revealed, frontier, progress: p,
+      coverage: revealed / cells.length };
+  }
   function fillGrid(c, { blocks, cols, d, color }) {
     const initial = c.globalAlpha;
     c.fillStyle = color;
@@ -84,5 +115,5 @@
     return { n: Math.round(time * plan.fps), pts: time, camera, pose, objects, types, maskStats,
       bridgeIds: plan.activeAt(time).map(b => b.id), record };
   }
-  Object.assign(O, { washGrid, fillGrid, frameTrace });
+  Object.assign(O, { washGrid, scanGrid, fillGrid, frameTrace });
 })();

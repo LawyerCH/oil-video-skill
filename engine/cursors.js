@@ -81,9 +81,10 @@
       if (!alpha || beamMix === 1) continue;
       ctx.save();
       ctx.globalAlpha *= (1 - beamMix) * alpha;
-      ctx.shadowColor = "#0006";
-      ctx.shadowBlur = 5;
-      ctx.shadowOffsetY = 3;
+      // Light contact lift: crisp on white/paper without a dirty grey halo.
+      ctx.shadowColor = "rgba(16,24,36,0.22)";
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 2;
       const path = new Path2D(shape);
       ctx.lineJoin = "round";
       ctx.lineWidth = 7;

@@ -268,13 +268,23 @@ test("type.js, form.js and cyan drafting primitives (blueprint, pixel wash famil
     const pm = s.pixelMorph("60", { x: 760, y: 500, w: 180, h: 180 }, 0.85, { cols: 24 });
     const pd = s.pixelDissolve({ x: 760, y: 500, w: 180, h: 180 }, 0.45, (ui, r) => ui.box(r.x, r.y, r.w, r.h, ui.ink));
     const ps = s.pixelScan({ x: 960, y: 500, w: 180, h: 180 }, 0.6, (ui, r) => ui.box(r.x, r.y, r.w, r.h, ui.accent));
+    const scanRect = { x: 700, y: 520, w: 240, h: 240 };
+    const paintRed = () => { ctx.fillStyle = "#ff0000"; ctx.fillRect(scanRect.x, scanRect.y, scanRect.w, scanRect.h); };
+    const psDiag = s.pixelScan(scanRect, 0.42, paintRed);
+    const diagTL = Array.from(ctx.getImageData(703, 523, 1, 1).data);
+    const diagBR = Array.from(ctx.getImageData(936, 756, 1, 1).data);
+    const psLegacy = s.pixelScan({ x: 950, y: 520, w: 240, h: 240 }, 0.42, () => {
+      ctx.fillStyle = "#ff0000"; ctx.fillRect(950, 520, 240, 240);
+    }, { direction: "vertical" });
+    const legacyTop = Array.from(ctx.getImageData(1186, 523, 1, 1).data);
     s.detail((dc, rw, rh) => {
       dc.fillStyle = "#00C4FF";
       dc.fillRect(0, 0, rw, rh);
     }, { x: 0, y: 0, w: 100, h: 100 }, { x: 960, y: 120, w: 180, h: 180 }, { draft: true });
     const detailPx = Array.from(ctx.getImageData(1050, 210, 1, 1).data);
 
-    return { hasCjkShift, tMetrics, oMetrics, oRestCentered, bpEarly, bpFull, f1, f2, f3, f4, pm, pd, ps, detailPx };
+    return { hasCjkShift, tMetrics, oMetrics, oRestCentered, bpEarly, bpFull, f1, f2, f3, f4, pm, pd, ps, detailPx,
+      psDiag, diagTL, diagBR, psLegacy, legacyTop };
   })()`);
   assert.deepEqual(errors, []);
   assert.equal(out.hasCjkShift, true);
@@ -284,6 +294,15 @@ test("type.js, form.js and cyan drafting primitives (blueprint, pixel wash famil
   assert.ok(out.bpFull.bodyU > 0.99);
   assert.ok(out.f1.count > 0 && out.f2.count > 0 && out.f3.cols > 0 && out.f4.count > 0);
   assert.ok(out.pm.cells > 10 && out.pd.remaining > 0 && out.ps.progress === 0.6);
+  // pixelScan defaults to the diagonal wavefront: top-left revealed, bottom-right untouched.
+  assert.equal(out.ps.direction, "diagonal");
+  assert.equal(out.psDiag.direction, "diagonal");
+  assert.ok(out.psDiag.revealed > 0 && out.psDiag.frontier > 0 && out.psDiag.coverage < 1);
+  assert.deepEqual(out.diagTL.slice(0, 3), [255, 0, 0], "top-left cell must be revealed first");
+  assert.notDeepEqual(out.diagBR.slice(0, 3), [255, 0, 0], "bottom-right cell must not be revealed yet");
+  // Legacy vertical scanline still reveals the full top strip at once.
+  assert.equal(out.psLegacy.direction, "vertical");
+  assert.deepEqual(out.legacyTop.slice(0, 3), [255, 0, 0]);
   assert.deepEqual(out.detailPx.slice(0, 3), [0, 196, 255]);
 });
 
@@ -376,4 +395,53 @@ test("whitebox defaults: crisp light shadows, bright backdrop, zero-warning s.sc
   s.scenes({ time: 1.1, scene: () => ({ name: "b", previous: "a", depth: 0.25 }) }, views);
   s.scenes({ time: 2.1, scene: () => ({ name: "b", previous: "a", slide: { dx: 1920, dy: 0, u: 0.5 } }) }, views);
   assert.deepEqual(warnings, [], `expected zero transition warnings, got: ${warnings}`);
+});
+
+test("scanGrid diagonal 1-bit wavefront: top-left before centre before bottom-right, exact 0/1 closure", () => {
+  const rect = { x: 100, y: 60, w: 480, h: 320 };
+  const cellAt = (grid, px, py) => grid.cells.find(c => px >= c.x && px < c.x + c.w && py >= c.y && py < c.y + c.h);
+  const revealU = (px, py) => {
+    // First sampled u at which the cell containing (px, py) is revealed.
+    for (let k = 0; k <= 1000; k++) if (cellAt(O.scanGrid(rect, k / 1000), px, py).state === 2) return k / 1000;
+    return Infinity;
+  };
+  const tl = revealU(rect.x + 2, rect.y + 2);
+  const mid = revealU(rect.x + rect.w / 2, rect.y + rect.h / 2);
+  const br = revealU(rect.x + rect.w - 2, rect.y + rect.h - 2);
+  assert.ok(tl < mid && mid < br, `expected tl < mid < br, got ${tl} ${mid} ${br}`);
+  assert.ok(br <= 1);
+
+  const g0 = O.scanGrid(rect, 0), g1 = O.scanGrid(rect, 1);
+  assert.equal(g0.revealed, 0);
+  assert.equal(g0.frontier, 0);
+  assert.equal(g1.revealed, g1.cells.length);
+  assert.equal(g1.frontier, 0);
+  assert.equal(g1.coverage, 1);
+  // Cells tile the container exactly (no gaps, no overhang).
+  const area = g1.cells.reduce((sum, c) => sum + c.w * c.h, 0);
+  assert.equal(area, rect.w * rect.h);
+
+  // Mid-sweep: a crisp frontier band exists between revealed and untouched cells.
+  const gm = O.scanGrid(rect, 0.5);
+  assert.ok(gm.revealed > 0 && gm.frontier > 0 && gm.revealed + gm.frontier < gm.cells.length);
+  // Pure f(u): unordered sampling is byte-identical, and coverage never decreases.
+  assert.deepEqual(O.scanGrid(rect, 0.37), O.scanGrid(rect, 0.37));
+  let prev = -1;
+  for (let k = 0; k <= 200; k++) {
+    const cov = O.scanGrid(rect, k / 200).coverage;
+    assert.ok(cov >= prev);
+    prev = cov;
+  }
+  // Every revealed cell at u=0.3 sits on an earlier diagonal than every untouched cell
+  // (up to the bounded deterministic jitter), i.e. no stray late-diagonal pops.
+  const g3 = O.scanGrid(rect, 0.3);
+  const maxRevealed = Math.max(...g3.cells.filter(c => c.state === 2).map(c => c.i + c.j));
+  const minUntouched = Math.min(...g3.cells.filter(c => c.state === 0).map(c => c.i + c.j));
+  const jitterCells = 0.08 * (g3.cols + g3.rows - 2);
+  assert.ok(maxRevealed - minUntouched <= jitterCells, `${maxRevealed} vs ${minUntouched}`);
+  // Fault injection: an unbounded jitter breaks the diagonal ordering guarantee.
+  const noisy = O.scanGrid(rect, 0.3, { jitter: 1.5 });
+  const noisyMax = Math.max(...noisy.cells.filter(c => c.state === 2).map(c => c.i + c.j));
+  const noisyMin = Math.min(...noisy.cells.filter(c => c.state === 0).map(c => c.i + c.j));
+  assert.ok(noisyMax - noisyMin > jitterCells, "fault injection: large jitter must be detectable");
 });

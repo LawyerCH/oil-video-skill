@@ -93,17 +93,19 @@
     curve = "whip",
     handover = 0.62,
     handoverBand = 0.24,
-    incomingMinScale = 0.78,
+    // Deprecated: incoming scale is now derived from the anchor lock; kept so old callers still parse.
+    incomingMinScale: _incomingMinScale = 0.78,
     maxBlur = 1,
     roll = 0,
   } = {}) {
     if (!Number.isFinite(t) || !Number.isFinite(start) || !(duration > 0)) {
       throw RangeError("invalid portalZoom timing");
     }
+    const rectAnchor = Number.isFinite(anchor?.w) && Number.isFinite(anchor?.h) && anchor.w > 0 && anchor.h > 0;
+    // A framed anchor pushes in until it exactly covers the viewport, so the
+    // inner shot lands 1:1 on the destination frame at u = 1.
     const resolvedToZoom = toZoom == null
-      ? (Number.isFinite(anchor?.w) && Number.isFinite(anchor?.h) && anchor.w >= 40 && anchor.h >= 40
-        ? Math.max(1.8, Math.min(8, Math.max(viewport.w / anchor.w, viewport.h / anchor.h)))
-        : 10)
+      ? (rectAnchor ? Math.max(viewport.w / anchor.w, viewport.h / anchor.h) : 10)
       : toZoom;
     if (!(fromZoom > 0) || !(resolvedToZoom > 0) || !Number.isFinite(fromZoom) || !Number.isFinite(resolvedToZoom)) {
       throw RangeError("invalid portalZoom zoom bounds");
@@ -152,15 +154,18 @@
     const outAlpha = 1 - blend;
     const inAlpha = blend;
 
-    // Keep incomingScale >= 0.72 so incoming frames settle crisply without triggering small-text warnings.
-    const minInScale = Number.isFinite(incomingMinScale) ? Math.max(0.72, Math.min(0.98, incomingMinScale)) : 0.78;
-    const incomingScale = direction === "in"
-      ? lerp(minInScale, 1, blend)
-      : lerp(1, 1 / minInScale, 1 - blend);
-
     const rad = (rollDeg * Math.PI) / 180;
     const cosR = Math.cos(rad);
     const sinR = Math.sin(rad);
+
+    // Geometric lock: the inner shot (the one living inside the anchor frame)
+    // is drawn through the outer camera plus a fixed anchor-local map, so it is
+    // rigidly glued to the projected anchor at every u. With the fully pushed
+    // zoom zFull the composite is the identity at the pushed-in end; no second
+    // scale curve exists that could drift away from the anchor (no ghosting).
+    const zFull = resolvedToZoom;
+    const innerK = 1 / zFull;
+    const incomingScale = zoom * innerK;
 
     function apply(ctx) {
       ctx.translate(cx, cy);
@@ -169,12 +174,21 @@
       ctx.translate(-focusX, -focusY);
     }
 
-    function applyIncoming(ctx) {
-      const s = Math.max(0.72, incomingScale);
-      ctx.translate(cx, cy);
-      if (rad) ctx.rotate(rad * 0.35 * (1 - blend));
-      ctx.scale(s, s);
+    function applyInner(ctx) {
+      apply(ctx);
+      ctx.translate(pt.x, pt.y);
+      ctx.scale(innerK, innerK);
       ctx.translate(-cx, -cy);
+    }
+
+    const applyIncoming = direction === "in" ? applyInner : apply;
+    const applyOutgoing = direction === "in" ? apply : applyInner;
+
+    function projectInner(point) {
+      return project({
+        x: pt.x + (point.x - cx) * innerK,
+        y: pt.y + (point.y - cy) * innerK,
+      });
     }
 
     function project(point) {
@@ -186,12 +200,63 @@
       };
     }
 
+    const anchorRect = rectAnchor ? anchor : null;
+    function anchorCorners() {
+      if (!anchorRect) return null;
+      const { x, y, w, h } = anchorRect;
+      return [
+        project({ x, y }),
+        project({ x: x + w, y }),
+        project({ x: x + w, y: y + h }),
+        project({ x, y: y + h }),
+      ];
+    }
+    // Whitebox drafting guide: 1px dashed hairline + 4 solid accent corner
+    // squares locked to the projected anchor. It rides the push-in and fades
+    // as the frame swells past the viewport edge.
+    const guideAlpha = direction === "in"
+      ? 1 - smoothstep((rawU - 0.55) / 0.4)
+      : smoothstep((rawU - 0.05) / 0.4);
+    function drawGuide(ctx, {
+      color = "#00C4FF",
+      line = "rgba(16,18,22,0.42)",
+      dash = [6, 5],
+      corner = 10,
+      alpha = 1,
+      inset = 12, // positive = guide floats just outside the frame, like s.guide()
+    } = {}) {
+      const pts = anchorCorners();
+      const a = clamp01(alpha * guideAlpha);
+      if (!pts || !ctx || a <= 0.001) return null;
+      const ccx = (pts[0].x + pts[2].x) * 0.5, ccy = (pts[0].y + pts[2].y) * 0.5;
+      const q = pts.map(p => {
+        const dx = p.x - ccx, dy = p.y - ccy, len = Math.hypot(dx, dy) || 1;
+        return { x: p.x + dx / len * inset, y: p.y + dy / len * inset };
+      });
+      ctx.save();
+      ctx.globalAlpha *= a;
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 1;
+      ctx.setLineDash?.(dash);
+      ctx.beginPath();
+      ctx.moveTo(q[0].x, q[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash?.([]);
+      ctx.fillStyle = color;
+      for (const p of q) ctx.fillRect(Math.round(p.x - corner / 2), Math.round(p.y - corner / 2), corner, corner);
+      ctx.restore();
+      return q;
+    }
+
     return {
       t,
       u: rawU,
       p,
       zoom,
       incomingScale,
+      zFull,
       focusX,
       focusY,
       anchorX: pt.x,
@@ -205,8 +270,15 @@
       inAlpha,
       cameraPose: { x: focusX, y: focusY, zoom, yaw: 0, pitch: 0, roll: rollDeg },
       apply,
+      applyOuter: apply,
+      applyInner,
       applyIncoming,
+      applyOutgoing,
       project,
+      projectInner,
+      anchorCorners,
+      guideAlpha,
+      drawGuide,
     };
   }
 
@@ -900,11 +972,15 @@
     const dark = Boolean(theme.dark);
     const accent = theme.accent ?? "#00C4FF";
     const cool = theme.cool ?? accent;
-    const warm = theme.warm ?? "#FF8A3D";
+    // Light whitebox is the default: pure white face, 1px pale-grey rim, ink
+    // text, and a highlight beam derived from the accent (no off-brand orange).
+    const accentRgb = parseHex(accent);
+    const highlight = `#${accentRgb.map(v => Math.round(v + (255 - v) * 0.55).toString(16).padStart(2, "0")).join("")}`;
+    const warm = theme.warm ?? theme.highlight ?? (dark ? "#FF8A3D" : highlight);
     const surface = theme.surface ?? (dark ? "#171A20" : "#FFFFFF");
-    const ink = theme.ink ?? (dark ? "#F4F7FA" : "#070809");
-    const muted = theme.muted ?? (dark ? "rgba(244,247,250,0.44)" : "rgba(7,8,9,0.42)");
-    const border = theme.border ?? (dark ? "rgba(255,255,255,0.16)" : "rgba(12,18,26,0.14)");
+    const ink = theme.ink ?? (dark ? "#F4F7FA" : "#101216");
+    const muted = theme.muted ?? (dark ? "rgba(244,247,250,0.44)" : "#9AA3AE");
+    const border = theme.border ?? (dark ? "rgba(255,255,255,0.16)" : "#DCE2EA");
     const onAccent = theme.onAccent ?? (O.contrastInk ? O.contrastInk(accent, "#070809") : "#070809");
 
     const r = rect.r ?? Math.min(rect.h * 0.5, 28);
@@ -942,9 +1018,10 @@
     c.beginPath();
     c.roundRect(rect.x, rect.y, rect.w, rect.h, r);
     if (theme.shadow !== false) {
-      c.shadowColor = dark ? "rgba(10,14,22,0.14)" : "rgba(12,18,28,0.065)";
-      c.shadowBlur = dark ? 16 : 14;
-      c.shadowOffsetY = dark ? 6 : 5;
+      // Light: a barely-there contact shadow hugging the base, never a grey fog.
+      c.shadowColor = dark ? "rgba(10,14,22,0.14)" : "rgba(16,24,36,0.06)";
+      c.shadowBlur = dark ? 16 : 6;
+      c.shadowOffsetY = dark ? 6 : 2;
     }
     c.fillStyle = surface;
     c.fill();
@@ -952,7 +1029,7 @@
 
     // Crisp rim border.
     c.strokeStyle = focusU > 0.1 ? (dark ? rgba(accent, 0.28 * focusU) : border) : border;
-    c.lineWidth = 1.5;
+    c.lineWidth = dark ? 1.5 : 1;
     c.beginPath();
     c.roundRect(rect.x, rect.y, rect.w, rect.h, r);
     c.stroke();
@@ -1023,8 +1100,8 @@
           c.fillStyle = grad;
           c.fillRect(chipX, chipY, chipW, chipH);
         }
-        c.strokeStyle = dark ? "rgba(255,255,255,0.28)" : "rgba(12,18,26,0.16)";
-        c.lineWidth = 1.2;
+        c.strokeStyle = dark ? "rgba(255,255,255,0.28)" : border;
+        c.lineWidth = dark ? 1.2 : 1;
         c.strokeRect(chipX, chipY, chipW, chipH);
         c.restore();
       }

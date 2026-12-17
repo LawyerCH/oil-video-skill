@@ -358,13 +358,100 @@ test("s.atoms unordered frame seeks via OilVideo.mount reproduce every RGBA byte
   assert.equal(res.hasHero, true);
 });
 
-test("portalZoom incomingScale avoids small-text warnings, rippleMask defaults to smooth, promptBar supports custom attachment.draw", () => {
-  // 1. portalZoom incomingScale stays >= 0.72 across entire transition & derives moderate zoom for window rects
-  const winAnchor = { x: 420, y: 240, w: 640, h: 480 };
-  const pzAuto = O.atoms.portalZoom(0.5, winAnchor, { start: 0, duration: 1, viewport: { x: 0, y: 0, w: 1920, h: 1080 } });
-  assert.ok(pzAuto.incomingScale >= 0.72, `incomingScale=${pzAuto.incomingScale}`);
-  const pzEnd = O.atoms.portalZoom(1.0, winAnchor, { start: 0, duration: 1, viewport: { x: 0, y: 0, w: 1920, h: 1080 } });
-  assert.ok(pzEnd.zoom >= 2 && pzEnd.zoom <= 8, `window rect toZoom should be moderate, got ${pzEnd.zoom}`);
+// Minimal 2D affine recorder: replays ctx.translate/scale/rotate exactly like canvas.
+function matrixCtx() {
+  let m = [1, 0, 0, 1, 0, 0];
+  const mul = n => {
+    const [a, b, c, d, e, f] = m;
+    m = [a * n[0] + c * n[1], b * n[0] + d * n[1], a * n[2] + c * n[3], b * n[2] + d * n[3],
+      a * n[4] + c * n[5] + e, b * n[4] + d * n[5] + f];
+  };
+  return {
+    translate: (x, y) => mul([1, 0, 0, 1, x, y]),
+    scale: (x, y) => mul([x, 0, 0, y, 0, 0]),
+    rotate: r => mul([Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]),
+    map: (x, y) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] }),
+  };
+}
+
+function portalLockError(portal, anchor, viewport) {
+  const outer = matrixCtx(), inner = matrixCtx();
+  portal.apply(outer);
+  portal.applyIncoming(inner);
+  const a = [[anchor.x, anchor.y], [anchor.x + anchor.w, anchor.y],
+    [anchor.x + anchor.w, anchor.y + anchor.h], [anchor.x, anchor.y + anchor.h]];
+  const v = [[viewport.x, viewport.y], [viewport.x + viewport.w, viewport.y],
+    [viewport.x + viewport.w, viewport.y + viewport.h], [viewport.x, viewport.y + viewport.h]];
+  return Math.max(...a.map(([x, y], i) => {
+    const p = outer.map(x, y), q = inner.map(...v[i]);
+    return Math.hypot(p.x - q.x, p.y - q.y);
+  }));
+}
+
+test("portalZoom locks the incoming frame onto the projected anchor (zero ghosting, exact 1:1 landing)", () => {
+  const viewport = { x: 0, y: 0, w: 1920, h: 1080 };
+  const anchor = { x: 612, y: 318, w: 384, h: 216 }; // 16:9 target thumbnail
+  const opts = { start: 1, duration: 0.8, viewport, roll: 4 };
+  let checked = 0;
+  for (let k = 0; k <= 80; k++) {
+    const t = 1 + 0.8 * k / 80;
+    const portal = O.atoms.portalZoom(t, anchor, opts);
+    const err = portalLockError(portal, anchor, viewport);
+    assert.ok(err < 1e-3, `u=${portal.u.toFixed(3)} corner error ${err}`);
+    // Uniform projected scale of the incoming layer equals the anchor's on-screen scale.
+    assert.ok(Math.abs(portal.incomingScale - portal.zoom * anchor.w / viewport.w) < 1e-9);
+    if (portal.inAlpha > 0 && portal.outAlpha > 0) checked++;
+  }
+  assert.ok(checked >= 5, "handover window must be sampled");
+
+  // Endpoints: at u=1 the anchor covers the viewport exactly and the incoming layer is the identity.
+  const end = O.atoms.portalZoom(1.8, anchor, opts);
+  assert.ok(Math.abs(end.zoom - 5) < 1e-9 && end.zFull === end.zoom);
+  const id = matrixCtx();
+  end.applyIncoming(id);
+  for (const [x, y] of [[0, 0], [1920, 1080], [333, 777]]) {
+    const p = id.map(x, y);
+    assert.ok(Math.hypot(p.x - x, p.y - y) < 1e-6, "incoming must land 1:1 at u=1");
+  }
+  // Window rect still derives a moderate push.
+  const win = O.atoms.portalZoom(1, { x: 420, y: 240, w: 640, h: 480 }, { start: 0, duration: 1, viewport });
+  assert.ok(win.zoom >= 2 && win.zoom <= 8, `window rect toZoom should be moderate, got ${win.zoom}`);
+
+  // Fault injection: the legacy clamped independent incoming scale drifts off the anchor.
+  const mid = O.atoms.portalZoom(1.5, anchor, opts);
+  const legacy = { ...mid, applyIncoming(ctx) {
+    const s = Math.max(0.72, mid.incomingScale);
+    ctx.translate(960, 540); ctx.scale(s, s); ctx.translate(-960, -540);
+  } };
+  assert.ok(portalLockError(legacy, anchor, viewport) > 50, "fault injection: unlocked incoming transform must be detected");
+  // Fault injection: a mismatched anchor (off by 2px) breaks the lock check.
+  assert.ok(portalLockError(mid, { ...anchor, x: anchor.x + 2 }, viewport) > 1e-3);
+
+  // Direction "out": the outgoing (inner) frame rides the anchor instead.
+  const out = O.atoms.portalZoom(1.3, anchor, { ...opts, direction: "out" });
+  const outer = matrixCtx(), innerOut = matrixCtx();
+  out.apply(outer); out.applyOutgoing(innerOut);
+  const p = outer.map(anchor.x + anchor.w, anchor.y + anchor.h), q = innerOut.map(1920, 1080);
+  assert.ok(Math.hypot(p.x - q.x, p.y - q.y) < 1e-3);
+
+  // Drafting guide: dashed hairline + 4 corner squares locked to projected anchor corners.
+  const calls = { rects: [], moves: [] };
+  const gctx = {
+    globalAlpha: 1, save() {}, restore() {}, setLineDash() {}, beginPath() {}, closePath() {}, stroke() {},
+    moveTo: (x, y) => calls.moves.push({ x, y }), lineTo() {},
+    fillRect: (x, y, w, h) => calls.rects.push({ x: x + w / 2, y: y + h / 2 }),
+  };
+  const early = O.atoms.portalZoom(1.2, anchor, opts);
+  const pts = early.drawGuide(gctx, { corner: 8, inset: 0 });
+  const corners = early.anchorCorners();
+  assert.equal(calls.rects.length, 4);
+  for (let i = 0; i < 4; i++) assert.ok(Math.hypot(pts[i].x - corners[i].x, pts[i].y - corners[i].y) < 1e-9);
+  const floating = early.drawGuide(gctx);
+  assert.ok(floating[0].x < corners[0].x && floating[0].y < corners[0].y, "default guide floats outside the frame");
+  assert.equal(O.atoms.portalZoom(1.8, anchor, opts).drawGuide(gctx), null, "guide flies out by u=1");
+});
+
+test("rippleMask defaults to smooth, promptBar supports custom attachment.draw", () => {
 
   // 2. rippleMask defaults to micro-friendly smooth curve (not abrupt snap)
   const stub = {
@@ -387,4 +474,39 @@ test("portalZoom incomingScale avoids small-text warnings, rippleMask defaults t
     text: "测试", t: 0.5, attachment: { pop: 1, draw: (_ctx, r) => { drewRect = r; } },
   });
   assert.ok(drewRect && drewRect.w > 20 && drewRect.h > 20, "attachment.draw must receive chip rect");
+});
+
+test("promptBar defaults to the light whitebox palette; dark stays opt-in", () => {
+  const record = () => {
+    const log = { fills: [], strokes: [], texts: [], shadows: [] };
+    const ctx = {
+      fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1, shadowColor: "", shadowBlur: 0, shadowOffsetY: 0,
+      save() {}, restore() {}, beginPath() {}, roundRect() {}, rect() {}, clip() {}, arc() {},
+      moveTo() {}, lineTo() {}, translate() {}, scale() {}, fillRect() {}, strokeRect() {},
+      fill() { log.fills.push(this.fillStyle); if (this.shadowColor) log.shadows.push([this.shadowColor, this.shadowBlur]); },
+      stroke() { log.strokes.push([this.strokeStyle, this.lineWidth]); },
+      fillText(str) { log.texts.push([str, this.fillStyle]); },
+      measureText: () => ({ width: 80 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+    };
+    return { ctx, log };
+  };
+  const rect = { x: 100, y: 100, w: 640, h: 96, r: 28 };
+  const light = record();
+  O.atoms.promptBar(light.ctx, rect, { text: "你好", typedChars: 2 });
+  assert.equal(light.log.fills[0], "#FFFFFF", "light surface must be pure white");
+  assert.deepEqual(light.log.strokes[0], ["#DCE2EA", 1], "light rim must be a 1px pale-grey border");
+  assert.deepEqual(light.log.texts[0], ["你好", "#101216"]);
+  const [shadowColor, shadowBlur] = light.log.shadows[0];
+  assert.ok(Number(shadowColor.match(/[\d.]+\)$/)[0].slice(0, -1)) <= 0.08 && shadowBlur <= 8, "contact shadow must stay feather-light");
+  const placeholder = record();
+  O.atoms.promptBar(placeholder.ctx, rect, { text: "" });
+  assert.equal(placeholder.log.texts[0][1], "#9AA3AE", "placeholder must be light grey");
+
+  const dark = record();
+  O.atoms.promptBar(dark.ctx, rect, { text: "你好", typedChars: 2 }, { dark: true });
+  assert.equal(dark.log.fills[0], "#171A20");
+  // Fault injection: the dark palette must fail the light assertions.
+  assert.notEqual(dark.log.fills[0], "#FFFFFF");
+  assert.notDeepEqual(dark.log.strokes[0], ["#DCE2EA", 1]);
 });
