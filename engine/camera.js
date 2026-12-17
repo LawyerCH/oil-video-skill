@@ -173,6 +173,7 @@ void main(){
       for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
       return tex;
     }
+    g.viewport(0, 0, W, H);
     const useFinish = Boolean(finishConfig && OilVideo.finish?.resolveGLSL);
     const pass = program(fragment), display = program(useFinish ? OilVideo.finish.resolveGLSL : resolve);
     const u = Object.fromEntries("plate maskGrid screen focus slide zoom fraction cell weight depthBlur current before after"
@@ -190,11 +191,11 @@ void main(){
     g.useProgram(pass);
     g.uniform2f(u.screen, W, H);
     g.uniform1i(u.maskGrid, 1);
-    texture(1, g.NEAREST);
+    const maskTex = texture(1, g.NEAREST);
     g.texStorage2D(g.TEXTURE_2D, 1, g.SRGB8_ALPHA8, 1, 1);
     let grid = null;
-    texture(0, g.LINEAR);
-    return (src, p, i, taps, left, right, slide, fraction, mask, depthBlur, frameIndex = 0) => {
+    const plateTex = texture(0, g.LINEAR);
+    const draw = (src, p, i, taps, left, right, slide, fraction, mask, depthBlur, frameIndex = 0) => {
       if (!i) {
         g.useProgram(pass);
         g.bindFramebuffer(g.FRAMEBUFFER, buffer);
@@ -232,6 +233,16 @@ void main(){
         g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       }
     };
+    draw.dispose = () => {
+      g.deleteFramebuffer(buffer);
+      g.deleteTexture(sum);
+      g.deleteTexture(maskTex);
+      if (grid) g.deleteTexture(grid);
+      g.deleteTexture(plateTex);
+      g.deleteProgram(pass);
+      g.deleteProgram(display);
+    };
+    return draw;
   }
   function flatPipeline(canvas, W, H, finishConfig) {
     const flat = canvas.getContext("2d", { willReadFrequently: true });
@@ -274,25 +285,43 @@ void main(){
     const count = active || speed > 5 || slideSpeed > 5 ? 5 : speed > 1 ? 3 : 1;
     return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) / (2 * count * fps));
   }
-  function camera(canvas, W, H, force2D = false, paper, finishConfig = null) {
-    const plate = document.createElement("canvas"), pad = 160;
+  function camera(canvas, W, H, force2D = false, paper, finishConfig = null, options = null) {
+    const pad = Number.isFinite(options?.pad) ? Math.max(0, Math.round(options.pad)) : 160;
+    const defaultMaxTaps = Number.isFinite(options?.maxTaps) && options.maxTaps >= 1 ? Math.round(options.maxTaps) : null;
+    const plate = document.createElement("canvas");
     plate.width = W + 2 * pad;
     plate.height = H + 2 * pad;
-    const ctx = plate.getContext("2d", { alpha: false, willReadFrequently: true });
+    const gl = !force2D && canvas.getContext("webgl2", { preserveDrawingBuffer: true, alpha: false });
+    const ctx = plate.getContext("2d", gl ? { alpha: false } : { alpha: false, willReadFrequently: true });
     const background = ctx.createRadialGradient(pad, pad, 0, pad, pad, W);
     background.addColorStop(0, paper ?? "#FFFFFF");
     background.addColorStop(1, paper ?? "#FCFCFD");
-    const gl = !force2D && canvas.getContext("webgl2", { preserveDrawingBuffer: true, alpha: false });
     const output = gl ? pipeline(gl, W, H, finishConfig) : flatPipeline(canvas, W, H, finishConfig);
     canvas.dataset.renderer = gl ? "webgl2" : "2d";
-    return (t, tl, paint, fps = 60) => {
+    const render = (t, tl, paint, fps = 60, callOptions = null) => {
       const { duration, loop } = tl;
-      const plan = tl.plan ?? OilVideo.continuity.compile({ fps, loop, frames: Math.round(duration * fps), bridges: tl.bridges });
+      const bLen = tl.bridges?.length ?? 0;
+      let plan = tl.plan;
+      if (!plan || (tl._planAuto && (tl._planFps !== fps || tl._planBridges !== bLen))) {
+        plan = OilVideo.continuity.compile({ fps, loop, frames: Math.round(duration * fps), bridges: tl.bridges });
+        tl.plan = plan;
+        tl._planAuto = true;
+        tl._planFps = fps;
+        tl._planBridges = bLen;
+      }
       const pose = time => tl.camera(loop ? ((time % duration) + duration) % duration : Math.min(duration, Math.max(0, time)));
-      const motion = tl.slideVelocity(t);
-      const active = plan.activeAt(t).length || tl.blurring(t);
-      const count = shutter(t, pose, fps, active, Math.hypot(motion.x, motion.y) / fps).length;
-      const sliding = count > 1 && Boolean(motion.x || motion.y);
+      const maxTaps = Number.isFinite(callOptions?.maxTaps) && callOptions.maxTaps >= 1
+        ? Math.round(callOptions.maxTaps)
+        : defaultMaxTaps;
+      let count = 1;
+      let sliding = false;
+      if (maxTaps !== 1) {
+        const motion = tl.slideVelocity(t);
+        const active = plan.activeAt(t).length || tl.blurring(t);
+        count = shutter(t, pose, fps, active, Math.hypot(motion.x, motion.y) / fps).length;
+        if (maxTaps) count = Math.min(count, maxTaps);
+        sliding = count > 1 && Boolean(motion.x || motion.y);
+      }
       const taps = plan.shutter({ t, taps: count, angle: sliding ? 96 : 180 });
       const frameIndex = Math.max(0, Math.round(t * fps));
       // Keep the shader's flow estimates on the same side as each exposure.
@@ -322,6 +351,8 @@ void main(){
       }
       return taps;
     };
+    render.dispose = () => output.dispose?.();
+    return render;
   }
   Object.assign(OilVideo, { camera, cameraDrift, shutter, pivotPose, inversePlane, studioTilt });
 })();
