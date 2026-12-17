@@ -279,6 +279,34 @@ export const presets = {
     drumStyle: "whitebox",
     space: { preDelayMs: 24, decaySec: 1.9, dampingHz: 3600, width: 1.06, delaySubL: 0.75, delaySubR: 0.5, delayFb: 0.24 },
   },
+
+  "whitebox-crisp": {
+    bpm: 108,
+    mood: "whitebox-crisp",
+    scale: [62, 64, 67, 69, 71, 74, 76, 79, 81, 83], // Open D pentatonic, dry crisp voice-leading
+    chords: [
+      [38, 57, 62, 69], [33, 55, 62, 64], [35, 57, 62, 66], [31, 55, 62, 67],
+    ],
+    chordPool: {
+      tonic: [[38, 57, 62, 69], [38, 55, 62, 67], [42, 57, 62, 69]],
+      subdominant: [[31, 55, 62, 67], [33, 57, 62, 64], [31, 57, 62, 69]],
+      mediant: [[35, 57, 62, 66], [42, 57, 64, 69], [35, 55, 62, 67]],
+      dominant: [[33, 55, 62, 64], [33, 57, 64, 69], [40, 57, 62, 67]],
+    },
+    notes: [69, 74, 71, 67, 69, 76, 74, 71],
+    patches: {
+      keys: "glass-pluck",
+      pad: "glass-pluck",
+      lead: "glass-pluck",
+      bass: "sub-bass",
+      sub: "sub-bass",
+      air: "glass-pluck",
+      accent: "bell-chime",
+    },
+    swing: 0.01,
+    drumStyle: "whitebox-crisp",
+    space: { preDelayMs: 10, decaySec: 0.55, dampingHz: 5600, width: 0.96, delaySubL: 0.5, delaySubR: 0.75, delayFb: 0.12 },
+  },
 };
 
 const VALID_KINDS = new Set(["burst", "breath", "hold", "groove", "intro", "build", "drop", "outro"]);
@@ -561,6 +589,8 @@ export function compileScore(plan, config = resolveMusic(plan)) {
   const padPreset = preset === "aurora-pulse";
   const groovePreset = preset === "editorial-groove";
   const whiteboxPreset = preset === "whitebox-minimal";
+  const whiteboxCrisp = preset === "whitebox-crisp";
+  const whiteboxFamily = whiteboxPreset || whiteboxCrisp;
   const events = [];
 
   const chordAt = (t, isOutro = false) => {
@@ -625,7 +655,7 @@ export function compileScore(plan, config = resolveMusic(plan)) {
       }
 
       // Transition riser leading into drop (placed during preceding build, ending cleanly at vacuum start!)
-      if (!whiteboxPreset && prev && prev.kind === "build" && isTrueDrop && b.accent - prev.start >= unit * 1.5) {
+      if (!whiteboxFamily && prev && prev.kind === "build" && isTrueDrop && b.accent - prev.start >= unit * 1.5) {
         const riserEnd = Math.max(prev.start + unit * 0.5, b.accent - unit * 0.55);
         const riserLen = Math.min(unit * 4.5, riserEnd - prev.start);
         const riserStart = riserEnd - riserLen;
@@ -638,7 +668,14 @@ export function compileScore(plan, config = resolveMusic(plan)) {
       }
 
       // Accented hero hit on drop/burst downbeat
-      if (whiteboxPreset) {
+      if (whiteboxCrisp) {
+        const ch = chordAt(b.accent);
+        note("kick", "kick", b.accent, 36, 0.17, 0.13, { pan: 0, accent: true, velocity: 0.76, reverbSend: 0.01, delaySend: 0 });
+        note("rim", "rim", b.accent, ch[2] + 12, 0.095, 0.055, { pan: 0.08, accent: true, velocity: 0.82, reverbSend: 0.05, delaySend: 0.06 });
+        note("keys", patches.accent, b.accent, ch[3] + 12, 0.048, unit * 0.42, {
+          pan: -0.14, accent: true, velocity: 0.68, cutoffMult: 1.05, reverbSend: 0.14, delaySend: 0.1,
+        });
+      } else if (whiteboxPreset) {
         const ch = chordAt(b.accent);
         note("kick", "kick", b.accent, 36, 0.16, 0.28, { pan: 0, accent: true, velocity: 0.74, reverbSend: 0.04 });
         if (b.kind === "drop") {
@@ -677,28 +714,44 @@ export function compileScore(plan, config = resolveMusic(plan)) {
 
     // Hold section: ONLY keys track events (preserves music.test.mjs invariant).
     if (b.kind === "hold") {
-      chordAt(b.start).slice(1).forEach((key, idx) => {
-        note("keys", patches.keys, b.start, key, 0.072, b.end - b.start + 0.22, {
-          pan: (idx - 1) * 0.28, velocity: 0.72, cutoffMult: 0.78, reverbSend: b.reverbSend, delaySend: 0.1,
+      if (whiteboxCrisp) {
+        const ch = chordAt(b.start);
+        note("keys", patches.keys, b.start, ch[2], 0.055, Math.min(unit * 0.32, b.end - b.start), {
+          pan: 0, velocity: 0.68, cutoffMult: 0.92, reverbSend: 0.1, delaySend: 0.06,
         });
-      });
+      } else {
+        chordAt(b.start).slice(1).forEach((key, idx) => {
+          note("keys", patches.keys, b.start, key, 0.072, b.end - b.start + 0.22, {
+            pan: (idx - 1) * 0.28, velocity: 0.72, cutoffMult: 0.78, reverbSend: b.reverbSend, delaySend: 0.1,
+          });
+        });
+      }
     }
 
     // Outro resolution: resolve gracefully to tonic chord with blooming air & natural reverb tail.
     if (b.kind === "outro") {
       const ch = chordAt(b.start, true);
       const len = Math.max(unit * 1.5, b.end - b.start - 0.15);
-      ch.slice(1).forEach((key, idx) => {
-        note("pad", patches.pad, b.start, key, 0.068, len * 0.85, {
-          pan: (idx - 1) * 0.36, velocity: 0.66, cutoffMult: 0.75, reverbSend: 0.78, delaySend: 0.18,
+      if (whiteboxCrisp) {
+        // Crisp dry outro: single tight low point + tactile woodblock tick + short clear bell dot, zero soft pad tail.
+        note("kick", "kick", b.start, 36, 0.12, 0.12, { pan: 0, velocity: 0.68, reverbSend: 0.01, delaySend: 0 });
+        note("rim", "rim", b.start + unit * 0.5, ch[2] + 12, 0.068, 0.05, { pan: 0.18, velocity: 0.72, reverbSend: 0.06, delaySend: 0.06 });
+        note("keys", patches.accent, b.start, ch[3], 0.048, Math.min(unit * 0.48, len), {
+          pan: -0.12, velocity: 0.66, cutoffMult: 0.96, reverbSend: 0.16, delaySend: 0.08,
         });
-      });
-      note("air", patches.air, b.start, ch[2] + 12, 0.052, len * 0.9, {
-        pan: 0, velocity: 0.6, cutoffMult: 0.9, reverbSend: 0.85,
-      });
-      note("keys", patches.accent, b.start + unit * 0.5, ch[3] + 12, 0.065, Math.min(unit * 2.5, len), {
-        pan: 0.22, velocity: 0.68, cutoffMult: 0.95, reverbSend: 0.76, delaySend: 0.38,
-      });
+      } else {
+        ch.slice(1).forEach((key, idx) => {
+          note("pad", patches.pad, b.start, key, 0.068, len * 0.85, {
+            pan: (idx - 1) * 0.36, velocity: 0.66, cutoffMult: 0.75, reverbSend: 0.78, delaySend: 0.18,
+          });
+        });
+        note("air", patches.air, b.start, ch[2] + 12, 0.052, len * 0.9, {
+          pan: 0, velocity: 0.6, cutoffMult: 0.9, reverbSend: 0.85,
+        });
+        note("keys", patches.accent, b.start + unit * 0.5, ch[3] + 12, 0.065, Math.min(unit * 2.5, len), {
+          pan: 0.22, velocity: 0.68, cutoffMult: 0.95, reverbSend: 0.76, delaySend: 0.38,
+        });
+      }
     }
   }
 
@@ -737,8 +790,8 @@ export function compileScore(plan, config = resolveMusic(plan)) {
     const tHuman = Math.max(0, tGrid + swingOffset + micro);
     const velHuman = 0.86 + rng() * 0.22;
 
-    // 1. Harmonic Pads & Keys
-    if (!reserved && step === 0) {
+    // 1. Harmonic Pads & Keys (whitebox-crisp strips soft sustained pads & air completely for clean open air)
+    if (!reserved && step === 0 && !whiteboxCrisp) {
       // Sustained analog pad on bar downbeat (wide, warm foundation, smooth overlap into next section)
       if (layers.pad && !(preset === "clean-pluck" && b.kind === "breath")) {
         const padLen = Math.min(unit * 4.1, b.end - tGrid + (role === "breath" ? 0.45 : 0.12));
@@ -774,29 +827,60 @@ export function compileScore(plan, config = resolveMusic(plan)) {
     }
 
     // Electric piano / keys chord comping
-    const keysTrigger = whiteboxPreset
-      ? step === 0
-      : step === 0 || (groovePreset && step === 10) || (role === "drop" && step === 10 && !padPreset);
-    if (!reserved && layers.keys && keysTrigger) {
-      const chordLen = (padPreset ? 3.8 : whiteboxPreset ? 3.4 : groovePreset ? 1.55 : role === "intro" ? 3.2 : 2.5) * unit;
-      const keyGain = (whiteboxPreset ? 0.052 : preset === "clean-pluck" && b.kind === "breath" ? 0.052 : 0.078) * gMult;
-      chordUpper.forEach((key, idx) => {
-        note("keys", patches.keys, tGrid + 0.009 * idx, key, keyGain, chordLen, {
-          pan: (idx - 1) * (whiteboxPreset ? 0.24 : 0.31),
-          velocity: (step === 0 ? (whiteboxPreset ? 0.68 : 0.84) : 0.64) * velHuman * (role === "intro" ? 0.72 : 1.0),
-          cutoffMult: whiteboxPreset ? cutoffMult * 0.74 : cutoffMult,
-          reverbSend: preset === "clean-pluck" && b.kind === "breath" ? 0.18 : revSend,
-          delaySend: delSend * (whiteboxPreset ? 0.32 : 0.6),
+    if (whiteboxCrisp) {
+      if (!reserved && layers.keys && step === 0 && (role === "drop" || barIdx % 2 === 0)) {
+        const keyPitch = chordUpper[barIdx % chordUpper.length];
+        note("keys", patches.keys, tGrid, keyPitch, 0.052 * gMult, unit * 0.22, {
+          pan: barIdx % 2 === 0 ? -0.14 : 0.14,
+          velocity: 0.72 * velHuman,
+          cutoffMult: cutoffMult * 0.95,
+          reverbSend: 0.08,
+          delaySend: 0.08,
           widthMult: b.width,
         });
-      });
+      }
+    } else {
+      const keysTrigger = whiteboxPreset
+        ? step === 0
+        : step === 0 || (groovePreset && step === 10) || (role === "drop" && step === 10 && !padPreset);
+      if (!reserved && layers.keys && keysTrigger) {
+        const chordLen = (padPreset ? 3.8 : whiteboxPreset ? 3.4 : groovePreset ? 1.55 : role === "intro" ? 3.2 : 2.5) * unit;
+        const keyGain = (whiteboxPreset ? 0.052 : preset === "clean-pluck" && b.kind === "breath" ? 0.052 : 0.078) * gMult;
+        chordUpper.forEach((key, idx) => {
+          note("keys", patches.keys, tGrid + 0.009 * idx, key, keyGain, chordLen, {
+            pan: (idx - 1) * (whiteboxPreset ? 0.24 : 0.31),
+            velocity: (step === 0 ? (whiteboxPreset ? 0.68 : 0.84) : 0.64) * velHuman * (role === "intro" ? 0.72 : 1.0),
+            cutoffMult: whiteboxPreset ? cutoffMult * 0.74 : cutoffMult,
+            reverbSend: preset === "clean-pluck" && b.kind === "breath" ? 0.18 : revSend,
+            delaySend: delSend * (whiteboxPreset ? 0.32 : 0.6),
+            widthMult: b.width,
+          });
+        });
+      }
     }
 
     if (tailLoop || spaceBeforePulse) continue;
 
     // 2. Kick Drum (strictly on grid for zero drift!)
     const allowKick = layers.kick || (kinetic && b.kind === "breath");
-    if (whiteboxPreset) {
+    if (whiteboxCrisp) {
+      // Ultra-short, clean low-frequency point pulse with generous open air between beats.
+      const crispKick = role === "intro"
+        ? step === 0 && barIdx % 2 === 0
+        : role === "build" || role === "groove"
+          ? step === 0
+          : role === "drop"
+            ? step === 0 || (energy > 0.32 && step === 10)
+            : false;
+      if (crispKick) {
+        note("kick", "kick", tGrid, 36, (0.13 + 0.04 * energy) * gMult, 0.12, {
+          pan: 0,
+          velocity: step === 0 ? 0.74 : 0.62,
+          reverbSend: 0.01,
+          delaySend: 0,
+        });
+      }
+    } else if (whiteboxPreset) {
       // Sparse, understated warm pulse on bar downbeats during active beats only.
       if (allowKick && step === 0) {
         note("kick", "kick", tGrid, 36, (0.12 + 0.04 * energy) * gMult, 0.26, {
@@ -825,8 +909,26 @@ export function compileScore(plan, config = resolveMusic(plan)) {
       note("kick", "kick", tGrid, 36, 0.19 * gMult, 0.30, { pan: 0, velocity: 0.82, reverbSend: 0.06 });
     }
 
-    // 3. Snare / Clap / Build Roll
-    if (layers.snare && !padPreset && !whiteboxPreset) {
+    // 3. Snare / Clap / Build Roll (or dry tactile micro-woodblock/switch clicks for whitebox-crisp)
+    if (whiteboxCrisp) {
+      const tickHit = role === "intro"
+        ? step === 8
+        : role === "breath"
+          ? step === 8 && barIdx % 2 === 0
+          : role === "drop"
+            ? step === 4 || step === 12 || (energy > 0.35 && step === 14)
+            : step === 4 || step === 12;
+      if (tickHit) {
+        const tickGain = (role === "intro" ? 0.055 : role === "breath" ? 0.045 : role === "drop" ? 0.08 : 0.07) * gMult;
+        const tickPitch = step === 12 ? chordUpper[2] + 12 : chordUpper[1] + 12;
+        note("rim", "rim", tGrid, tickPitch, tickGain, 0.055, {
+          pan: step === 4 ? -0.22 : step === 12 ? 0.22 : 0.08,
+          velocity: (step === 12 ? 0.82 : 0.72) * velHuman,
+          reverbSend: 0.05,
+          delaySend: 0.07,
+        });
+      }
+    } else if (layers.snare && !padPreset && !whiteboxFamily) {
       const isBuild = role === "build";
       if (isBuild) {
         // Accelerating snare/rim tension roll across build
@@ -854,7 +956,7 @@ export function compileScore(plan, config = resolveMusic(plan)) {
     }
 
     // 4. Hi-hats & Percussion (velocity-humanized with open/closed contrast)
-    if (layers.hats && !padPreset && !whiteboxPreset && energy > 0.25) {
+    if (layers.hats && !padPreset && !whiteboxFamily && energy > 0.25) {
       const isBuild = role === "build";
       const dense = role === "drop" || (isBuild && u > 0.55) || drumStyle === "precision";
       const hitHat = dense ? step % 2 === 0 || (step === 15 && rng() < 0.55) : step % 4 === 2;
@@ -885,7 +987,7 @@ export function compileScore(plan, config = resolveMusic(plan)) {
 
     // 5. Bass & Sub-Bass (layered sub foundation + sculpted synth bass)
     if (layers.bass) {
-      const bassHit = whiteboxPreset
+      const bassHit = whiteboxFamily
         ? step === 0
         : kinetic
           ? step % 4 === 2
@@ -895,16 +997,18 @@ export function compileScore(plan, config = resolveMusic(plan)) {
               ? step % 4 === 0
               : [0, 8].includes(step) || (role === "drop" && step === 13);
       if (bassHit) {
-        const bassLen = unit * (whiteboxPreset ? 3.2 : kinetic ? 0.52 : role === "build" ? 0.45 : 1.15);
-        note("bass", patches.bass, tGrid + 0.008, bassPitch, (whiteboxPreset ? 0.11 : 0.165) * gMult, bassLen, {
-          pan: 0,
-          velocity: (step === 0 ? (whiteboxPreset ? 0.76 : 0.95) : 0.78) * velHuman,
-          cutoffMult: whiteboxPreset ? 0.85 : role === "build" ? lerp(0.55, 1.35, u) : cutoffMult,
-          reverbSend: 0.03,
-        });
+        const bassLen = unit * (whiteboxCrisp ? 0.26 : whiteboxPreset ? 3.2 : kinetic ? 0.52 : role === "build" ? 0.45 : 1.15);
+        note("bass", patches.bass, tGrid + (whiteboxCrisp ? 0 : 0.008), bassPitch,
+          (whiteboxCrisp ? 0.115 : whiteboxPreset ? 0.11 : 0.165) * gMult, bassLen, {
+            pan: 0,
+            velocity: (step === 0 ? (whiteboxFamily ? 0.76 : 0.95) : 0.78) * velHuman,
+            cutoffMult: whiteboxCrisp ? 0.92 : whiteboxPreset ? 0.85 : role === "build" ? lerp(0.55, 1.35, u) : cutoffMult,
+            reverbSend: whiteboxCrisp ? 0 : 0.03,
+            delaySend: 0,
+          });
       }
     }
-    if (layers.sub && step === 0 && !whiteboxPreset) {
+    if (layers.sub && step === 0 && !whiteboxFamily) {
       // Deep clean mono sub root sustaining under drop / groove
       note("sub", patches.sub, tGrid, bassPitch, 0.185 * gMult, Math.min(unit * 3.6, b.end - tGrid), {
         pan: 0,
@@ -917,32 +1021,40 @@ export function compileScore(plan, config = resolveMusic(plan)) {
 
     // 6. Melodic Motif & Variation Lead / Pluck
     if (layers.lead) {
-      const pattern = whiteboxPreset
-        ? (role === "drop" && energy > 0.35 ? [0, 10] : [0])
-        : padPreset
-          ? [2, 12]
-          : groovePreset
-            ? [2, 7, 11]
-            : kinetic
-              ? [1, 6, 11, 14]
-              : role === "build"
-                ? [0, 4, 8, 12, 14]
-                : [0, 3, 6, 10, 14];
+      const pattern = whiteboxCrisp
+        ? (role === "drop" && energy > 0.35 ? [6, 14] : [6])
+        : whiteboxPreset
+          ? (role === "drop" && energy > 0.35 ? [0, 10] : [0])
+          : padPreset
+            ? [2, 12]
+            : groovePreset
+              ? [2, 7, 11]
+              : kinetic
+                ? [1, 6, 11, 14]
+                : role === "build"
+                  ? [0, 4, 8, 12, 14]
+                  : [0, 3, 6, 10, 14];
       const patIdx = pattern.indexOf(step);
       const allowStep = patIdx >= 0
-        && (whiteboxPreset ? b.kind !== "breath" || barIdx % 2 === 0 : (energy > 0.55 || step !== 14) && !(b.kind === "breath" && (step === 3 || step === 11)));
+        && (whiteboxCrisp
+          ? b.kind !== "breath"
+          : whiteboxPreset
+            ? b.kind !== "breath" || barIdx % 2 === 0
+            : (energy > 0.55 || step !== 14) && !(b.kind === "breath" && (step === 3 || step === 11)));
       if (allowStep) {
-        const pitch = varyMotifPitch(motif, scale, barIdx, patIdx, [bassPitch, ...chordUpper], whiteboxPreset ? "breath" : role);
-        const leadLen = (whiteboxPreset ? 2.2 : padPreset ? 2.4 : kinetic ? 0.42 : role === "drop" ? 1.05 : 0.88) * unit;
-        const leadGain = whiteboxPreset
-          ? (0.048 + 0.02 * energy) * (b.kind === "breath" ? 0.7 : 1.0) * gMult
-          : (0.115 + 0.045 * energy) * (b.kind === "breath" ? 0.72 : 1.0) * gMult;
-        note("pluck", patches.lead, tHuman, pitch, leadGain, leadLen, {
+        const pitch = varyMotifPitch(motif, scale, barIdx, patIdx, [bassPitch, ...chordUpper], whiteboxFamily ? "breath" : role);
+        const leadLen = (whiteboxCrisp ? 0.18 : whiteboxPreset ? 2.2 : padPreset ? 2.4 : kinetic ? 0.42 : role === "drop" ? 1.05 : 0.88) * unit;
+        const leadGain = whiteboxCrisp
+          ? (0.052 + 0.02 * energy) * gMult
+          : whiteboxPreset
+            ? (0.048 + 0.02 * energy) * (b.kind === "breath" ? 0.7 : 1.0) * gMult
+            : (0.115 + 0.045 * energy) * (b.kind === "breath" ? 0.72 : 1.0) * gMult;
+        note("pluck", patches.lead, whiteboxCrisp ? tGrid : tHuman, pitch, leadGain, leadLen, {
           pan: patIdx % 2 === 0 ? -0.22 : 0.24,
-          velocity: (whiteboxPreset ? 0.66 : patIdx === 0 ? 0.94 : 0.72) * velHuman * (role === "drop" ? 1.04 : 0.9),
-          cutoffMult: whiteboxPreset ? cutoffMult * 0.78 : cutoffMult,
-          reverbSend: preset === "clean-pluck" && b.kind === "breath" ? 0.16 : clamp(revSend + 0.05, 0, 1),
-          delaySend: whiteboxPreset ? delSend * 0.55 : delSend,
+          velocity: (whiteboxCrisp ? 0.74 : whiteboxPreset ? 0.66 : patIdx === 0 ? 0.94 : 0.72) * velHuman * (role === "drop" ? 1.04 : 0.9),
+          cutoffMult: whiteboxCrisp ? cutoffMult * 1.02 : whiteboxPreset ? cutoffMult * 0.78 : cutoffMult,
+          reverbSend: whiteboxCrisp ? 0.1 : preset === "clean-pluck" && b.kind === "breath" ? 0.16 : clamp(revSend + 0.05, 0, 1),
+          delaySend: whiteboxCrisp ? 0.1 : whiteboxPreset ? delSend * 0.55 : delSend,
           widthMult: b.width,
         });
       }
@@ -951,9 +1063,10 @@ export function compileScore(plan, config = resolveMusic(plan)) {
 
   // Carry a common tone over a partial final beat in loop mode.
   if (loop && duration > unit) {
-    note("keys", patches.keys, duration - 0.54 * unit, progression[0][1], 0.088, 1.32 * unit, {
-      pan: -0.12, velocity: 0.72, cutoffMult: 0.9, reverbSend: 0.35,
-    });
+    note("keys", patches.keys, duration - 0.54 * unit, progression[0][1],
+      whiteboxCrisp ? 0.048 : 0.088, (whiteboxCrisp ? 0.35 : 1.32) * unit, {
+        pan: -0.12, velocity: 0.72, cutoffMult: 0.9, reverbSend: whiteboxCrisp ? 0.12 : 0.35,
+      });
   }
 
   events.sort((a, b) => a.sample - b.sample);

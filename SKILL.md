@@ -1,18 +1,18 @@
 ---
 name: oil-video
-description: 用白盒子（原水湖蓝 / HUMAN3.0）工作室风格制作软件、AI 工具、产品发布片、概念演绎与工作流演示。纯白通透无影棚展台、#00C4FF 高亮、工程虚线锚点、轻阴影白/炭黑界面微交互、3D 弹簧侧倾、原生 tl.scene()+s.scenes() 物理推滑/景深穿镜与 24 列硬边像素洗，输出干净克制的带声 60 fps 成片。
+description: 用白盒子（Whitebox，原水湖蓝，默认 #00C4FF、支持 --accent / --background / --ink / --darkSurface / --theme 全片自由换色）工作室风格制作软件、AI 工具、产品发布片、概念演绎与工作流演示。纯白通透无影棚展台、#00C4FF 高亮、工程虚线锚点、轻阴影白/炭黑界面微交互、3D 弹簧侧倾、原生 tl.scene()+s.scenes() 物理推滑/景深穿镜、命名槽位接力与 24 列硬边像素洗，输出干净克制的带声 60 fps 成片。
 ---
 
-# Oil Video · 白盒子（原水湖蓝 / HUMAN3.0 工作室工作流）
+# Oil Video · 白盒子（Whitebox，原水湖蓝）
 
 ## 1. 这套风格是什么感觉
 
-默认采用 **白盒子（原水湖蓝 / HUMAN3.0）**：在极高明度通透的**纯白无影棚展台**上，墨黑主字讲清动作，`#00C4FF` 高亮块与实心角点标记焦点与反馈（支持 `--theme` 与全片品牌色换色）；工程细虚线参考线（`draft`）建立空间坐标，轻阴影白窗与炭黑画布靠锐利轮廓与极轻贴合接触影立住（不拖灰黑投影雾），离轴 3D 弹簧相机在平正稳读与有动机的侧倾特写间交替呼吸，跨大场首选原生 **`tl.scene()` + `s.scenes()` 物理推滑/景深穿镜、共享元素接力与 24 列 1-bit 硬边像素洗**，配留白克制的清脆物理触点音。
+主风格对外统一称为 **白盒子（Whitebox，原水湖蓝，默认 `#00C4FF`、支持 `--accent / --background / --ink / --darkSurface / --theme` 全片自由换色）**：在极高明度通透的**纯白无影棚展台**上，墨黑主字讲清动作，`#00C4FF` 高亮块与实心角点标记焦点与反馈；工程细虚线参考线（`draft`）建立空间坐标，轻阴影白窗与炭黑画布靠锐利轮廓与极轻贴合接触影立住（不拖灰黑投影雾），离轴 3D 弹簧相机在平正稳读与有动机的侧倾特写间交替呼吸，跨大场首选原生 **`tl.scene()` + `s.scenes()` 物理推滑/景深穿镜、命名槽位接力（`OilVideo.slotRelay` / `s.relay`）与 24 列 1-bit 硬边像素洗**，配留白克制的清脆物理触点音。
 
 在守住白盒子通透轻盈灵魂的同时，全片默认叠加工作室成片管线：
 - **成片层 `finish.js`**：极克制微颗粒（`grain: 0.008–0.010`）、8-bit 去色带三角抖动、零暗角或极轻暗角（`vignette: 0` 或 `≤ 0.008`）与轻高光微光晕，保留微胶片质感同时维持纯白底幕透亮不发脏；
 - **物理相机 `camera.js`**：持续不可通约微动（`drift`）、关键帧速度穿越（`through: true`）、焦段与放大分离（`focal`）和光圈散景（`depthBlur`）；
-- **声音留白与克制配乐 `music.mjs`**：软件演示允许纯干拟音留白（线性峰值 `-11 dBTP`），需要底衬配乐时首选白盒子极简预设 `whitebox-minimal`（稀疏温暖脉冲、无密集碎鼓与高频抢戏弹拨，`energy: 0.25–0.32, gain: -14..-12`），每拍只留 1–2 个与动作强绑定的干脆触点音。
+- **声音留白与克制配乐 `music.mjs`**：软件微距/操作演示短片优先**纯干拟音 + 留白**（线性峰值 `-11 dBTP`），或低声量脆脉冲预设 `"whitebox-crisp"`（`gain: -14..-12, energy: 0.24–0.30`，短促低频点脉冲 + 清脆微木鱼/开关拍点 + 大量空气留白，无绵软长尾 pad）；概念发布/情绪演绎短片按需用 `"whitebox-minimal"` 或其余预设；每拍只留 1–2 个与动作强绑定的干脆触点音。
 
 ### 核心创作边界（精品产品片 vs 廉价后台录屏）
 
@@ -36,8 +36,8 @@ description: 用白盒子（原水湖蓝 / HUMAN3.0）工作室风格制作软�
    - 优先采集真实 Logo、产品截图、操作录屏或用 Nano Banana 生成高保真主视觉并拆出**背景补底层 + 前景抠像层**（用于 `layeredParallax` 文字夹层），编号 `A01 / A02` 放进 `assets/`，参考资料编号 `R01 / R02`。
    - 锁定全片主角造型、品牌色板与「展示字 + 功能字」字体配对，禁止使用与题材无关的占位截图或伪造商标。
 2. **连续空间穿镜与原生切场锚点**
-   - 白盒子跨大场首选引擎原生 **`tl.scene(t, name, { direction: "in" | "left" | "up", duration })` + `s.scenes(state, views)`** 物理推滑与景深推进、**共享元素接力**（`morphRect / moveContainer / expandToBleed`）与 **24 列像素洗**（`tl.scene(t, name, { wash: true, duration })`），**严禁单 scene 里靠手写 `if (t < ...)` 硬切或粗暴叠化替代转场**。
-   - 若使用 `portalZoom`，必须对准真实画框/窗口实体推进，不要把单颗小矢量圆点硬放大成占半屏的粗糙圆环。
+   - 白盒子跨大场首选引擎原生 **`tl.scene(t, name, { direction: "in" | "left" | "up", duration })` + `s.scenes(state, views)`** 物理推滑与景深推进、**命名槽位跨镜接力**（`OilVideo.slotRelay(slots, fromKey, toKey, t, { start, duration, ease })` / `s.relay(...)`，免去手算像素坐标）及底层 **`morphRect / moveContainer / expandToBleed`** 与 **24 列像素洗**（`tl.scene(t, name, { wash: true, duration })`），**严禁单 scene 里靠手写 `if (t < ...)` 硬切或粗暴叠化替代转场**。
+   - **`portalZoom` 硬规则（防误用）**：`portalZoom` 只允许用于**前后两镜存在真实视觉/物理包含关系的锚点**（例如从 `dotMatrixField` 图海中的真实缩略卡片冲进去展开成全屏画面，或冲进窗口/画框内部），**严禁把背景里一颗与下一镜无视觉包含关系的圆点放大成粗环再叠化**。
 3. **BPM 拍点与骤停留白点**
    - 定好全片 BPM（如 `114 / 116 / 120`）与四段情绪弧线（起 → 推 → 落 → 收）。
    - 标明全片最重英雄拍的时间点，在其前留出 **0.3–0.5 秒骤停留白**（`tl.beat(t, "breath")` 或短抽空），让重音冲击与视觉爆发严丝合缝。
@@ -53,18 +53,18 @@ node scripts/review.mjs /tmp/film --out /tmp/proof/review.html
 node scripts/serve.mjs /tmp/film --watch
 ```
 
-> 默认 `init.mjs` 生成 6 秒 4 景别水湖蓝工作室骨架（白展台虚线定场 → 局部微距指令交互 → 水湖蓝英雄字拍与像素洗 → 径向波纹落定成帧）。有字幕可加 `--srt /tmp/voice.srt`。
+> 默认 `init.mjs` 生成 6 秒 4 景别白盒子（Whitebox，原水湖蓝）工作室骨架（白展台虚线定场 → 局部微距指令交互 → 品牌色英雄字拍与像素洗 → 纯白展台落定成帧）。有字幕可加 `--srt /tmp/voice.srt`。底层 `--style cyan` 与 `look: "cyan"` 保持兼容不改名。
 
 ### 全片品牌色与 `--theme`
 
-水湖蓝脚手架支持 `--accent '#5431BA' --background '#FFF6E9' --ink '#1B1430' --darkSurface '#27163A'`，需要固定反白色时加 `--onAccent '#FFFFFF'`（六位十六进制）：
+白盒子（Whitebox）脚手架默认 `#00C4FF`，支持 `--accent '#5431BA' --background '#FFF6E9' --ink '#1B1430' --darkSurface '#27163A'` 全片自由换色，需要固定反白色时加 `--onAccent '#FFFFFF'`（六位十六进制）：
 
 ```js
 OilVideo.mount({
   tl, ratio, accent: "#5431BA", background: "#FFF6E9",
   ink: "#1B1430", darkSurface: "#27163A",
   finish: { grain: 0.009, halation: 0.04, vignette: 0, aberration: 0.2, look: "cyan" },
-  bgm: { preset: "whitebox-minimal", bpm: 98, energy: 0.28, gain: -12, duck: true },
+  bgm: { preset: "whitebox-crisp", bpm: 108, energy: 0.26, gain: -13, duck: true },
   draw,
 });
 ```
@@ -80,7 +80,7 @@ OilVideo.mount({
 2. **平正与 3D 侧倾交替**：信息阅读、精准交互与文字排版用平正（`0°` 或 `2–3°` 轻偏）；关键转场切入、空间纵深展示与 2–3 处 `1.45–1.85×` 局部微距特写用 3D 弹簧侧倾（`yaw ±8°–14°`、`pitch ±5°–10°`、`roll ±3°–6°`）。
 3. **永不死停**：阅读拍保持低频微动（`drift`）或柔和微推，避免超过 **0.8 秒**完全静止（`studio.stillness`）；跨镜运镜优先用 `through: true` 速度连续衔接。
 4. **字级克制**：主标题用展示级 `s.type`（`display` / `headline` / `caption`）或 `s.cyanTag`，一眼读完（3–8 字）；任意单帧焦内小于画面短边 2% 的小字不得超过 **60 字**（`studio.density`），16:9 正文建议 `≥ 20px`。
-5. **水湖蓝克制有度**：纯白展台与墨黑字建立主秩序，`#00C4FF` 留给当前焦点、高亮块、工程角点、波纹/光流反馈，以及英雄拍的大面积爆发或 24 列像素洗，避免满屏铺满高饱和蓝。
+5. **品牌高亮克制有度**：纯白展台与墨黑字建立主秩序，默认 `#00C4FF`（或 `--accent` 品牌色）留给当前焦点、高亮块、工程角点、波纹/光流反馈，以及英雄拍的大面积爆发或 24 列像素洗，避免满屏铺满高饱和底色。
 6. **反过拟合禁用清单**：
    - 禁止以「点击按钮变色打勾」作为叙事推进手段超过 **1 次**；
    - 禁止把密集 14px 后台列表/表格作为主体持续超过 **1 秒**；
@@ -92,26 +92,35 @@ OilVideo.mount({
 
 ## 4. 通用原子镜头与可选交互积木库（`engine/atoms.js`）
 
-全部原语为纯函数 `t` 确定性、零外部依赖，既可通过 `OilVideo.atoms.*` 跨风格调用，也在水湖蓝 `draw(s, ...)` 内自动绑定主题为 `s.atoms.*`。严格区分**全风格通用物理/运镜原子**与**软件产品片可选交互原子**：
+全部原语为纯函数 `t` 确定性、零外部依赖，既可通过 `OilVideo.atoms.*` 跨风格调用，也在白盒子 `draw(s, ...)` 内自动绑定主题为 `s.atoms.*`。严格区分**全风格通用物理/运镜原子**与**软件产品片可选交互原子**：
 
 ### A. 全风格通用空间与光学运镜原子（任何题材可用）
 
 | 原子 | 核心能力与典型场景 |
 | --- | --- |
-| `portalZoom(t, anchor, opts)` | 指数级穿镜推入/退出（如镜头高速冲进一颗点阵圆点、窗口或反光点，展开下一幕），内置光射线防偏移聚焦与速度峰动静分离模糊系数（`blur / bgBlur / fgBlur`）及 `apply(c)` / `applyIncoming(c)` |
+| `portalZoom(t, anchor, opts)` | 指数级穿镜推入/退出，内置光射线防偏移聚焦与速度峰动静分离模糊系数（`blur / bgBlur / fgBlur`）及 `apply(c)` / `applyIncoming(c)`。**硬规则：只允许用于前后两镜存在真实视觉/物理包含关系的锚点（如 `dotMatrixField` 图海中的真实缩略卡片冲进去展开成全屏，或冲进窗口/画框内部），严禁把背景里一颗与下一镜无视觉包含关系的圆点放大成粗环再叠化** |
 | `dotMatrixField(c, w, h, t, opts)` | 点阵圆点空间与 3D 悬浮图海聚散（`mode: "grid" \| "expand" \| "sea" \| "collapse"`），支持填入真实截图/渲染回调、指定 `focusIndex` 导出 `focusRect` 衔接 `portalZoom`，`expand(0)` 与 `collapse(1)` 精确重合实现首尾闭环，自适应亮白底与深暗底 |
 | `layeredParallax(c, layers, t, opts)` | 分层多平面视差与**文字夹层合成**（`{ bg, mid, fg, overlay }` 或数组），把巨型展示字夹在背景补底层与 Nano Banana 抠像前景主体层之间，随推拉与微动产生真实空间纵深 |
 | `rippleMask(c, origin, progress, drawBefore, drawAfter, opts)` | 以点击或焦点坐标为圆心的径向波纹扩散切换（带光晕前缘环与轻回波），适合一键换色、明暗主题翻转或局部状态切换 |
 | `lenticularCard(c, rect, tilt, drawFaces, opts)` | 3D 柱镜光栅卡翻转，随倾角在 2–4 套媒介/画面间以光学条纹平滑切换，静止落点内置死区锁止（`resting: true`），**零条纹撕裂** |
 
 ```js
-// 示例 1：点阵图海聚焦某一点 → 穿镜推入下一幕
+// 示例 1：点阵图海聚焦某张真实缩略卡片 → 穿镜推入展开成下一幕全屏画面
 const field = s.atoms.dotMatrixField(t, {
-  cols: 12, rows: 7, mode: "expand", progress: expandU, focusIndex: [6, 3], items: screenshots,
+  cols: 12, rows: 7, mode: "sea", focusIndex: [6, 3], items: screenshots,
 });
-const portal = s.atoms.portalZoom(t, field.focusRect, { start: 1.4, duration: 0.7, toZoom: 14, roll: 3 });
+const portal = s.atoms.portalZoom(t, field.focusRect, { start: 1.4, duration: 0.7, roll: 3 });
 
-// 示例 2：背景层 → 巨型展示字 → 抠像人物前景层（文字夹层）
+// 示例 2：具名布局槽位跨镜接力（零手算像素插值，自动算矩形/圆角/中心/对数缩放）
+const slots = {
+  card: { x: 240, y: 240, w: 620, h: 380, r: 24 },
+  focus: { x: 160, y: 120, w: 1600, h: 840, r: 16 },
+};
+s.relay(slots, "card", "focus", t, { start: 1.4, duration: 0.55, ease: "settle", hero: true }, (ui, pose) => {
+  ui.surface(pose, { material: "paper", elevation: 1.0 });
+});
+
+// 示例 3：背景层 → 巨型展示字 → 抠像人物前景层（文字夹层）
 s.atoms.layeredParallax({
   bg: { image: bgPlate, depth: 0.2 },
   mid: { text: "FLOAT", depth: 0.56, textOpts: { tier: "display", color: s.ink } },
@@ -142,41 +151,43 @@ const drag = s.atoms.dampedDrag(t, { w: 1280, h: 720 }, { w: 420, h: 760 }, {
 
 ---
 
-## 5. 水湖蓝与引擎原语速查
+## 5. 白盒子（Whitebox）与引擎原语速查
 
 ### 5.1 成片层、灯光与物理相机
 
-- **成片层 `finish`**：`mount({ finish: { grain: 0.009, halation: 0.04, vignette: 0, aberration: 0.2, look: "cyan" } })`（白盒子默认 `vignette: 0` 或 `≤ 0.008`、`grain: 0.008–0.010`）；排错可用 `?finish=off` 或 `--finish off` 临时关闭。
+- **成片层 `finish`**：`mount({ finish: { grain: 0.009, halation: 0.04, vignette: 0, aberration: 0.2, look: "cyan" } })`（白盒子默认 `vignette: 0` 或 `≤ 0.008`、`grain: 0.008–0.010`，底层 `look: "cyan"` 保持兼容）；排错可用 `?finish=off` 或 `--finish off` 临时关闭。
 - **2D 受光与表面 `light.js`**：`s.backdrop({ base: s.white, intensity: 0.92 })` 极高明度纯白无影棚底幕；`s.surface(rect, { elevation, material: "paper" | "frostedGlass" | "brushedMetal" | "ink", hero })` 轻盈贴合接触影与锐利轮廓（不拖厚重灰黑弥散雾）。
 - **物理相机 `timeline.js` + `camera.js`**：
   - `tl.springCamera({ freq: 3.85, damping: 0.84, depthBlur: 1.6, drift: 0.55 })`
   - `tl.focus(t, { x, y, zoom, yaw, pitch, roll, focal }, { through: true, sound })`
   - `tl.subject(key, rect)` + `tl.shot(t, { end, size, subject, angle, move, focal })` + `tl.cut(t, { match, from, to })`
 
-### 5.2 水湖蓝招牌原语与排版（`stage.js` + `type.js` + `form.js`）
+### 5.2 白盒子招牌原语与排版（`stage.js` + `type.js` + `form.js` + `continuity.js`）
 
 | 原语 | 用法 |
 | --- | --- |
 | `s.type` / `s.odometer` | 展示级三档字（`display / headline / caption`），支持 `mode: "rise" \| "track" \| "weight"`、`[高亮段]` 与机械滚轮数字；按片选字体栈 `swiss / grotesk / editorial / technical` |
-| `s.cyanTag("[AI] 写代码", x, y, 56, { u })` | HUMAN3.0 招牌水湖蓝方括号裁切高亮块，自动配高对比 `s.onAccent` |
-| `s.guide("host", { style: "draft", handle: 14 })` | 工程细虚线参考线 + 四角实心水湖蓝锚点，随容器变换实时跟随 |
+| `s.cyanTag("[AI] 写代码", x, y, 56, { u })` | 白盒子招牌方括号裁切高亮块，自动配高对比 `s.onAccent` |
+| `s.guide("host", { style: "draft", handle: 14 })` | 工程细虚线参考线 + 四角实心品牌锚点，随容器变换实时跟随 |
 | `s.panel` / `s.chrome` / `s.cardSlot` | 轻量化白/炭黑窗口与安全区槽位（`ui.text` `y` 基线为 `middle`，内缩 32，有标题再让 86）；配合 `OilVideo.worldSpace(origin, tl)` 编排跨窗空间移镜 |
 | `s.detail(assetOrPaint, region, dest, { draft, hero })` | 真实界面截图或矢量微距局部放大，锐利呈现单个核心细节 |
 | `s.pixelWash` / `s.pixelMorph` / `s.pixelDissolve` / `s.pixelScan` | 24 列 1-bit 硬边像素洗转场（`tl.scene(t, name, { wash: true, duration })`）及像素聚合/溶解/扫描家族 |
 | `s.blueprint` / `s.form.*` | 制图构造线生长；以及非界面隐喻的 `dotField / flowLines / morphGrid / morphPath / swarm` |
 | `s.reveal` / `s.link` / `s.codeCard` / `s.promptCard` / `s.selectedText` | 同位拉帘对比、脉动贝塞尔参考连线、词法高亮代码窗、逐行累计字宽划选 |
-| `OilVideo.moveContainer / morphRect / unpack / expandToBleed / handoff` | 共享元素连续转场与跨屏接力 |
+| `OilVideo.slotRelay` / `s.relay` | 具名布局槽位跨镜接力（`slotRelay(slots, fromKey, toKey, t, { start, duration, ease })`），自动算起止矩形、圆角、中心与缩放进度，纯函数 `f(t)`；`s.relay(..., paint)` 自动包 `s.transit()` |
+| `OilVideo.moveContainer / morphRect / unpack / expandToBleed / handoff` | 底层共享元素连续转场与跨屏接力原语 |
 
-> 跨风格 Slot 文字基线速查：水湖蓝 `cardSlot`（位置参数，`middle`）、Aurora `glassSlot`（对象参数，`middle`）、Prism `cardSlot`（`ui.title/body`，`alphabetic`）、3D `canvasScreen`（`middle`）。
+> 跨风格 Slot 文字基线速查：白盒子 `cardSlot`（位置参数，`middle`）、Aurora `glassSlot`（对象参数，`middle`）、Prism `cardSlot`（`ui.title/body`，`alphabetic`）、3D `canvasScreen`（`middle`）。
 
 ---
 
 ## 6. 声音克制、留白与响度规范
 
 - **白盒子声音克制纪律**：优先干净留白与少量干脆清脆的物理触点音——**每拍仅放 1–2 个与真实动作强绑定的触点音**（`click / key / bump` 与转场轻气声 `sheet`），**去掉冗余 `tone` 和弦与高频 `sheen` 堆砌**，绝不让软件演示片「咋咋呼呼」。
-- **纯干拟音 vs 极简配乐**：
-  - 不需要配乐的软件演示直接不传 `bgm`（纯干拟音留白，走线性峰值归一化约 `-11 dBTP`，`normalization.mode !== "dynamic"`）；
-  - 需要轻氛围托底时首选白盒子极简预设 `whitebox-minimal`（稀疏温暖脉冲、无密集碎鼓与高频抢戏弹拨）：`mount({ bgm: { preset: "whitebox-minimal", bpm: 98, energy: 0.28, gain: -12, duck: true } })`，配合 `tl.beat(t, "burst" | "breath" | "hold", accentTime)`；强情绪片再按需选用 `"editorial-groove" | "clean-pluck" | "kinetic-beat" | "aurora-pulse"`。
+- **白盒子音频选型原则**：
+  - **软件微距 / 操作演示短片**：优先**纯干拟音 + 留白**（不传 `bgm`，走线性峰值归一化约 `-11 dBTP`，`normalization.mode !== "dynamic"`）；需要极轻节拍托底时选用脆脉冲预设 **`"whitebox-crisp"`**（`gain: -14` 到 `-12`，`energy: 0.24–0.30`；极短促干净的低频点脉冲 + 清脆干爽的微木鱼/开关式拍点 + 大量干净空气留白，无绵软长尾 pad 和弦）：
+    `mount({ bgm: { preset: "whitebox-crisp", bpm: 108, energy: 0.26, gain: -13, duck: true } })`
+  - **概念发布 / 情绪演绎短片**：按需选用温润极简铺底 **`"whitebox-minimal"`**（`bpm: 98, energy: 0.28, gain: -12`），或强情绪预设 `"editorial-groove" | "clean-pluck" | "kinetic-beat" | "aurora-pulse" | "confident-minimal" | "warm-atelier" | "precision-cold" | "cinematic-reveal"`，配合 `tl.beat(t, "burst" | "breath" | "hold", accentTime)`。
 - **两套声源**：默认程序化 `tl.sound(...)`（`key / click / bump / glide / sheet / slide`，保留 6–8 kHz 清脆瞬态）；需要实录纸张或物理开关质感时叠加 CC0 采样 `tl.tap / tl.cue`。
 - **响度分流**：无旁白/配乐的纯拟音片走线性峰值归一化约 `-11 dBTP`；带配乐或旁白走两遍 `loudnorm` 达 `-16 ± 0.5 LUFS`、真峰 `≤ -1.5 dBTP`。
 
@@ -200,7 +211,7 @@ node scripts/render.mjs /tmp/film --export --ratio 16:9 --fps 60 --out /tmp/proo
 - **原生直看直听六维（优先用 `read_file` 直看慢放与带声成片）**：
   - **D1 海报帧与焦点**：抽帧可直接当海报，0.5s 内看懂唯一主体，无密集小字堆砌；
   - **D2 景别与连续穿镜**：定场/中景/特写/微距跳跃清晰，镜间有空间穿镜或内容锚点；
-  - **D3 水湖蓝质感与成片层**：纯白展台受光自然、虚线角点克制利落、微颗粒无塑料感、无色带；
+  - **D3 白盒子质感与成片层**：纯白展台受光自然、虚线角点克制利落、微颗粒无塑料感、无色带；
   - **D4 运动与微交互**：弹簧 3D 侧倾有动机、持续微动不死停、交互状态翻转干脆；
   - **D5 声音与留白**：起推落收分明、骤停留白与重音落点精准对齐、操作音清脆不发闷；
   - **D6 原创性与资产一致**：真实截图/分层视觉统一，与旧模板无雷同。

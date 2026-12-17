@@ -1275,6 +1275,43 @@
       return dest;
     }
 
+    // Named-slot cross-shot shared-element relay helper (thin wrapper over OilVideo.slotRelay).
+    function relay(slots, fromKey, toKey, t, opts = {}, paint) {
+      if (typeof opts === "function") {
+        paint = opts;
+        opts = {};
+      }
+      const pose = OilVideo.slotRelay(slots, fromKey, toKey, t, opts);
+      if (opts.key || opts.hero) {
+        entity(
+          opts.key ?? `relay/${fromKey}->${toKey}`,
+          opts.hero ? "hero" : (opts.role ?? "surface"),
+          pose.x,
+          pose.y,
+          pose.w,
+          pose.h,
+          { hero: !!opts.hero, ...opts },
+        );
+      }
+      if (typeof paint === "function") {
+        return transitLayer(() => {
+          c.save();
+          try {
+            if (pose.alpha < 1) c.globalAlpha *= pose.alpha;
+            if (pose.rotation) {
+              c.translate(pose.cx, pose.cy);
+              c.rotate(pose.rotation);
+              c.translate(-pose.cx, -pose.cy);
+            }
+            return paint(api, pose, c);
+          } finally {
+            c.restore();
+          }
+        });
+      }
+      return pose;
+    }
+
     const api = {
       viewport,
       area: Object.freeze({ ...area }),
@@ -1304,6 +1341,7 @@
       guide,
       typographyBeat,
       transit: transitLayer,
+      relay,
       cyanTag,
       badge,
       arrow,

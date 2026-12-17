@@ -1,3 +1,9 @@
+// Oil Video Universal Optical & Optional Product Atoms (pure f(t), zero external deps).
+//
+// HARD RULE — portalZoom 防误用红线：
+// portalZoom 只允许用于前后两镜存在真实视觉/物理包含关系的锚点
+// （例如从 dotMatrixField 图海中的真实缩略卡片冲进去展开成全屏画面，或冲进窗口/画框内部）。
+// 严禁把背景里一颗与下一镜无视觉包含关系的圆点放大成粗环再叠化。
 (() => {
   const O = (globalThis.OilVideo ??= {});
   const sans = '"Geist", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", sans-serif';
@@ -69,8 +75,12 @@
 
   /**
    * 1. portalZoom(t, anchor, opts)
-   * Exponential portal push-in / pull-out through an anchor point (dot-matrix node,
-   * window, or lens highlight), with velocity-peak motion-separated blur coefficients.
+   * Exponential portal push-in / pull-out through a visually contained anchor
+   * (e.g. a real thumbnail card inside a dotMatrixField sea, or a window/frame
+   * containing the next shot), with velocity-peak motion-separated blur coefficients.
+   *
+   * HARD RULE: NEVER target a bare background dot that has no real visual or
+   * physical containment relationship with the incoming shot.
    */
   function portalZoom(t, anchor, {
     start = 0,

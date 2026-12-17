@@ -150,8 +150,8 @@ const d = Math.min(w, h)
 tl.loop = tl.duration >= 2
 tl.springCamera({ freq: 3.9, damping: .84, depthBlur: 1.5, drift: .55 })
 
-// 6 秒 4 景别白盒子（原水湖蓝）工作室骨架：
-// 用 tl.scene() + s.scenes() 原生景深穿镜/物理推滑/24 列像素洗串联全片，克制触点音 + 通透白展台。
+// 6 秒 4 景别白盒子（Whitebox，原水湖蓝，默认 #00C4FF，支持 --accent/--background/--ink/--darkSurface/--theme 全片换色）工作室骨架：
+// 用 tl.scene() + s.scenes() 原生景深穿镜/物理推滑/24 列像素洗串联全片，跨镜共享元素可用 OilVideo.slotRelay / s.relay。
 const shotSpecs = [
   { size: "establishing", angle: "level", move: "push", focal: 35,
     box: { x: w * .22, y: h * .24, w: w * .56, h: h * .52 } },
@@ -315,8 +315,9 @@ OilVideo.mount({
   tl, ratio, accent: "${accent}",
   ...${JSON.stringify({ ink, background, darkSurface, onAccent })},
   light: { dir: [-0.46, -0.78, 0.92], softness: 0.45 },
-  // 极克制微颗粒 + 零暗角保持纯白通透；软件演示默认纯干拟音留白，需配乐可加：
-  // bgm: { preset: "whitebox-minimal", bpm: 98, energy: 0.28, gain: -12, duck: true },
+  // 极克制微颗粒 + 零暗角保持纯白通透；软件微距演示优先纯干拟音留白，需低声量脆脉冲可加：
+  // bgm: { preset: "whitebox-crisp", bpm: 108, energy: 0.26, gain: -13, duck: true },
+  // 概念/情绪短片可改用 whitebox-minimal（98 BPM，energy 0.28，gain -12）。
   finish: { grain: 0.009, halation: 0.04, vignette: 0, aberration: 0.2, look: "cyan" },
   draw(s, t, state, ctx, w, h) {
     s.scenes(state, views)
@@ -357,7 +358,7 @@ ${duration}s · ${ratio} · 60 fps
 
 暗场白字，${accent} 点阵随声音展开。
 
-` : `# 白盒子（原水湖蓝） · 4 景别工作室骨架
+` : `# 白盒子（Whitebox，原水湖蓝） · 4 景别工作室骨架
 
 ${duration}s · ${ratio} · 60 fps
 
@@ -373,13 +374,13 @@ ${duration}s · ${ratio} · 60 fps
 ## 工作室分镜四要素
 
 - **视觉资产与分层清单**：按需在 assets/ 放入真实产品截图或 Nano Banana 分层图（A01/A02），保持主角造型与配色统一。
-- **原生转场与穿镜锚点**：镜 1→2 走 tl.scene(direction:"in") 景深穿镜 → 镜 2→3 走 direction:"up" 物理推滑 → 镜 3→4 走 wash:true 24 列硬边像素洗，严禁手写 if 硬切。
-- **声音克制与留白**：默认纯干拟音留白（仅在关键动作放置少量物理触点音），需轻托底时可选 whitebox-minimal（98 BPM，energy 0.28，gain -12）。
+- **原生转场与穿镜锚点**：镜 1→2 走 tl.scene(direction:"in") 景深穿镜 → 镜 2→3 走 direction:"up" 物理推滑 → 镜 3→4 走 wash:true 24 列硬边像素洗；跨镜共享元素可用 OilVideo.slotRelay / s.relay，严禁手写 if 硬切。
+- **声音克制与留白**：软件微距演示优先纯干拟音留白（仅在关键动作放置少量物理触点音），或低声量脆脉冲 whitebox-crisp（108 BPM，energy 0.24–0.30，gain -14..-12）；概念/情绪短片按需改用 whitebox-minimal。
 - **景别跳跃与收尾闭环**：定场（35mm）→ 微距侧倾（85mm）→ 特写字拍（50mm）→ 中景拉回（50mm）闭环。
 
 ## 视觉风格
 
-极高明度通透纯白无影棚展台、${accent} 高亮与工程虚线角点、轻接触影白/炭黑界面微交互、原生推滑/景深与 24 列硬边像素洗、极克制微颗粒零暗角成片层。
+白盒子（Whitebox，原水湖蓝，默认 #00C4FF，支持 --accent / --background / --ink / --darkSurface / --theme 全片自由换色）：极高明度通透纯白无影棚展台、${accent} 高亮与工程虚线角点、轻接触影白/炭黑界面微交互、原生推滑/景深与 24 列硬边像素洗、极克制微颗粒零暗角成片层。
 
 `;
 await writeFile(join(dir, "storyboard.md"), intro + "## 分镜与动效\n\n" + shots.join("\n\n") + "\n");

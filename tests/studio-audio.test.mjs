@@ -29,6 +29,7 @@ import {
   snapToChord,
   cameraWhoosh,
 } from "../scripts/sound.mjs";
+import { spectrum } from "../scripts/sfx-audit.mjs";
 
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 
@@ -354,4 +355,91 @@ test("whitebox-minimal preset is calm, sparse, drum-clutter-free and seamless", 
   const { pcm, seam } = renderMusic(wbLoop);
   assert.ok(pcm.every(Number.isFinite));
   assert.ok(seam.every((s) => s.pass));
+});
+
+test("whitebox-crisp strips soft pads, keeps clean open air, avoids clipping/sustained tones, and differs from whitebox-minimal", (t) => {
+  assert.ok(Object.hasOwn(presets, "whitebox-crisp"), "whitebox-crisp preset must exist");
+  assert.ok(Object.hasOwn(presets, "whitebox-minimal"), "whitebox-minimal must stay compatible");
+
+  const crispPlan = { duration: 14, bgm: { preset: "whitebox-crisp", energy: 0.28, gain: -13, seed: 871 }, events: [] };
+  const minimalPlan = { duration: 14, bgm: { preset: "whitebox-minimal", energy: 0.28, gain: -13, seed: 871 }, events: [] };
+  const crispScore = compileScore(crispPlan);
+  const minimalScore = compileScore(minimalPlan);
+
+  // Structural contrast: zero pad/air/snare/hats, dry tactile rim + short kick pulses present.
+  assert.equal(crispScore.events.filter((e) => e.track === "pad" || e.track === "air").length, 0,
+    "whitebox-crisp must not emit sustained pad/air tracks");
+  assert.equal(crispScore.events.filter((e) => e.track === "snare" || e.track === "hats").length, 0,
+    "whitebox-crisp must avoid snare/hi-hat chatter");
+  assert.ok(crispScore.events.some((e) => e.track === "rim"), "whitebox-crisp must include dry woodblock/switch ticks");
+  assert.ok(crispScore.events.some((e) => e.track === "kick"), "whitebox-crisp must include clean low point pulses");
+  assert.ok(minimalScore.events.some((e) => e.track === "pad"), "whitebox-minimal retains its pad layer for compatibility");
+
+  const { pcm: crispPcm } = renderMusic(crispScore);
+  const { pcm: minimalPcm } = renderMusic(minimalScore);
+  assert.equal(sha(crispPcm), sha(renderMusic(crispScore).pcm), "whitebox-crisp must be deterministic");
+  assert.ok(crispPcm.every(Number.isFinite));
+
+  // No clipping and no sustained pure tone alarm.
+  let crispPeak = 0, crispSq = 0, minimalPeak = 0, minimalSq = 0;
+  for (let i = 0; i < crispPcm.length; i++) {
+    crispPeak = Math.max(crispPeak, Math.abs(crispPcm[i]));
+    crispSq += crispPcm[i] * crispPcm[i];
+    minimalPeak = Math.max(minimalPeak, Math.abs(minimalPcm[i]));
+    minimalSq += minimalPcm[i] * minimalPcm[i];
+  }
+  const crispRms = Math.sqrt(crispSq / crispPcm.length);
+  const minimalRms = Math.sqrt(minimalSq / minimalPcm.length);
+  assert.ok(crispPeak > 0.05 && crispPeak < 0.95, `whitebox-crisp raw peak out of range: ${crispPeak}`);
+
+  const crispSpec = spectrum(crispPcm);
+  const minimalSpec = spectrum(minimalPcm);
+  assert.deepEqual(crispSpec.fail, [], `whitebox-crisp triggered spectrum alarm: ${crispSpec.fail}`);
+  assert.ok(crispSpec.longest < 40, `sustained tone streak too long: ${crispSpec.longest}`);
+
+  // Envelope contrast: much higher crest factor & open-air quiet-window ratio than whitebox-minimal.
+  const crispCrest = crispPeak / crispRms;
+  const minimalCrest = minimalPeak / minimalRms;
+  assert.ok(crispCrest > minimalCrest * 1.6,
+    `expected whitebox-crisp crest (${crispCrest.toFixed(2)}) > 1.6x whitebox-minimal (${minimalCrest.toFixed(2)})`);
+
+  const quietShare = (pcm, refRms) => {
+    const win = Math.round(RATE * 0.05);
+    let quiet = 0, total = 0;
+    for (let s = 0; s + win <= pcm.length / 2; s += win) {
+      let e = 0;
+      for (let i = 0; i < win; i++) {
+        const l = pcm[(s + i) * 2], r = pcm[(s + i) * 2 + 1];
+        e += 0.5 * (l * l + r * r);
+      }
+      if (Math.sqrt(e / win) < refRms * 0.25) quiet++;
+      total++;
+    }
+    return quiet / Math.max(1, total);
+  };
+  const crispAir = quietShare(crispPcm, crispRms);
+  const minimalAir = quietShare(minimalPcm, minimalRms);
+  assert.ok(crispAir > 0.5 && crispAir > minimalAir * 2.5,
+    `expected whitebox-crisp air share (${crispAir.toFixed(3)}) >> whitebox-minimal (${minimalAir.toFixed(3)})`);
+
+  // Spectral contrast: crisp high-mid transients exceed warm mellow whitebox-minimal.
+  assert.ok(crispSpec.above3k > minimalSpec.above3k * 2,
+    `expected whitebox-crisp above3k (${crispSpec.above3k}) > 2x whitebox-minimal (${minimalSpec.above3k})`);
+
+  // Seamless loop + real mixAudio export without clipping.
+  const loopRender = renderMusic(compileScore({ ...crispPlan, loop: true, duration: 12 }));
+  assert.ok(loopRender.seam.every((s) => s.pass), "whitebox-crisp loop seam must pass");
+
+  const dir = mkdtempSync(join(tmpdir(), "oil-whitebox-crisp-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const out = join(dir, "crisp.wav");
+  const planWithClicks = {
+    ...crispPlan,
+    duration: 8,
+    events: [{ type: "click", t: 1.2 }, { type: "key", t: 2.5 }, { type: "bump", t: 4.0 }],
+  };
+  const { pcm: effects } = synthMaster(planWithClicks);
+  const mixed = mixAudio({ plan: planWithClicks, effects, out });
+  assert.ok(mixed.master.truePeak <= -1.5, `exported truePeak=${mixed.master.truePeak}`);
+  assert.ok(Math.abs(mixed.master.lufs + 16) <= 1.2, `exported lufs=${mixed.master.lufs}`);
 });

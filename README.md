@@ -1,6 +1,6 @@
 # Oil Video
 
-用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。默认水湖蓝风格见 [Oil UI 双画幅演示](examples/oil-ui-cyan/storyboard.md)。另有 9:16 的「水边 · 做一个线上画展」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
+用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。主风格为 **白盒子（Whitebox，原水湖蓝，默认 `#00C4FF`、支持 `--accent / --background / --ink / --darkSurface / --theme` 全片自由换色）**，双画幅演示见 [Oil UI 双画幅演示](examples/oil-ui-cyan/storyboard.md)。另有 9:16 的「水边 · 做一个线上画展」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
 
 风格子 Skill · [Aurora 深色极光](skills/oil-video-aurora/SKILL.md) 用 WebGL2 合成粒子与高光，共用分镜、审阅、慢放和音画导出。
 
@@ -34,7 +34,7 @@ node scripts/render.mjs shot --export --out shot/final.mp4
 
 默认 16:9 五拍工程。可加 `--srt file.srt` 导入字幕时码，改写动作后复核节奏。导出可用 `--audio voice.wav --duck` 混音、`--poster [秒数]` 输出 JPEG 与 WebP，`--loop` 检查画面循环并保留合成音尾，`--strict` 将警告计入失败。
 
-配乐默认关闭。可传 `--bgm clean-pluck`、`editorial-groove`、`kinetic-beat`、`aurora-pulse` 或本地音乐文件，用 `--bgm-gain -3` 微调。样片自带配乐时用 `--bgm none` 关闭。导出混音和真峰复测写入 check.json。
+配乐默认关闭（软件微距演示优先纯干拟音留白）。可传 `--bgm whitebox-crisp`（脆脉冲）、`whitebox-minimal`（极简温润）、`clean-pluck`、`editorial-groove`、`kinetic-beat`、`aurora-pulse` 或本地音乐文件，用 `--bgm-gain -13` 微调。样片自带配乐时用 `--bgm none` 关闭。导出混音和真峰复测写入 check.json。
 
 双击 index.html 可静音预览，空格切换播放，拖动进度条定位。编辑 film.js 时参阅 [导演手册](SKILL.md)。页面公开 draw(t)、duration、assetsReady、beatPlan、scaleTrack(t)、loop 和 exportAudioPlan()。命令行合成并封装声音，单独试听可用 `node scripts/sound.mjs plan.json mix.wav`。
 
@@ -59,7 +59,7 @@ node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 
 | --- | --- |
 | engine/ | IIFE 挂载 OilVideo。motion、timeline、camera、cursors、stage 分别负责运动、事件、投影、光标与绘制 |
 | scripts/ | init 生成工程，chrome 启动隔离 CDP，sound 合成拟音，music 编排配乐与三轨混音，render 服务本地文件并流式编码 |
-| examples/oil-ui-cyan/ | 默认水湖蓝双画幅演示（真实 Oil UI Logo 与 Orvo 三案、storyboard.md 与 film.js） |
+| examples/oil-ui-cyan/ | 默认白盒子（Whitebox，原水湖蓝）双画幅演示（真实 Oil UI Logo 与 Orvo 三案、storyboard.md 与 film.js） |
 | examples/demo-cyan/ | HTML、film.js、七拍 SRT，共用仓库引擎 |
 | tests/ | node:test 覆盖数学、事件、音频、真实浏览器、故障退出和短片导出 |
 

@@ -521,9 +521,164 @@
         shutter({ ...options, fps, frames, loop, bridges: list }),
     };
   }
+  function resolveRelayEase(ease) {
+    if (typeof ease === "function") return ease;
+    if (ease === "linear") return clamp;
+    if (ease === "symmetric") return s;
+    if (typeof ease === "string") {
+      if (O.ease && Object.hasOwn(O.ease, ease)) return O.ease[ease];
+      if (Object.hasOwn(timings, ease)) return timings[ease];
+    }
+    throw RangeError("invalid slotRelay ease: " + ease);
+  }
+  function normalizeRelaySlot(slots, key) {
+    if (typeof key !== "string" || !key.trim())
+      throw RangeError("invalid slotRelay key");
+    const raw =
+      slots instanceof Map
+        ? slots.get(key)
+        : slots && typeof slots === "object" && Object.hasOwn(slots, key)
+          ? slots[key]
+          : undefined;
+    if (!raw || typeof raw !== "object")
+      throw RangeError("unknown slotRelay slot: " + key);
+    const { w, h } = raw;
+    if (!Number.isFinite(w) || !Number.isFinite(h) || !(w > 0 && h > 0))
+      throw RangeError("invalid slotRelay rect: " + key);
+    let x, y, cx, cy;
+    if (Number.isFinite(raw.x) && Number.isFinite(raw.y)) {
+      x = raw.x;
+      y = raw.y;
+      cx = x + w * 0.5;
+      cy = y + h * 0.5;
+    } else if (
+      Array.isArray(raw.center) &&
+      raw.center.length === 2 &&
+      raw.center.every(Number.isFinite)
+    ) {
+      cx = raw.center[0];
+      cy = raw.center[1];
+      x = cx - w * 0.5;
+      y = cy - h * 0.5;
+    } else if (Number.isFinite(raw.cx) && Number.isFinite(raw.cy)) {
+      cx = raw.cx;
+      cy = raw.cy;
+      x = cx - w * 0.5;
+      y = cy - h * 0.5;
+    } else {
+      throw RangeError("invalid slotRelay position: " + key);
+    }
+    const r = raw.r ?? raw.radius ?? 0;
+    const rotation = raw.rotation ?? raw.angle ?? 0;
+    const alpha = raw.alpha ?? 1;
+    if (!Number.isFinite(r) || r < 0)
+      throw RangeError("invalid slotRelay radius: " + key);
+    if (!Number.isFinite(rotation))
+      throw RangeError("invalid slotRelay rotation: " + key);
+    if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1)
+      throw RangeError("invalid slotRelay alpha: " + key);
+    return { x, y, w, h, cx, cy, r, rotation, alpha };
+  }
+  // Named-slot cross-shot shared-element relay. Pure deterministic f(t) so
+  // draw(t) stays seekable in any order without manual coordinate interpolation.
+  function slotRelay(
+    slots,
+    fromKey,
+    toKey,
+    t,
+    {
+      start = 0,
+      duration = 0.6,
+      ease = "smooth",
+      scaleMode = "log",
+      arc = 0,
+    } = {},
+  ) {
+    if (!Number.isFinite(t)) throw RangeError("invalid slotRelay time");
+    if (!Number.isFinite(start)) throw RangeError("invalid slotRelay start");
+    if (!Number.isFinite(duration) || !(duration > 0))
+      throw RangeError("invalid slotRelay duration");
+    if (scaleMode !== "log" && scaleMode !== "linear")
+      throw RangeError("invalid slotRelay scaleMode: " + scaleMode);
+    if (!Number.isFinite(arc)) throw RangeError("invalid slotRelay arc");
+    const easeFn = resolveRelayEase(ease);
+    const a = normalizeRelaySlot(slots, fromKey);
+    const b = normalizeRelaySlot(slots, toKey);
+
+    const rawProgress = clamp((t - start) / duration);
+    const progress =
+      rawProgress <= 0 ? 0 : rawProgress >= 1 ? 1 : easeFn(rawProgress);
+
+    let w, h;
+    if (progress === 0) {
+      w = a.w;
+      h = a.h;
+    } else if (progress === 1) {
+      w = b.w;
+      h = b.h;
+    } else if (scaleMode === "log") {
+      w = Math.exp(lerp(Math.log(a.w), Math.log(b.w), progress));
+      h = Math.exp(lerp(Math.log(a.h), Math.log(b.h), progress));
+    } else {
+      w = Math.max(1e-6, lerp(a.w, b.w, progress));
+      h = Math.max(1e-6, lerp(a.h, b.h, progress));
+    }
+
+    const arcLift = arc ? -arc * 4 * progress * (1 - progress) : 0;
+    const cx = progress === 0 ? a.cx : progress === 1 ? b.cx : lerp(a.cx, b.cx, progress);
+    const cy = (progress === 0 ? a.cy : progress === 1 ? b.cy : lerp(a.cy, b.cy, progress)) + arcLift;
+    const x = cx - w * 0.5;
+    const y = cy - h * 0.5;
+    const r = Math.min(Math.min(w, h) * 0.5, Math.max(0, lerp(a.r, b.r, progress)));
+    const dRot = b.rotation - a.rotation;
+    const rotation =
+      progress === 0
+        ? a.rotation
+        : progress === 1
+          ? b.rotation
+          : lerp(a.rotation, a.rotation + Math.atan2(Math.sin(dRot), Math.cos(dRot)), progress);
+    const alpha = clamp(lerp(a.alpha, b.alpha, progress));
+    const scaleX = w / a.w;
+    const scaleY = h / a.h;
+    const scale = Math.sqrt(scaleX * scaleY);
+    const deltaRot = rotation - a.rotation;
+
+    function apply(ctx) {
+      ctx.translate(cx, cy);
+      if (deltaRot) ctx.rotate(deltaRot);
+      ctx.scale(scaleX, scaleY);
+      ctx.translate(-a.cx, -a.cy);
+    }
+
+    return {
+      x,
+      y,
+      w,
+      h,
+      cx,
+      cy,
+      center: [cx, cy],
+      r,
+      radius: r,
+      rotation,
+      angle: rotation,
+      alpha,
+      scale,
+      scaleX,
+      scaleY,
+      progress,
+      rawProgress,
+      active: rawProgress > 0 && rawProgress < 1,
+      fromKey,
+      toKey,
+      apply,
+    };
+  }
+  O.slotRelay = slotRelay;
   O.continuity = Object.freeze({
     compile,
     morphRect,
+    slotRelay,
     track,
     color,
     shutter,
