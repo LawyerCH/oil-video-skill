@@ -19,7 +19,10 @@ function scratch(t) {
 test("music defaults off, four preset clocks, film/CLI precedence and numeric guards", () => {
   assert.equal(resolveMusic(), null);
   assert.equal(resolveMusic(plan, { bgm: "none" }), null);
-  assert.deepEqual(Object.values(presets).map(v => v.bpm), [114, 116, 120, 96]);
+  assert.deepEqual(
+    ["clean-pluck", "editorial-groove", "kinetic-beat", "aurora-pulse"].map(k => presets[k].bpm),
+    [114, 116, 120, 96],
+  );
   assert.equal(resolveMusic({ ...plan, bpm: 99 }).bpm, 99);
   const config = resolveMusic({ ...plan, bpm: 99 }, { "bgm-gain": "-3", "bgm-bpm": "122" });
   assert.deepEqual([config.bpm, config.gain], [122, -3]);
@@ -62,7 +65,7 @@ test("all scores synthesize exact repeatable stereo periods with continuous edge
     for (let i = 0; i < 10; i++) repeated.set(pcm, i * pcm.length);
     assert.equal(hash(repeated.subarray(9 * pcm.length)), reference);
   }
-  assert.equal(hashes.size, 4);
+  assert.equal(hashes.size, Object.keys(presets).length);
   const child = execFileSync(process.execPath, ["--input-type=module", "-e",
     'import {compileScore,renderMusic} from "./scripts/music.mjs";' +
     'process.stdout.write(Buffer.from(renderMusic(compileScore(' + JSON.stringify(plan) + ')).pcm.buffer))'], { maxBuffer: 2000000 });
