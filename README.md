@@ -58,11 +58,16 @@ npx skills add oil-oil/oil-video
 
 ## Piko 效果与核心能力
 
-**Piko** 是 Oil Video 的默认风格：高明度纯白无影棚展台、贯穿画面的 `1px` 工程虚线与水湖蓝（`#00C4FF`）角点、轻阴影白窗与炭黑代码面交替、3D 弹簧微距运镜，并支持通过 `--accent`、`--background`、`--ink`、`--darkSurface` 与 `--theme` 全片自由换色。
+<p align="center">
+  <a href="https://video.oiloil.org"><img src="./assets/readme/piko-demo.gif" width="100%" alt="Piko 动效高光演示：3D 侧倾与双色版画扇形卡、24 列对角像素洗、交叉连线点击解缠、100 格像素导出进度与代码高亮逐行打字"></a><br>
+  <sub>动效精华预览 · <a href="https://video.oiloil.org">前往 video.oiloil.org 观看完整 39 秒 60 fps 有声实时体验 →</a></sub>
+</p>
 
 <p align="center">
   <a href="https://video.oiloil.org"><img src="./assets/readme/piko-frames.webp" width="100%" alt="Piko 真实引擎直出四宫格：01 纯白无影棚与双色版画，02 真实产品截图与分屏对比，03 交互状态演进与连线解缠，04 代码高亮与工程虚线坐标"></a>
 </p>
+
+**Piko** 是 Oil Video 的默认风格：高明度纯白无影棚展台、贯穿画面的 `1px` 工程虚线与水湖蓝（`#00C4FF`）角点、轻阴影白窗与炭黑代码面交替、3D 弹簧微距运镜，并支持通过 `--accent`、`--background`、`--ink`、`--darkSurface` 与 `--theme` 全片自由换色。
 
 整条制作流程按真实短片管线拆成四步，每一步都能被 Agent 和人共同核对：
 

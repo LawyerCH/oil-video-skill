@@ -1,84 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-     width="1200" height="812" viewBox="0 0 1200 812"
+     width="1200" height="780" viewBox="0 0 1200 780"
      role="img" aria-labelledby="frames-title frames-desc">
   <title id="frames-title">Piko 真实引擎截帧四宫格展示</title>
-  <desc id="frames-desc">四张由 Oil Video Piko 引擎以 1920x1080 60fps 直接渲染的真实画面：纯白无影棚与双色版画、真实产品截图与分屏拉帘、交互演进与连线解缠、代码高亮与工程虚线锚点。</desc>
+  <desc id="frames-desc">四张由 Oil Video Piko 引擎以 1920x1080 60fps 直接渲染的真实画面：纯白无影棚与双色版画、真实产品截图与分屏对比、交互状态演进与连线解缠、代码高亮与工程虚线坐标。</desc>
 
-  <defs>
-    <clipPath id="clip-tile">
-      <rect x="0" y="0" width="548" height="308" rx="12"/>
-    </clipPath>
-    <filter id="tile-shadow" x="-6%" y="-6%" width="112%" height="118%">
-      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0B192C" flood-opacity="0.08"/>
-    </filter>
-  </defs>
+  <!-- Clean White Studio Surface (No Outer Frame, No Header Bar) -->
+  <rect x="0" y="0" width="1200" height="780" fill="#FFFFFF"/>
 
-  <!-- Studio Canvas -->
-  <rect x="1" y="1" width="1198" height="810" rx="22" fill="#FAFCFE" stroke="#D5DFEA" stroke-width="2"/>
-
-  <!-- Subtle Engineering Crosshairs -->
+  <!-- Single Horizontal + Single Vertical 1px Engineering Dashed Crosshair -->
   <g stroke="#CFDCE8" stroke-width="1" stroke-dasharray="3 4" fill="none">
-    <line x1="600" y1="68" x2="600" y2="796"/>
-    <line x1="20" y1="432" x2="1180" y2="432"/>
+    <line x1="600" y1="12" x2="600" y2="768"/>
+    <line x1="12" y1="390" x2="1188" y2="390"/>
   </g>
-  <rect x="596.5" y="428.5" width="7" height="7" rx="1" fill="#00C4FF"/>
+  <!-- Center Lake-Cyan Square Anchor Pin -->
+  <rect x="596" y="386" width="8" height="8" rx="1" fill="#00C4FF"/>
 
-  <!-- Board Header -->
-  <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', sans-serif">
-    <rect x="36" y="29" width="10" height="10" rx="2" fill="#00C4FF"/>
-    <text x="56" y="42" font-size="22" font-weight="800" fill="#0B0E14">Piko 实渲画面</text>
-    <text x="1164" y="41" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600" fill="#526071">1920×1080 · 60 FPS · CODE-DRIVEN</text>
-  </g>
-  <line x1="36" y1="62" x2="1164" y2="62" stroke="#E2EAF2" stroke-width="1"/>
-
-  <!-- 2x2 Real Piko Frames -->
+  <!-- 2x2 Direct-Tiled Real Piko Renders (Zero Nested Card Wrappers) -->
   <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', sans-serif">
     <!-- 01 -->
-    <g transform="translate(36 80)">
-      <g filter="url(#tile-shadow)">
-        <rect x="0" y="0" width="548" height="308" rx="12" fill="#FFFFFF"/>
-        <image href="./source/piko-duotone.webp" x="0" y="0" width="548" height="308" clip-path="url(#clip-tile)" preserveAspectRatio="xMidYMid slice"/>
-        <rect x="0.5" y="0.5" width="547" height="307" rx="12" fill="none" stroke="#CBD5E1" stroke-width="1"/>
-      </g>
-      <rect x="0" y="320" width="38" height="26" rx="6" fill="#00C4FF"/>
-      <text x="19" y="339" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">01</text>
-      <text x="50" y="340" font-size="20" font-weight="700" fill="#111827">纯白无影棚与双色版画</text>
+    <g transform="translate(20 20)">
+      <image href="./source/piko-duotone.webp" x="0" y="0" width="560" height="315" preserveAspectRatio="xMidYMid slice"/>
+      <rect x="0.5" y="0.5" width="559" height="314" fill="none" stroke="#E6EBF0" stroke-width="1"/>
+      <rect x="0" y="327" width="38" height="25" rx="4" fill="#00C4FF"/>
+      <text x="19" y="346" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">01</text>
+      <text x="48" y="347" font-size="20" font-weight="600" fill="#0B0E14">纯白无影棚与双色版画</text>
     </g>
 
     <!-- 02 -->
-    <g transform="translate(616 80)">
-      <g filter="url(#tile-shadow)">
-        <rect x="0" y="0" width="548" height="308" rx="12" fill="#0B0E14"/>
-        <image href="./source/piko-compare.webp" x="0" y="0" width="548" height="308" clip-path="url(#clip-tile)" preserveAspectRatio="xMidYMid slice"/>
-        <rect x="0.5" y="0.5" width="547" height="307" rx="12" fill="none" stroke="#CBD5E1" stroke-width="1"/>
-      </g>
-      <rect x="0" y="320" width="38" height="26" rx="6" fill="#00C4FF"/>
-      <text x="19" y="339" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">02</text>
-      <text x="50" y="340" font-size="20" font-weight="700" fill="#111827">真实产品截图与分屏对比</text>
+    <g transform="translate(620 20)">
+      <image href="./source/piko-compare.webp" x="0" y="0" width="560" height="315" preserveAspectRatio="xMidYMid slice"/>
+      <rect x="0.5" y="0.5" width="559" height="314" fill="none" stroke="#E6EBF0" stroke-width="1"/>
+      <rect x="0" y="327" width="38" height="25" rx="4" fill="#00C4FF"/>
+      <text x="19" y="346" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">02</text>
+      <text x="48" y="347" font-size="20" font-weight="600" fill="#0B0E14">真实产品截图与分屏对比</text>
     </g>
 
     <!-- 03 -->
-    <g transform="translate(36 452)">
-      <g filter="url(#tile-shadow)">
-        <rect x="0" y="0" width="548" height="308" rx="12" fill="#0B0E14"/>
-        <image href="./source/piko-untangle.webp" x="0" y="0" width="548" height="308" clip-path="url(#clip-tile)" preserveAspectRatio="xMidYMid slice"/>
-        <rect x="0.5" y="0.5" width="547" height="307" rx="12" fill="none" stroke="#CBD5E1" stroke-width="1"/>
-      </g>
-      <rect x="0" y="320" width="38" height="26" rx="6" fill="#00C4FF"/>
-      <text x="19" y="339" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">03</text>
-      <text x="50" y="340" font-size="20" font-weight="700" fill="#111827">交互状态演进与连线解缠</text>
+    <g transform="translate(20 410)">
+      <image href="./source/piko-untangle.webp" x="0" y="0" width="560" height="315" preserveAspectRatio="xMidYMid slice"/>
+      <rect x="0.5" y="0.5" width="559" height="314" fill="none" stroke="#E6EBF0" stroke-width="1"/>
+      <rect x="0" y="327" width="38" height="25" rx="4" fill="#00C4FF"/>
+      <text x="19" y="346" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">03</text>
+      <text x="48" y="347" font-size="20" font-weight="600" fill="#0B0E14">交互状态演进与连线解缠</text>
     </g>
 
     <!-- 04 -->
-    <g transform="translate(616 452)">
-      <g filter="url(#tile-shadow)">
-        <rect x="0" y="0" width="548" height="308" rx="12" fill="#0B0E14"/>
-        <image href="./source/piko-code.webp" x="0" y="0" width="548" height="308" clip-path="url(#clip-tile)" preserveAspectRatio="xMidYMid slice"/>
-        <rect x="0.5" y="0.5" width="547" height="307" rx="12" fill="none" stroke="#CBD5E1" stroke-width="1"/>
-      </g>
-      <rect x="0" y="320" width="38" height="26" rx="6" fill="#00C4FF"/>
-      <text x="19" y="339" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">04</text>
-      <text x="50" y="340" font-size="20" font-weight="700" fill="#111827">代码高亮与工程虚线坐标</text>
+    <g transform="translate(620 410)">
+      <image href="./source/piko-code.webp" x="0" y="0" width="560" height="315" preserveAspectRatio="xMidYMid slice"/>
+      <rect x="0.5" y="0.5" width="559" height="314" fill="none" stroke="#E6EBF0" stroke-width="1"/>
+      <rect x="0" y="327" width="38" height="25" rx="4" fill="#00C4FF"/>
+      <text x="19" y="346" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#0B0E14">04</text>
+      <text x="48" y="347" font-size="20" font-weight="600" fill="#0B0E14">代码高亮与工程虚线坐标</text>
     </g>
   </g>
 </svg>
