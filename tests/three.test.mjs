@@ -136,7 +136,7 @@ test("3d canvasScreen redraws WebGL2 bytes on arbitrary seeks to 300s under ever
         bars.position.y = -1.36;
         hud(({ rect }) => rect(0, 0, 40, 40, "#ff00ff"));
         window.studioInfo = [preset, lights.key.color.getHex(), lights.rim.color.getHex(),
-          scene.environment.image.getContext("2d").getImageData(0, 0, 1, 1).data.join(","),
+          scene.environment.mapping === THREE.CubeUVReflectionMapping ? scene.userData.studioEnv.signature : "not-pmrem",
           panel.children[0].material.map.colorSpace];
         return () => {};
       },

@@ -1,131 +1,193 @@
 ---
 name: oil-video-3d
-description: 用本地 Three.js 制作动态软件界面、产品拆解、数据地形、空间拓扑和品牌雕塑短片。按绝对时间编排镜组、材质反光和音画节点，支持多画幅、逐段慢放与 60 fps 带声导出。
+description: 用本地 Three.js 影棚管线（ACES/AgX、PMREM 柔光箱、软阴影地面、商业 PBR 材质库、物理镜头与确定性后处理）制作工业产品拆解、实体机械雕塑、光学材质特写与空间排版短片。主角必须是有体积的实物，支持 16:9 与 9:16 竖屏构图及 60fps 带声导出。
 ---
 
-# Oil Video · Three.js 3D
+# Oil Video · Three.js 3D 影棚导演指南
 
-从仓库根目录使用 [Oil Video](../../SKILL.md) 的 Node 22、Chrome WebGL2 和 FFmpeg 工具链。[IRIS](examples/iris/film.js) 用一个连续镜头完成滚花微距、拆解、合拢和光圈特写。
+## ① 这套风格是什么感觉
 
-## ① 采集素材，确定比例
+这是商业产品影棚片：真实柔光箱与黑旗（负补光）在拉丝金属、喷砂阳极铝和光学玻璃上刻出硬朗的明暗分界；物体落在无缝背景纸或微反射台面上，带着软阴影与紧贴底部的接触 AO；长焦微距贴脸压浅景深，随后拉远拆解、合拢落位。
 
-确认主画幅、时长、产品尺寸和需要读清的界面区域。给获准使用的原图编 A01、A02，放到项目 assets/，注明来源、裁切和用途。缺少实测尺寸就标明概念演绎。先做灰模核对轮廓和轴向，再做细节。
+**它不是什么**：3D 风格的主角必须是**有体积、有材质、能受光的实物或机械雕塑**。绝不把三块平面后台屏悬在蓝色虚空里假装 3D 片——纯界面展示请改选水湖蓝、Aurora 或 Prism。若软件或抽象概念要拍 3D，必须把核心机制实体化（例如把调度队列做成可啮合的精密转子，把吞吐做成有厚度的金属/玻璃雕塑，或以真实硬件机身为主角）。
 
-```sh
-node scripts/init.mjs /tmp/lens --style 3d --ratio 16:9 --accent '#FF7226'
-```
+---
 
-可追加 `--srt`。空目录会得到带 Three.js r160 和 MIT 许可的独立项目。贴屏通过本地 HTTP 加载，Chrome 直开文件可能拦截纹理。使用实录拟音时按根 README 预备离线缓存。
+## ② 导演流程（写任何代码前必须先回答）
 
-## ② 写分镜，打开白蓝审阅页
-
-参照 [分镜](examples/iris/storyboard.md)，每镜写清主物、视角、相对尺寸、光源方向、声音帧和交接动作。真实图写成 `A01 [产品页](assets/A01.png) | 来源 | 用途`。先在离线页核对内容，再用服务检查舞台。
+从仓库根目录使用 [Oil Video](../../SKILL.md) 工具链初始化空目录：
 
 ```sh
-node scripts/review.mjs /tmp/lens --out /tmp/proof/review.html
-node scripts/serve.mjs /tmp/lens --watch
+node scripts/init.mjs /tmp/piece --style 3d --ratio 16:9 --accent '#FF7226'
 ```
 
-让相邻镜使用不同的空间关系。先沿边掠过再过轴拉开，沿光轴拆层后以近景遮挡接特写，最后给标题留出负空间。横屏将拆件斜排，竖屏（9:16）短边决定取景范围，宜适当拉近机位距离（通常比同构图横屏近 15%–25%）或提高主物纵向占比，避免画面上下出现大面积空底。收尾落版静止停留控制在 `≤ 1.2s`，多支同风格作品交替采用主物定格 + 铭牌、大字结论、全景状态回扣或品牌落版，避免落版雷同。
+在动 `film.js` 之前，必须在 `storyboard.md` 开头逐条回答以下 **6 个导演问题**：
 
-## ③ 选影棚和空间动作
+1. **一句话**：看完这支片，观众记住的一句话是什么？（不是功能列表。）
+2. **一个画面**：如果只留一帧当海报，是哪一帧？画面里有什么？（如果答案是「一块仪表盘屏」，推倒重想。）
+3. **钩子**：前 1.5 秒发生什么让人不划走？（不能是 Logo 淡入，不能是静态标题卡。）
+4. **英雄拍**：全片最重的一拍在第几秒？画面动作、相机、灯光和声音各自做什么？
+5. **隐喻**：核心价值用一个**非界面的物理实体**怎么表达？
+6. **收尾**：最后一个画面是哪一个物理动作的结果？（不是居中品牌字干站 2 秒。）
 
-把 `preset` 写在 `mount` 顶层，每次建场选一套。它同时决定背景、全景反射灯箱、半球光、主光和轮廓光。用同一件拉丝银模型轮换试光，先看边缘能否从背景分离，再调 `lighting: { key: 2, rim: 3, fill: .55 }` 中需要覆盖的强度。
+### 镜头清单 8 条原则
 
-| preset | 光色和适用场景 |
-| --- | --- |
-| `obsidian-studio`（默认） | 炭黑底，左上暖白主光，右后冷白轮廓，适合镜组和精密金属 |
-| `gallery-light` | 浅灰渐变，右上大面积柔光，深色反射条勾出浅色模型，适合卡片与空间架构 |
-| `cobalt-lab` | 深蓝底，左前冷白光，青色侧逆光，适合仪表盘与发光曲线 |
-| `warm-atelier` | 琥珀渐变，右上金色主光，左后橙光，适合雕塑和片名 |
+- **一镜一焦点**：每镜只突出一个登记为 `registerHero(hero)` 的主体，其余元素虚掉、退暗或出画。
+- **景别必跳**：相邻两镜的主体屏幕占比至少差 2 倍；全片最大与最小占比至少差 4 倍；全片必有定场、中景、特写与贴脸微距。
+- **物体必须落地**：用 `ground(...)` 承托主物（无缝背景纸、抛光台面或阴影捕捉面 + 接触 AO），拒绝悬在纯色虚空里。
+- **字要么很大，要么没有**：场景内文字只写三到八字展示级短句或真实硬件丝印；禁止为解释概念堆小字标签或工程眉标。
+- **永不静止**：启用 `drift` 低频微动或慢推，非落版处不得出现超过 0.8 秒的静止画面。
+- **转场来自内容**：用近景遮挡、过轴、跟焦移焦或动作承接剪辑，同一种转场全片不超过两次。
+- **强调色稀缺**：大面积强调色或强实用光只留给英雄拍，其余镜头保持金属与影棚中性色克制。
+- **声画同构**：英雄拍同时是音乐 `drop` 落点与重低频咬合帧，落点前留 0.3–0.6 秒抽空（`breath`）。
 
-按叙事选择空间关系。下列机位用度，具体距离取决于主物尺寸。
+---
 
-| 主题 | 构件与镜头 | 声音落点 |
+## ③ 影棚布光、色彩管线与承托地面
+
+`mount(...)` 默认开启 `ACESFilmicToneMapping`（可传 `toneMapping: "agx"` 切换 AgX）+ `SRGBColorSpace` + `PCFSoftShadowMap` 软阴影，并自动在离屏场景用真实渐变柔光箱、条形轮廓灯、反光板与负补光黑旗通过 `THREE.PMREMGenerator` 烘焙高动态影棚环境贴图。
+
+| preset | 影棚调性与布光结构 | 适用材质与题材 |
 | --- | --- | --- |
-| 软件界面 | 65° 掠过屏边，转回 0° 读动态代码，把光标和选区一起画进屏幕 | 侧移配 slide，正读时 click |
-| 硬件拆解 | [IRIS](examples/iris/film.js) 用近距离斜切刻度，过轴后沿 Z 展开子件，再推到中心孔 | 展开配 whoosh，合拢帧落低频 |
-| 数据地形 | [FLUX](examples/flux/film.js) 让曲线和柱群共用样本，末段升到 24° 拉远。多行地形可升到 60° 读分布 | 用稀疏短音标记采样，峰值配 tone |
-| 工作流拓扑 | `ringLayout` 环排玻璃节点，另用 TubeGeometry 连线。同步移动相机目标 Z 和节点高亮，穿过圆心后回望全局 | 流入和流出给相反声像 |
-| 品牌雕塑 | 底座托起自建曲面，低机位从侧后绕到正前，抬高目标 Y 给下方片名腾位置，HUD 淡入 | 轮廓亮起配 sheen，片名落稳留尾音 |
+| `obsidian-studio`（默认） | 炭黑影棚，左上暖白大柔光箱 + 右后冷白条形轮廓 + 三面黑旗切出高反差金属暗带 | 镜头、精密机械、钛/铝硬件、深色雕塑 |
+| `gallery-light` | 浅灰无影棚，右上大面柔光 + 宽反射白板 + 暗黑旗勾边，确保浅色物体不发灰 | 陶瓷、浅色工业品、光学玻璃、建筑构件 |
+| `cobalt-lab` | 深蓝暗棚，冷白主光 + 高能青蓝条形逆光 + 可控实用点光 | 光学器件、精密仪器、发光实体结构 |
+| `warm-atelier` | 暖琥珀工坊，金暖主光 + 橙铜轮廓光，高光肩部温和 | 黄铜、木/皮/织物组合、消费硬件、品牌雕塑 |
 
-## ④ 组合 3D 构件和动态内容
+### 灯光动态与地面原语
 
-[脚手架](starter.js) 根据字幕时段更新同一块屏幕。Component 负责尺寸、厚度和空间变换，Slot 是接收绝对秒数的同步绘制函数。在 `setup` 里一次性建模，返回值每次按 t 重算姿态。随后引擎清空各画布的像素和绘图状态、运行各自的 draw、上传 sRGB 纹理、渲染场景，最后合成 HUD。下面的 film.js 可以直接运行。
+- `lights` 提供 `key`（投射 2048² 软阴影）、`fill`、`rim`、`practical`（点光源，默认 0，可在英雄拍点亮）、`hemi`，以及 `lights.setShadowBounds(size)`。灯光位置、色温与强度应在 `pose(t)` 里随 `t` 演化——**光本身就是动作**。
+- 可在 `mount({ exposure, lighting: { key, rim, fill, practical, shadowSize }, env: { intensity, rotation } })` 覆盖影棚曝光与环境。
+- `ground({ type, y, size, color, opacity, contactAO })`：
+  - `"cyclorama"`（默认）：无缝弧形背景纸（水平地面平滑过渡到后墙），自带细腻纸面微粗糙度。
+  - `"polished"`：微反射抛光台面，让底部金属和倒角映出柔和倒影。
+  - `"shadowCatcher"`：透明阴影捕捉面，仅承接主光软阴影，保留场景渐变底。
+  - `contactAO` 默认开启，返回对象带 `stage.setContact(x, z, scaleX, scaleZ, opacity)`，可在物体抬升拆解时同步放大并柔化接触影。
 
-```js
-const { mount, rail, phase } = OilVideo.three;
-mount({
-  duration: 5, preset: "gallery-light", accent: "#2563EB",
-  track: rail([[0, 53, 13, 6, -7], [1.6, 0, 0, 5], [5, 0, 0, 4.8]]),
-  events: [{ type: "slide", t: .45 }, { type: "click", t: 1.6 }],
-  setup({ canvasScreen, hud }) {
-    const panel = canvasScreen({
-      width: 2.75, height: 1.375, pxW: 1440, pxH: 720,
-      edge: .055, depth: .12, glass: true,
-      draw({ text, rect, palette: p }, w, h, t) {
-        const u = phase(t, 1.6, 4);
-        rect(0, 0, w, h, p.base);
-        text("导入素材", 100, 144, 60, { color: p.muted });
-        text(Math.round(100 * u) + "%", 90, 346, 156);
-        rect(100, 530, w - 200, 28, p.line, 14);
-        rect(100, 530, (w - 200) * u, 28, p.accent, 14);
-      },
-    });
-    hud(({ ctx, text, rect, palette }, w, h, t) => {
-      ctx.globalAlpha = .92 * phase(t, 4, 4.4);
-      rect(w / 2 - 110, h - 100, 220, 64, palette.panel, 32);
-      text("已完成", w / 2, h - 68, 32, { align: "center" });
-    });
-    return t => {
-      panel.position.y = -.18 * (1 - phase(t, 0, 1.6));
-    };
-  },
-});
-```
+---
 
-- `canvasScreen` 返回金属框 Mesh，局部 +Z 为正面；背面自带与当前影棚 `palette.base`、`palette.accent` 协调的深色阳极氧化工业背板、强调光带与定位刻线，在 `ringLayout` 环形全景或环绕镜头转至背面时也能自然呈现精密硬件质感。默认宽 3，像素 1440 × 810，省略 height 时按像素比例推算。显式宽高与像素比例保持一致。玻璃是低透明度清漆反射层，`glass: false` 便于核对原色。屏幕越斜，正读段越需要给足时间。**长片性能约定**：每帧渲染会自动跳过 `visible = false`（或其祖先不可见）的 `canvasScreen` 与 `hud`，不出镜的屏直接设 `visible = false` 即可省去重绘与纹理上传。
-- `ui.ctx` 是原生 2D 上下文。屏面色板 `ui.palette`（`base / panel / ink / muted / accent / line`）默认随 `preset` 影棚自动协调配色，可在 `mount({ accent, palette })` 全局覆盖，或在单个 `canvasScreen({ palette })` 局部覆盖。`text(value,x,y,size,{ color,weight,align,family,maxWidth })` 以中线定位，默认使用 Geist / Helvetica Neue / HarmonyOS Sans SC / PingFang SC 字体栈，代码可设 monospace。`rect(x,y,w,h,color,radius)` 画实心圆角矩形。按最终投影检查最小字号。用 t 求出可见字符数、选区和图表进度，所有依赖素材提前载入。逐帧追加内容、异步回调或读取上一次姿态都会破坏倒拖一致性。
-- `hud(draw)` 沿用相同签名，w、h 为输出像素。它在镜头外按正交投影覆盖全画面，适合短标题和单位。用 globalAlpha 软入软出，正文跟随场景时放到屏幕上。
-- `glassCard({ width, height, depth, radius, color, opacity })` 返回带倒角的透明 Mesh。`ringLayout(items, radius, angle)` 按弧度重排同一父级的物体，保留 Y，正面朝外，从 +Z 向 +X 环绕。每帧可传 `t * .3` 计算公转。
-- `pillarGroup({ heights: [.3,.8,.5,1], columns: 2, size: .25, gap: .06, color: 0x87bafc })` 按行排布，默认单行，底部 Y=0。用 `group.children[i].scale.y = heights[i] * phase(t, a, b)` 锚定底部生长。柱子共用材质，突出单柱时单独换材质。
-- `pedestal({ radius: 2, height: .18, color: 0x344360 })` 返回顶面位于 Y=0 的圆台，反射来自影棚环境。接触阴影可参照 FLUX 的径向渐变。屏幕、玻璃卡、柱群和底座都接受可选 parent，默认加入 scene。
+## ④ 商业级 PBR 材质库与高精几何
 
-## ⑤ 贴真实截图，慢放，带声导出
+微距贴脸绝不能穿帮：**禁止用高频反照率条纹画拉丝或刻度（必然产生放射摩尔纹）**，统一使用带各向异性过滤与频带限制法线/粗糙度贴图的 `materials` 库，并配合高分段几何体 `geo`。
 
+### PBR 材质库（`materials.*` 或 `material.*`）
 
-动作和声音都在 film.js。下例用真实截图替换脚手架字屏，示范由倾斜到正读。将图片放到上一步约定的位置。
+| 材质 | 关键参数 | 典型用途 |
+| --- | --- | --- |
+| `materials.brushedMetal` | `{ color, roughness, anisotropy, direction: "linear" \| "radial", scale }` | 拉丝钛/铝筒身、车削刻度盘（径向自带中心平滑衰减，零摩尔纹） |
+| `materials.anodizedAluminum` | `{ color, roughness, metalness, grain, clearcoat }` | 喷砂阳极氧化机身、CNC 底座 |
+| `materials.polishedChrome` | `{ color, roughness, clearcoat }` | 镜面倒角、亮环、高反差接柔光箱与黑旗 |
+| `materials.mattePolymer` | `{ color, roughness, sheen }` | 细腻磨砂工程塑料外壳 |
+| `materials.softRubber` | `{ color, roughness, sheen }` | 滚花握环、软触防滑垫 |
+| `materials.opticalGlass` | `{ tint, transmission, thickness, ior, clearcoat, iridescence }` | 透镜、玻璃瓶、棱镜（真实折射 + 厚度 + 镀膜虹彩） |
+| `materials.ceramic` | `{ color, roughness, clearcoat }` | 釉面陶瓷壳体、浅色雕塑 |
+| `materials.fabric` | `{ color, roughness, sheen, weave }` | 声学网布、编织带 |
 
-```js
-const { mount, rail, phase } = OilVideo.three;
-mount({
-  ratio: "16:9", duration: 4, images: { ui: "assets/A01.png" },
-  track: rail([[0, -38, 14, 9, -9], [1.5, 0, 0, 6], [4, 0, 0, 5.8]]),
-  events: [{ type: "slide", t: .65 }, { type: "click", t: 1.5 }],
-  setup({ screen, maps, aspect }) {
-    const image = maps.ui.image;
-    const w = 3.1 * Math.min(aspect, image.width / image.height) / Math.min(1, aspect);
-    const panel = screen(maps.ui, w);
-    return t => {
-      panel.position.y = -.35 * (1 - phase(t, 0, 1.5));
-    };
-  },
-});
-```
+### 高精几何辅助（`geo.*`）
 
-- `setup` 在字体和贴图就绪后运行一次。用 `mesh(geometry, material(color, metalness, roughness), parent)` 搭建层级，parent 默认 scene。环境灯箱提供反射，`lights.key` 打出主体亮边，`lights.rim` 勾轮廓。银边可从 .89、.23 起调，消光握柄提高粗糙度。用少量倒角接住高光。
-- `screen(map, width, edge, depth)` 保留原比例和 sRGB，发光面与金属边框分材质。先调边框反射与倾角，让阅读段正对相机。小字可推近到局部，避免拉伸或重绘原图。
-- `rail(keys, { smooth, continuous })` 每行依次是秒、方位角、仰角、距离、滚转角、目标 x/y/z，后三个目标值及滚转默认零，角度用度。距离按比例变化，默认在关键位减速停稳；长片或穿越式连续运镜传 `{ smooth: "catmull" }` 或 `{ continuous: true }` 启用 Catmull-Rom 连续样条避免中间停顿。正面为 +Z，Y 向上。
-- 返回的函数每次按 t 赋绝对值。`phase(t, a, b)` 平滑地从 0 到 1。令 `u = phase(t, 1, 2) - phase(t, 3, 3.6)`，各件按 `part.position.z = home + gap * u` 展开、停留、合拢。用同一个 u 带动反光，给各层保留厚度。逐帧累加会造成倒拖差异。
-- `events` 用秒，`sfxEvents` 可用 `OilVideo.sfx` 的 atFrame。让滑音跟随位移，咬合声贴合落位帧。用 `beatPlan` 和 `bgm` 安排配乐呼吸。拟音增益对齐根仓默认约定：纯拟音 `masterGain = .30`、带配乐或旁白 `mixedGain = .85`，显式传 `masterGain` 可固定两种模式。四倍慢放为静音检查片，回到原速听接点。
+- `geo.bevelBox(w, h, d, { radius, bevel, bevelSegments: 8, curveSegments: 24 })`：高分段倒角方体，倒角平滑接住柔光箱高光。
+- `geo.chamferCylinder(rTop, rBottom, height, { bevel, radialSegments: 144 })`：上下圆角/倒角精密圆柱，微距无折面。
+- `geo.ring({ outer, inner, depth, bevel, segments: 160 })`：CNC 倒角圆环。
+- `geo.lathe(profile, { segments: 160 })`、`geo.capsule(...)`、`geo.torus(...)`：高分段车削与曲面。
+
+---
+
+## ⑤ 物理镜头、景别、成片层与手法选择
+
+### 物理轨道 `rail(keys, opts)` 与一行微距 `macro(...)`
+
+`rail` 同时支持旧数组写法和更清晰的对象关键帧，新增物理光学参数与速度连续性：
+
+- `focalLength`（mm，默认 `37.5`；`28–35` 广角张力、`50` 标准、`85–120` 长焦压缩透视）
+- `focusDistance`（世界单位，默认跟焦 `distance`；显式指定可做前后景移焦 Rack Focus）
+- `aperture`（光圈 f 值，如 `1.8` 极浅散景、`4.0` 中等、`0` 关闭景深）
+- `through: true`（该关键帧不减速停稳，按 Hermite 切线平滑穿行）
+- `drift: 0.45`（`rail` 或 `mount` 选项，纯 `t` 确定性低频微动，消除 PPT 停滞感）
+- `macro(target, { t, yaw, pitch, distance, focalLength: 105, aperture: 1.8 })`：一行写出带长焦压缩和浅景深散景的贴脸微距关键帧。
+
+### 确定性后处理成片层（`finish`）
+
+`mount({ finish })` 默认开启零依赖 WebGL2 HDR 终端管线：4× MSAA HDR 渲染 → 物理深度 24-tap Vogel 散景景深 → 四分之一分辨率高光自然 Bloom → ACES/AgX 色调映射 + sRGB → 克制暗角 + 微色差 + 亮度加权确定性胶片颗粒 + 三角抖动去 8bit 色带。URL 附加 `?finish=off`（或 `finish: false`）可关闭后处理核对几何。全部通道按绝对时间 `t` 哈希，乱序采样逐字节一致。
+
+### 镜头意图 → 可选手法（禁止套固定模板）
+
+| 镜头意图 | 可选手法（每支片自由组合，不复用固定顺序） |
+| --- | --- |
+| 建立材质与体量 | ① 低机位 `35mm` 定场配无缝背景纸软阴影；② 暗场先亮一盏条形轮廓灯再推开主光；③ 抛光台面带倒影缓慢侧摇 |
+| 展示工艺细节 | ① 一行 `macro(...)` `105mm f/1.8` 沿倒角掠过；② 固定长焦微距，只旋转物体或扫过主光；③ 前景构件虚化遮挡，移焦到后方核心 |
+| 揭示内部结构 | ① 沿轴线错峰拆解并同步柔化 `stage.setContact`；② 透明 `opticalGlass` 外壳切入透视内部金属件；③ 绕柱状或环形剖面穿行（`through: true`） |
+| 英雄拍爆发 | ① 拆件高速咬合落位 + `lights.practical` 点亮 + 音乐 `drop`；② 相机过轴由背光切入正面受光；③ 移焦瞬间把核心材料拉锐 |
+| 自然收尾 | ① 部件归位后相机缓拉留负空间，唤醒 `spaceType` 空间大字；② 主光缓收只留轮廓光与地面 `surfaceText` 铭文；③ 微距定格在最终物理状态（静止 ≤ 1.2s） |
+
+---
+
+## ⑥ 竖屏 9:16 专用构图
+
+竖屏绝不是把横屏拉近裁掉两边。短边决定取景范围时，若把横排物体直接放进 9:16，上下会出现大片死空底。
+
+- 在 `setup` 中读取 `isPortrait`（`aspect < 0.85` 时为 `true`）：
+  - 多组件拆解或队列使用 `portraitLayout(items, { mode: "diagonal" | "vertical" | "depthStack", spanY, spanX, spanZ })`，自动在竖屏沿纵轴或对角线配合 Z 轴纵深堆叠，让主物充实占据竖屏高度（建议 `heroCoverage` 纵向占比 50%–75%）。
+  - 单一横长物体在竖屏适当抬高纵倾角或切入垂直主轴，并适度提高焦距或缩短 `distance`。
+  - 始终调用 `registerHero(hero)`，并在调试时检查 `window.heroCoverage(t)`（返回 `{ widthFrac, heightFrac, areaFrac, visible }`）。
+
+---
+
+## ⑦ 场景内 3D 文字与零遮挡标注
+
+3D 片默认**不用**贴在屏幕角落的 `hud` 工程标签，优先使用与空间融为一体的三种原语：
+
+- **`surfaceText(text, opts)`**：丝印、蚀刻、地面或背景墙文字。真实受影棚光与色调映射影响，可贴在 `ground()` 地面或产品壳体表面。
+- **`spaceType(text, { sub, ... })`**：悬浮在 3D 空间中的展示级大字，拥有真实深度、受光与景深虚化；通过 `title.setReveal(u)` 做字距收拢与上升入场。
+- **`callout({ label, sub, anchor, targetObject, localOffset, side: "auto" })`**：从 3D 锚点拉出精密细线与圆点，**自动读取 `registerHero` 的投影包围盒并把文字推到主体外侧空区**，杜绝遮挡主体。若因强制坐标或画面过满导致文字压住主体，引擎会在 `draw(t, issues)` 主动写入告警（`3d callout overlaps hero`），并可通过 `window.auditCallouts()` 核查。
+
+---
+
+## ⑧ 声音弧线、骨架与验收
+
+[starter.js](starter.js) 是 6 秒 4 景别纯实物骨架（定场 → `macro` 贴脸微距 → 英雄拆解扫光 → 落点空间大字），无任何平面屏控件。
+
+- `events` 与 `sfxEvents` 必须贴合物理动作帧（滑音跟机位速度峰、金属咬合帧落低频冲击、高光掠过配 `sheen`）。
+- `beatPlan` 用 `groove / breath / burst / hold` 排情绪弧线（英雄拍用 `burst` 与低频咬合落点重合，落点前留 0.3–0.6 秒 `breath` 抽空）。
+- 每次修改后必跑接触表（16:9 与 9:16）及 60fps 导出，并用原图直看金属柔光箱反射、高光肩部、地面阴影与微距细节：
 
 ```sh
-node scripts/render.mjs skills/oil-video-3d/examples/flux --sheet --strict --out /tmp/proof/flux/grid.jpg
-P=skills/oil-video-3d/examples/iris
+P=/tmp/piece
 node scripts/render.mjs "$P" --sheet --strict --out /tmp/proof/wide/grid.jpg
 node scripts/render.mjs "$P" --ratio 9:16 --sheet --strict --out /tmp/proof/tall/grid.jpg
-node scripts/render.mjs "$P" --range 5.25..7.95 --slow 4 --export --out /tmp/proof/detail/slow.mp4
 node scripts/render.mjs "$P" --export --fps 60 --strict --out /tmp/proof/main/final.mp4
 ```
 
-换成自己的项目时同步修改区间。检查每份 check.json、接触表、慢放中的遮挡和刻度闪烁，再用 ffprobe 核对帧率、音轨与时长。结束后关闭本次服务。
+验收须同时过工程底线（60fps、`check.json ok: true`、响度达标、乱序逐字节复现）与 `STUDIO_GRADE_PASS` 六维标尺（D1 海报帧、D2 景别节奏、D3 材质影棚光、D4 运动相机、D5 声音弧线、D6 原创性）。
+
+---
+
+## ⑨ 禁用清单（默认禁止，除非分镜给出充分理由）
+
+- **3D 主体是悬浮平面屏 / 后台仪表盘**（Red Line #9，一票否决）。
+- **HUD 或任何屏幕空间文字遮挡主物**（Red Line #9，一票否决）。
+- 用高频反照率黑白条纹模拟拉丝/振膜导致微距摩尔纹或低分段折面。
+- 物体悬在纯色虚空里没有任何地面、台面或接触阴影。
+- 章节编号眉标（如 `01 / 轴向架构`）、小字说明墙（焦内小于短边 2% 字高超过 60 字）。
+- 「点击按钮变色打勾」超过一次、进度条/加载网格当主体、居中品牌字干站超过 1.2 秒。
+- 复用内置示例 [IRIS](examples/iris/film.js) 或 [FLUX](examples/flux/film.js) 的镜头顺序与构图骨架。
+
+---
+
+## ⑩ 陌生题材演练（开工前自测）
+
+接到新题材时，先不要套示例。拿下面三个完全不同的题材练手——先写 6 个导演问题答案和镜头清单，对照禁用清单自查，再写代码：
+
+1. **一款冷杉玻璃瓶香水（`gallery-light` 或 `warm-atelier`）**：主角是厚壁 `opticalGlass` 瓶身 + `brushedMetal` 喷头 + 内部琥珀液柱。不要做商品详情卡。思考：前 1.5 秒用 `105mm f/1.8` 微距从玻璃棱角折射光斑切入，英雄拍用喷头下压释放细雾粒子并同步改变背光色温。
+2. **一个分布式存储引擎（`obsidian-studio`）**：不要画三块监控屏。把分片副本实体化为落在深色抛光台面上的六枚精密阳极铝磁芯模块；英雄拍一枚模块失电熄灭，其余五枚沿导轨重新啮合并点亮青色实用光。
+3. **一座木构声学音乐厅（`warm-atelier`）**：主角是车削与层叠的声学反射木肋雕塑。开场低机位仰拍层叠曲面，微距掠过木纹与黄铜接件，英雄拍声波涟漪以实体圆环掠过肋板，收尾落到地面铭文。
+
+---
+
+## 附录：降级原语（默认不用，仅用于承载真实硬件屏或局部素材）
+
+以下原语保留以兼容已有工程，**严禁将其作为 3D 片的主角容器**：
+
+- `canvasScreen({ width, pxW, pxH, edge, depth, glass, draw, palette })`：返回带阳极氧化工业背板与自发光色调映射校准屏面的硬件框（正面已接入 ACES/AgX 曝光校准，高光不过曝、暗部不发灰；`visible = false` 自动跳过重绘）。仅在硬件设备确实带有实体屏幕时作为机身局部构件使用。
+- `screen(map, width, edge, depth)`：贴真实本地 PNG 截图的硬件屏面（仅局部微距出镜或短定场）。
+- `hud(draw)`：正交屏幕层。默认禁用；若因特殊合规标注必须使用，须确保远离 `heroCoverage` 区域且不压主体。
+- `glassCard` / `pillarGroup` / `ringLayout` / `pedestal`：辅助几何排布原语；优先使用 `geo.*` + `materials.*` + `ground()` 构建原创工业实体。
