@@ -1,81 +1,148 @@
 # Oil Video
 
-用一份 JavaScript 时间轴编排产品动效、镜头和立体声拟音。主风格为 **Piko（默认 `#00C4FF`，`--style piko` 与 `cyan` / `whitebox` 兼容，支持 `--accent / --background / --ink / --darkSurface / --theme` 全片自由换色）**，双画幅演示见 [Oil UI 双画幅演示](examples/oil-ui-cyan/storyboard.md)。另有 9:16 的「水边 · 做一个线上画展」、16:9 的 14 秒循环片「Glyph · 字体试排台」和 20 秒原创短片「声纹工坊」。浏览器直接运行，无 npm 运行依赖，无需打包。
+[![Website](https://img.shields.io/badge/website-video.oiloil.org-00a8dd?style=flat-square)](https://video.oiloil.org) [![skills.sh](https://img.shields.io/badge/skills.sh-install-0b0e14?style=flat-square)](https://www.skills.sh/oil-oil/oil-video/oil-video) [![License: MIT](https://img.shields.io/badge/license-MIT-526071?style=flat-square)](LICENSE)
 
-风格子 Skill · [Aurora 深色极光](skills/oil-video-aurora/SKILL.md) 用 WebGL2 合成粒子与高光，共用分镜、审阅、慢放和音画导出。
+**让 AI 用代码做超有设计感的动画效果。** 基于确定性 JavaScript 时间轴与 WebGL2 / Canvas2D 引擎，以 **Piko** 为默认视觉风格，让 Claude Code、Cursor、Codex、Antigravity 等 Agent 直接写出可复现的 60 fps 产品片、交互演绎与立体声拟音视频——无 npm 运行依赖，无需打包。
 
-[Three.js 3D 产品片](skills/oil-video-3d/SKILL.md) 支持离线建模、真实截图贴屏和绝对时间运镜。用 `node scripts/init.mjs /tmp/lens --style 3d` 起片，或查看 [IRIS 镜组拆解](skills/oil-video-3d/examples/iris/storyboard.md)。
+**[访问官网 video.oiloil.org →](https://video.oiloil.org)** · **[快速安装](#快速安装)** · **[Piko 效果与工作流](#piko-效果与核心能力)** · **[常用命令](#常用命令)** · **[本地验证](#本地验证)**
 
-[Prism 光谱显影](skills/oil-video-prism/SKILL.md) 用玻璃输入框、显影和同位对照展示一句指令带来的变化。用 `node scripts/init.mjs /tmp/prism --style prism` 起步，参考[水岸暮色](skills/oil-video-prism/examples/dusk/storyboard.md)。
+<p align="center">
+  <a href="https://video.oiloil.org"><img src="./assets/readme/hero.webp" width="100%" alt="Oil Video · Piko：让 AI 用代码做超有设计感的动画效果，展示无底板场记板标志、1px 工程虚线与水湖蓝角点，以及三张真实 1080p 60fps Piko 动效截帧"></a>
+</p>
 
-## 快速验证
+---
 
-使用 Node 22.4+（建议 22.19+）、本机 Chrome、带 libx264 和 AAC 的 FFmpeg 与 ffprobe。macOS 自动使用标准安装位置，其他路径可设 CHROME_PATH。字体随系统变化，中文画面建议安装苹方或等宽度中文字体。
+## 快速安装
+
+### 1. 安装 Skill
+
+```bash
+npx skills add oil-oil/oil-video
+```
+
+或者把这句话直接发给支持安装 Skill 的 Agent：
+
+```text
+请帮我安装 oil-video：运行 npx skills add oil-oil/oil-video
+```
+
+<details>
+<summary>按宿主安装（Claude Code / Cursor / Codex / Antigravity）或手动安装</summary>
+
+- **安装到指定宿主**（加 `-g` 为全局安装，默认项目级）：
+  ```bash
+  npx skills add oil-oil/oil-video -a claude-code
+  npx skills add oil-oil/oil-video -a cursor
+  npx skills add oil-oil/oil-video -a codex
+  ```
+- **Antigravity / 任意兼容 `SKILL.md` 的 Agent**：克隆本仓库，将仓库目录链接或复制到对应宿主的 Skills 目录（例如 `~/.claude/skills/oil-video`、`.cursor/skills/oil-video` 或 `~/.gemini/config/skills/oil-video`）。
+
+</details>
+
+### 2. 发一条提示词开始做片
+
+- **软件 / AI 产品介绍片（默认 16:9 Piko 风格）：**
+  ```text
+  用 oil-video 给我的产品做一条 15 秒 16:9 的 Piko 风格介绍动画。先写分镜 storyboard.md 和素材清单给我确认，再生成代码并导出 60fps 成片。
+  ```
+- **竖屏功能演示（9:16 + 自定义品牌色）：**
+  ```text
+  用 oil-video 做一条 9:16 竖屏交互演示，把主高亮色换成 #5431BA，把这三张产品截图放进镜头里做拉帘对比。
+  ```
+- **配合字幕节奏对拍：**
+  ```text
+  用 oil-video 按这份 voice.srt 的时码生成 Piko 分镜草稿和审阅页，确认节奏后再合成动画和拟音。
+  ```
+
+---
+
+## Piko 效果与核心能力
+
+**Piko** 是 Oil Video 的默认风格：高明度纯白无影棚展台、贯穿画面的 `1px` 工程虚线与水湖蓝（`#00C4FF`）角点、轻阴影白窗与炭黑代码面交替、3D 弹簧微距运镜，并支持通过 `--accent`、`--background`、`--ink`、`--darkSurface` 与 `--theme` 全片自由换色。
+
+<p align="center">
+  <a href="https://video.oiloil.org"><img src="./assets/readme/piko-frames.webp" width="100%" alt="Piko 真实引擎直出四宫格：01 纯白无影棚与双色版画，02 真实产品截图与分屏对比，03 交互状态演进与连线解缠，04 代码高亮与工程虚线坐标"></a>
+</p>
+
+整条制作流程按真实短片管线拆成四步，每一步都能被 Agent 和人共同核对：
+
+1. **分镜先确认**：动笔写代码前先生成 `storyboard.md` 和离线单文件审阅页，把每拍文案、景别、转场锚点和素材缺口摆清楚，确认无误再进实现。
+2. **真实素材入片**：优先接入真实的品牌 Logo、产品界面截图或分层图（编号 `A01 / A02` 放进工程 `assets/`），不用简陋图形硬画复杂界面。
+3. **60 fps 代码运镜**：全部画面由纯函数 `draw(t)` 按绝对时间求值，支持任意帧跳转与复现；内置原生推滑转场、景深穿镜、命名槽位接力、双色版画、连线解缠与 24 列像素洗，浏览器直接打开即可 60 fps 预览。
+4. **拟音与逐帧自检**：导出时用 Node 合成并混音立体声物理拟音（可选叠加配乐或旁白自动闪避），同时输出 16 格接触表与 `check.json`，自动检查空白帧、JS 异常、元素越界、对比度、音画同步与循环接缝。
+
+> 完整导演手册、镜头语法与原语说明见 [SKILL.md](SKILL.md)。仓库内的双画幅 Piko 示例见 [examples/oil-ui-cyan/storyboard.md](examples/oil-ui-cyan/storyboard.md)。
+
+---
+
+## 常用命令
 
 ```sh
-# 旗舰的 WAV 保存在仓库外。首次准备允许联网时运行下一条 prepare。
-export OIL_VIDEO_SFX_CACHE=/tmp/oil-video-sfx-cache
-node scripts/sfx-prepare.mjs --pack essentials25 --cache "$OIL_VIDEO_SFX_CACHE"
+# 1. 初始化一个 16:9 Piko 工程（支持 --ratio 16:9 / 9:16 / 3:4 / 1:1，以及 --accent 换色）
+node scripts/init.mjs /tmp/my-shot --ratio 16:9 --accent '#00C4FF'
+
+# 2. 生成离线分镜审阅页，或启动本地热更新预览
+node scripts/review.mjs /tmp/my-shot --out /tmp/proof/review.html
+node scripts/serve.mjs /tmp/my-shot --watch --port 0
+
+# 3. 导出 16 格视觉接触表（附带 check.json 工程体检）
+node scripts/render.mjs /tmp/my-shot --sheet --out /tmp/proof/grid.jpg
+
+# 4. 针对单拍导出 4 倍慢放细看手感
+node scripts/render.mjs /tmp/my-shot --beat 02 --slow 4 --export --out /tmp/proof/slow.mp4
+
+# 5. 导出 60 fps 带声成片（中间产物与成片请放在仓库外）
+node scripts/render.mjs /tmp/my-shot --export --fps 60 --strict --out /tmp/proof/final.mp4
+```
+
+<details>
+<summary>可选：准备 CC0 离线拟音缓存、字幕导入与混音参数</summary>
+
+- **首次准备离线音效缓存**（放在仓库外，渲染时只读本地缓存）：
+  ```sh
+  export OIL_VIDEO_SFX_CACHE=/tmp/oil-video-sfx-cache
+  node scripts/sfx-prepare.mjs --pack essentials25 --cache "$OIL_VIDEO_SFX_CACHE"
+  ```
+- **按字幕起片**：`init.mjs` 支持 `--srt voice.srt` 自动对齐时码生成分镜草稿。
+- **混音与循环**：`render.mjs --export` 支持 `--audio voice.wav --duck` 旁白闪避、`--bgm <preset|path>` 叠配乐、`--poster [秒数]` 导出封面图、`--loop` 校验首尾循环。
+- **支持画幅**：`16:9`（1920×1080）、`9:16`（1080×1920）、`3:4`（1152×1536）、`1:1`（1080×1080）。
+
+</details>
+
+---
+
+## 目录结构
+
+| 路径 | 说明 |
+| --- | --- |
+| [`SKILL.md`](SKILL.md) | 主 Skill 指令与 Piko 导演手册（供 Agent 读取） |
+| `engine/` | 浏览器原生 IIFE 引擎（`OilVideo`），含运动曲线、时间轴、3D 物理相机、光标、舞台、原子镜头与成片后处理 |
+| `scripts/` | Node 22 ESM CLI 工具：工程初始化（`init.mjs`）、分镜审阅（`review.mjs`）、热更新预览（`serve.mjs`）、拟音混音（`sound.mjs` / `music.mjs`）与 Chrome + FFmpeg 导出（`render.mjs`） |
+| `examples/` | 原创示例工程，含 Piko 双画幅演示 `examples/oil-ui-cyan/` 及竖屏、循环片等示例 |
+| `templates/` | 中文分镜草稿模板 |
+| `skills/` | 同仓扩展风格子 Skill（共用分镜、审阅、慢放与音画导出管线） |
+| `tests/` | 基于 `node:test` 的单元测试与真实浏览器渲染、音画导出集成测试 |
+
+---
+
+## 本地验证
+
+运行环境需要 **Node.js 22.4+**（推荐 22.19+）、本机 **Chrome / Chromium**（非默认路径可设 `CHROME_PATH`），以及带 `libx264` 与 `AAC` 编码器的 **FFmpeg / ffprobe**。
+
+```sh
+# 运行全量测试（数学、时间轴、音频、真实浏览器渲染与短片导出）
 npm test
-node scripts/render.mjs examples/showcase-9x16 --sheet --ratio 9:16 --strict --loop --out /tmp/oil-product/grid.jpg
-node scripts/render.mjs examples/showcase-9x16 --export --ratio 9:16 --fps 60 --loop --poster 0.44 --strict --out /tmp/oil-product/booth.mp4
-node scripts/render.mjs examples/flagship --export --loop --poster --strict --out /tmp/oil-video-mvp/booth.mp4
-node scripts/render.mjs examples/demo-cyan --sheet --out /tmp/oil-video-mvp/demo-grid.jpg
-node scripts/render.mjs examples/demo-cyan --export --fps 60 --out /tmp/oil-video-mvp/demo-video.mp4
+
+# 渲染仓库内置的 Piko 示例接触表
+node scripts/render.mjs examples/oil-ui-cyan --sheet --ratio 16:9 --out /tmp/oil-video-check/grid.jpg
 ```
 
-## 制作新片
+开发约定与提交前检查清单见 [AGENTS.md](AGENTS.md)。
 
-```sh
-node scripts/init.mjs shot --ratio 16:9 --accent '#00C4FF'
-node scripts/render.mjs shot --sheet --out shot/grid.jpg
-node scripts/render.mjs shot --export --out shot/final.mp4
-```
+---
 
-默认 16:9 五拍工程。可加 `--srt file.srt` 导入字幕时码，改写动作后复核节奏。导出可用 `--audio voice.wav --duck` 混音、`--poster [秒数]` 输出 JPEG 与 WebP，`--loop` 检查画面循环并保留合成音尾，`--strict` 将警告计入失败。
+## 开源许可与致谢
 
-配乐默认关闭（软件微距演示优先纯干拟音留白）。可传 `--bgm whitebox-crisp`（脆脉冲）、`whitebox-minimal`（极简温润）、`clean-pluck`、`editorial-groove`、`kinetic-beat`、`aurora-pulse` 或本地音乐文件，用 `--bgm-gain -13` 微调。样片自带配乐时用 `--bgm none` 关闭。导出混音和真峰复测写入 check.json。
-
-双击 index.html 可静音预览，空格切换播放，拖动进度条定位。编辑 film.js 时参阅 [导演手册](SKILL.md)。页面公开 draw(t)、duration、assetsReady、beatPlan、scaleTrack(t)、loop 和 exportAudioPlan()。命令行合成并封装声音，单独试听可用 `node scripts/sound.mjs plan.json mix.wav`。
-
-## 分镜审阅与局部快渲
-
-`init.mjs` 会生成 `assets/` 和 `storyboard.md`，传入 `--srt` 时按字幕生成分镜草稿。也可以只写一份[中文分镜](templates/storyboard.md)，先审素材和节奏。A 编号用于入片素材，R 编号用于参考。在镜头正文中写出编号即可关联。缺图和时码问题会在审阅页中提示，不影响作品的独立渲染。
-
-```sh
-node scripts/review.mjs shot --out /tmp/oil-review/review.html
-node scripts/serve.mjs shot --watch --port 0
-node scripts/render.mjs examples/oil-ui-cyan --beat 04 --slow 4 --export --out /tmp/oil-review/slow.mp4
-node scripts/render.mjs shot --beat 02 --handles 0.2 --sample-fps 15 --strip --out /tmp/oil-review/strip.jpg
-node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 30 --out /tmp/oil-review/frames
-node scripts/render.mjs shot --range 1.4..4.0 --sample-fps 15 --compare ref.mp4 --ref-range 0..2.6 --out /tmp/oil-review/pair
-```
-
-离线 HTML 内嵌图片缩略图，适合单文件传阅。运行服务后打开终端显示的本机地址，可播放作品、逐帧查看和循环单镜。修改文件后自动刷新并保留镜号。只预览可信项目。
-
-`--slow 4 --export` 以 60 fps 取样并编码为 30 fps 静音慢放，时长变为四倍。可与 `--beat`、`--range` 或 `--sample-fps` 配合。快渲按主帧率将起止秒数四舍五入到帧，包含起帧，不含止帧。`--sample-fps` 从这些主帧中抽样。输出目录保存按主帧号命名的 PNG 和 `check.json`，指定 `.mp4` 则输出静音短片。对比目录包含上参考下作品的 `strip.jpg` 和左参考右作品的 `sbs.mp4`。快渲跳过全片审计和混音，交片时仍可单独执行完整的 `--export`。
-
-| 目录 | 职责 |
-| --- | --- |
-| engine/ | IIFE 挂载 OilVideo。motion、timeline、camera、cursors、stage 分别负责运动、事件、投影、光标与绘制 |
-| scripts/ | init 生成工程，chrome 启动隔离 CDP，sound 合成拟音，music 编排配乐与三轨混音，render 服务本地文件并流式编码 |
-| examples/oil-ui-cyan/ | 默认 Piko 风格双画幅演示（真实 Oil UI Logo 与 Orvo 三案、storyboard.md 与 film.js） |
-| examples/demo-cyan/ | HTML、film.js、七拍 SRT，共用仓库引擎 |
-| tests/ | node:test 覆盖数学、事件、音频、真实浏览器、故障退出和短片导出 |
-
-布局预览可加 `--sheet --fast-sheet`，仅绘制 16 格，跳过全片统计。自定义 `window.sheetTimes` 须恰好提供 16 个片内时间点。慢放和条带复用同一目录时，用 `--report /tmp/proof/01.json` 分别保存检查报告。所有带声导出都在 `audio.sync` 记录母带与 AAC 回解结果，配乐或旁白片满 3 秒后另看 `audio.encoded.deviationLU` 与 `normalization_type`。
-
-默认输出在当前目录。指定 --out 后，同目录写 grid.jpg、check.json，导出时另写 probe.json，临时 WAV 在完成后清理。文件名用 demo-grid.jpg 或 demo-video.mp4 时附属文件沿用 demo- 前缀。同名输出会覆盖。工程体检（空白帧、JS 异常、越界/重叠/对比度故障、音频削波/持续纯音/失步、循环接缝）发现错误返回 1；导出在原子替换前复核候选片的帧时间与解码音画，仍需配合 `--slow 4` 慢放与 1× 成片审看。仅渲染可信工程。
-
-| --ratio | 像素 |
-| --- | --- |
-| 3:4 | 1152×1536 |
-| 16:9 | 1920×1080 |
-| 9:16 | 1080×1920 |
-| 1:1 | 1080×1080 |
-
-固定设计尺寸的时间轴按比例居中。需要横版重排时用目标宽高初始化 timeline，按 draw 的 w、h 定位。WebGL2 不可用时自动降级为平面缩放、旋转和快门叠加，预览可用 ?flat 强制验证。
-
-## 开发约定
-
-使用浏览器原生 API 与 Node 内置模块，变更前后运行 npm test。按绝对时间求值，避免跨帧可变状态。引擎、光标路径、着色器、程序音效和乐谱独立编写。渲染只读取已校验的离线缓存，素材许可见 [LICENSE](assets/sfx-kit/LICENSE)。竖屏样片使用自有 Oil UI 画廊的标志和三幅画作，演示虚构的线上画展设计流程。首尾共用成品画面，操作时相机回正并保持锁定。更多约定见 [AGENTS.md](AGENTS.md)。
+- 代码采用 [MIT License](LICENSE) 开源。
+- 离线拟音包清单遵循 CC0 1.0，详见 [`assets/sfx-kit/LICENSE`](assets/sfx-kit/LICENSE)。
+- 内置示例素材与第三方库来源详见 [`SOURCES.md`](SOURCES.md)。

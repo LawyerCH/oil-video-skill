@@ -1,6 +1,6 @@
 # Aurora 来源与复用范围
 
-本地只读来源为 `/Users/linzhihuang/Desktop/project/oil-video-aurora`，提交 `043508085c5ec6aee0c397c6b0be3640551580f7`（0435080）。目标为 [skills/oil-video-aurora](skills/oil-video-aurora/)，基于 oil-video-v2 的 4d9f9d4。
+上游内部实验仓为 `oil-video-aurora`（提交 `043508085c5ec6aee0c397c6b0be3640551580f7`），整理归入 [skills/oil-video-aurora](skills/oil-video-aurora/)，归仓基线 `4d9f9d4`。
 
 | 来源 | 归仓处理 |
 | --- | --- |
@@ -25,7 +25,7 @@
 
 # Prism 来源与复用范围
 
-只读来源为本地 `/Users/linzhihuang/Desktop/project/oil-video-prism`，提交 `73b6d6b3cecd95cb479f10863e99584db1408019`。目标为 [skills/oil-video-prism](skills/oil-video-prism/)，归仓基线 `0f8c3d6`。
+上游内部实验仓为 `oil-video-prism`（提交 `73b6d6b3cecd95cb479f10863e99584db1408019`），整理归入 [skills/oil-video-prism](skills/oil-video-prism/)，归仓基线 `0f8c3d6`。
 
 | 来源 | 归仓处理 |
 | --- | --- |
