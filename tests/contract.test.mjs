@@ -114,11 +114,11 @@ test("canvas posters and non-closing loop", t => {
   render(short, ["--sheet", "--loop"], /loop MAD/);
 });
 
-test("five beat init passes strict sheet", t => {
+test("four beat studio init passes strict sheet", t => {
   const { render, source } = project(t);
   const report = render(source);
   assert.deepEqual(report.size, [1920, 1080]);
-  assert.deepEqual(report.art.beats.map(v => Math.round(v * 10)), [9, 28, 11, 32, 20]);
+  assert.deepEqual(report.art.beats.map(v => Math.round(v * 10)), [15, 15, 16, 14]);
   assert.deepEqual(report.art.fail, []);
   assert.deepEqual(report.warnings, []);
   const portrait = render(source, ["--sheet", "--strict", "--ratio", "9:16"]);

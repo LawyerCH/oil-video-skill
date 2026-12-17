@@ -1,4 +1,4 @@
-import { engineSource } from "./engines.mjs";
+import { engineSource, repo } from "./engines.mjs";
 import { renderRange } from "./range.mjs";
 import { resolveMusic, mixAudio, measureAudio } from "./music.mjs";
 import { audit, reviewNotes } from "./art.mjs";
@@ -50,6 +50,7 @@ const {
     out: { type: "string" },
     theme: { type: "string" },
     ratio: { type: "string" },
+    finish: { type: "string" },
     fps: { type: "string", default: "60" },
   },
 });
@@ -99,13 +100,20 @@ const root = await realpath(dir),
     () => false,
   );
 await mkdir(directory ? out : dirname(out), { recursive: true });
+const studioEngineFiles = new Set([
+  "engine/finish.js",
+  "engine/light.js",
+  "engine/type.js",
+  "engine/form.js",
+]);
 const server = createServer(async (req, res) => {
   try {
     const name = decodeURIComponent(
       new URL(req.url, "http://localhost").pathname,
     );
     if (req.method !== "GET") throw Error();
-    const source = !localEngine && engineSource(name.slice(1));
+    const rel = name.slice(1);
+    const source = !localEngine && (engineSource(rel) || (studioEngineFiles.has(rel) ? { root: repo, path: rel } : null));
     const base = source?.root ?? root;
     const p = await realpath(join(base, source?.path ?? (name === "/" ? "index.html" : name)));
     if (
@@ -130,9 +138,10 @@ const server = createServer(async (req, res) => {
   }
 });
 const errors = [],
-  report = { errors, warnings: [], fps, frames: [], loop: null, poster: null, art: null };
+  report = { errors, warnings: [], fps, frames: [], loop: null, poster: null, art: null, finish: null, studio: null };
 let browser, encoder, staging, candidate;
 const trace = [];
+const studioFrames = [];
 const started = performance.now();
 const json = (file, obj) =>
   writeFile(file, JSON.stringify(obj, null, 2) + "\n");
@@ -278,8 +287,174 @@ function capture(t, encode, endpoint) {
       mad = sum / (full.width * full.height * 3);
     }
   }
-  return { trace: window.collectTrace && !endpoint ? window.frameTrace : null, range, mad, warnings: [...issues], y: btoa(String.fromCharCode(...y)),
+  return { trace: window.collectTrace && !endpoint ? window.frameTrace : null, studio: !endpoint ? (window.frameStudio ?? null) : null, range, mad, warnings: [...issues], y: btoa(String.fromCharCode(...y)),
     zoom: window.scaleTrack(t), data: encode ? canvas.toDataURL("image/jpeg", .975).split(",")[1] : null };
+}
+function computeStudioGuard({ frames, scale, studioFrames, beatPlan = [], duration }) {
+  const n = frames.length;
+  const dt = n > 0 ? duration / n : 1 / 30;
+  const warnings = [];
+
+  // 1. Focus (hero registration ratio & screen proportion)
+  const heroSamples = studioFrames.filter(f => f?.hero);
+  const heroFrameRatio = studioFrames.length ? heroSamples.length / studioFrames.length : 0;
+  const heroAreas = heroSamples.map(f => f.hero.areaRatio).filter(v => Number.isFinite(v) && v > 0);
+  const peakAreaRatio = heroAreas.length ? Math.max(...heroAreas) : 0;
+  const minAreaRatio = heroAreas.length ? Math.min(...heroAreas) : 0;
+  const lowFocusFrames = heroAreas.filter(v => v < 0.06).length;
+  const unregisteredContainerFrames = studioFrames.filter(f => f?.unregisteredContainer).length;
+  if (studioFrames.length > 0 && heroFrameRatio < 0.5) {
+    warnings.push(`focus: hero registered on only ${(heroFrameRatio * 100).toFixed(1)}% of sampled frames`);
+  }
+  if (unregisteredContainerFrames > 0) {
+    warnings.push(`focus: container primitive drawn without registered hero on ${unregisteredContainerFrames} frames`);
+  }
+
+  // 2. Density (characters smaller than 2% of short side)
+  let maxSmallChars = 0, peakAt = 0, overLimitFrames = 0;
+  for (const f of studioFrames) {
+    if (!f) continue;
+    const count = f.smallChars ?? 0;
+    if (count > maxSmallChars) {
+      maxSmallChars = count;
+      peakAt = f.t ?? 0;
+    }
+    if (count > 60) overLimitFrames++;
+  }
+  if (maxSmallChars > 60) {
+    warnings.push(`density: ${maxSmallChars} small-text chars (<2% short side) at t=${peakAt.toFixed(2)}s exceeds 60`);
+  }
+
+  // 3. Scale range (max / min subject screen proportion across film)
+  let scaleRangeRatio = 1, maxShare = 0, minShare = 0, scaleSource = "foreground";
+  if (heroAreas.length >= 2) {
+    maxShare = peakAreaRatio;
+    minShare = Math.max(0.004, minAreaRatio);
+    scaleRangeRatio = maxShare / minShare;
+    scaleSource = "hero";
+  } else if (n >= 2) {
+    const first = frames[0];
+    const corners = [first[0], first[95], first.at(-96), first.at(-1)];
+    const bg = corners.sort((a, b) => corners.filter(x => x === b).length - corners.filter(x => x === a).length)[0];
+    const covs = frames.map(buf => {
+      let fg = 0;
+      for (let i = 0; i < buf.length; i++) if (Math.abs(buf[i] - bg) > 20) fg++;
+      return fg / buf.length;
+    }).filter(c => c > 0.005);
+    if (covs.length >= 2) {
+      maxShare = Math.max(...covs);
+      minShare = Math.min(...covs);
+      const zoomSpread = scale.length ? Math.max(...scale) / Math.max(0.01, Math.min(...scale)) : 1;
+      scaleRangeRatio = Math.max(maxShare / Math.max(0.005, minShare), zoomSpread * zoomSpread);
+    }
+  }
+  if (scaleRangeRatio < 4) {
+    warnings.push(`scaleRange: subject proportion spread ${scaleRangeRatio.toFixed(2)}x is below 4x`);
+  }
+
+  // 4. Stillness (contiguous near-identical frames > 0.8s)
+  const intervals = [];
+  let runStart = null, maxStill = 0;
+  for (let i = 1; i < n; i++) {
+    let diff = 0;
+    const prev = frames[i - 1], curr = frames[i];
+    for (let j = 0; j < curr.length; j++) diff += Math.abs(curr[j] - prev[j]);
+    const mad = diff / curr.length;
+    if (mad < 0.35) {
+      if (runStart == null) runStart = (i - 1) * dt;
+    } else if (runStart != null) {
+      const end = i * dt, dur = end - runStart;
+      maxStill = Math.max(maxStill, dur);
+      if (dur > 0.8) intervals.push({ start: +runStart.toFixed(3), end: +end.toFixed(3), duration: +dur.toFixed(3) });
+      runStart = null;
+    }
+  }
+  if (runStart != null) {
+    const end = n * dt, dur = end - runStart;
+    maxStill = Math.max(maxStill, dur);
+    if (dur > 0.8) intervals.push({ start: +runStart.toFixed(3), end: +end.toFixed(3), duration: +dur.toFixed(3) });
+  }
+  if (intervals.length > 0) {
+    warnings.push(`stillness: ${intervals.length} interval(s) exceed 0.8s (max ${maxStill.toFixed(2)}s)`);
+  }
+
+  // 5. Repeat (consecutive identical composition fingerprints across beats/shots)
+  const bp = Array.isArray(beatPlan) ? beatPlan : [];
+  const segCount = Math.min(4, Math.max(1, Math.round(duration / 1.5)));
+  const starts = bp.length >= 2
+    ? bp.map(b => b.t)
+    : Array.from({ length: segCount }, (_, i) => (i * duration) / segCount);
+  const fingerprints = starts.map((s, idx) => {
+    const mid = (s + (starts[idx + 1] ?? duration)) * 0.5;
+    const fi = Math.min(n - 1, Math.max(0, Math.round((mid / Math.max(0.001, duration)) * (n - 1))));
+    const sf = studioFrames[fi];
+    if (sf?.hero) {
+      const h = sf.hero;
+      return `${Math.round(h.cx * 2)}:${Math.round(h.cy * 2)}:${Math.round(Math.log2(Math.max(0.015, h.areaRatio) * 32))}`;
+    }
+    const buf = frames[fi];
+    if (!buf) return "empty";
+    const bg = buf[0];
+    let sx = 0, sy = 0, cnt = 0;
+    for (let i = 0; i < buf.length; i++) {
+      if (Math.abs(buf[i] - bg) <= 20) continue;
+      sx += i % 96;
+      sy += Math.floor(i / 96);
+      cnt++;
+    }
+    if (!cnt) return "empty";
+    const cx = sx / cnt / 96, cy = sy / cnt / 54, cov = cnt / buf.length;
+    return `${Math.round(cx * 2)}:${Math.round(cy * 2)}:${Math.round(Math.log2(Math.max(0.015, cov) * 32))}`;
+  });
+  let streak = 1, maxConsecutive = 1;
+  const repeatedBeats = [];
+  for (let i = 1; i < fingerprints.length; i++) {
+    if (fingerprints[i] === fingerprints[i - 1] && fingerprints[i] !== "empty") {
+      streak++;
+      if (streak >= 2) repeatedBeats.push(i);
+      maxConsecutive = Math.max(maxConsecutive, streak);
+    } else {
+      streak = 1;
+    }
+  }
+  if (maxConsecutive >= 3 || repeatedBeats.length >= 2) {
+    warnings.push(`repeat: composition fingerprint repeated across consecutive beats (${fingerprints.join(" -> ")})`);
+  }
+
+  return {
+    focus: {
+      heroFrames: heroSamples.length,
+      totalFrames: studioFrames.length,
+      heroFrameRatio: +heroFrameRatio.toFixed(4),
+      peakAreaRatio: +peakAreaRatio.toFixed(4),
+      minAreaRatio: +minAreaRatio.toFixed(4),
+      lowFocusFrames,
+      unregisteredContainerFrames,
+    },
+    density: {
+      maxSmallChars,
+      peakAt: +peakAt.toFixed(3),
+      overLimitFrames,
+      limit: 60,
+    },
+    scaleRange: {
+      ratio: +scaleRangeRatio.toFixed(3),
+      maxShare: +maxShare.toFixed(4),
+      minShare: +minShare.toFixed(4),
+      source: scaleSource,
+    },
+    stillness: {
+      maxDuration: +maxStill.toFixed(3),
+      threshold: 0.8,
+      intervals,
+    },
+    repeat: {
+      fingerprints,
+      maxConsecutive,
+      repeatedBeats,
+    },
+    warnings,
+  };
 }
 async function sample(evaluate, t, encode, endpoint = 0) {
   const result = await evaluate("capture(" + [t, encode, endpoint].join(",") + ")");
@@ -292,6 +467,7 @@ async function sample(evaluate, t, encode, endpoint = 0) {
     }
   } else {
     if (options.strict && result.trace) trace.push(result.trace);
+    studioFrames.push(result.studio ?? null);
     frames.push(Buffer.from(result.y, "base64"));
     if (!(result.zoom > 0) || !Number.isFinite(result.zoom)) throw Error("invalid scaleTrack at " + t);
     scale.push(result.zoom);
@@ -306,6 +482,7 @@ try {
   const params = new URLSearchParams({ render: "1", fps });
   if (options.theme) params.set("theme", options.theme);
   if (options.ratio) params.set("ratio", options.ratio);
+  if (options.finish) params.set("finish", options.finish);
   await browser.call("Page.navigate", {
     url: "http://127.0.0.1:" + server.address().port + "/?" + params,
   });
@@ -330,8 +507,8 @@ try {
 async function renderFull(evaluate) {
   const meta = await evaluate(`Promise.all([document.fonts.ready, window.assetsReady]).then(()=>{
  const canvas=document.querySelector('canvas')
- if (${!!fastSheet}) return {width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration}
- return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming?.(${fps}),width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
+ if (${!!fastSheet}) return {width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,finish:window.finishConfig??null}
+ return {bridgePlan:window.bridgePlan,camera:window.cameraTrack?.(${fps}),peakCuts:window.trackPeakCuts?.(${fps}),beatPlan:window.beatPlan,artWaiver:window.artWaiver,framing:window.auditFraming?.(${fps}),finish:window.finishConfig??null,width:canvas.width,height:canvas.height,renderer:canvas.dataset.renderer,duration:window.duration,plan:window.exportAudioPlan()}
  })`);
   const { width, height, duration: sourceDuration, plan } = meta;
   if (!fastSheet && sourceDuration !== plan.duration) errors.push("duration mismatch");
@@ -343,6 +520,7 @@ async function renderFull(evaluate) {
     size: [width, height],
     framing: meta.framing,
     renderer: meta.renderer,
+    finish: meta.finish ?? null,
     events: plan?.events?.length,
   });
   const sizes = options.ratio
@@ -452,6 +630,7 @@ async function renderFull(evaluate) {
   if (frames.length) {
     report.art = audit({ frames, scale, duration, family: plan.timbre === "aurora" ? "aurora" : "white", beatPlan: meta.beatPlan });
     for (const rule of report.art.fail) errors.push("art." + rule);
+    report.studio = computeStudioGuard({ frames, scale, studioFrames, beatPlan: meta.beatPlan, duration });
   }
 }
 

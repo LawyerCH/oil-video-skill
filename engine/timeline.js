@@ -47,7 +47,12 @@
       hidden = [],
       blurs = [],
       selections = new Map(),
+      subjects = new Map(),
+      shots = [],
+      cuts = [],
       events = [];
+    let driftCfg = null;
+    let hasFocal = false;
     const pan = (x) => .5 * (clamp(x / width) - .5);
     function sample(t) {
       let a = points[0];
@@ -163,23 +168,54 @@
       },
     };
     // Piecewise eased targets, measured from the neutral pose (log scale for zoom).
+    // Supports velocity-continuous "through" keyframes via cubic Hermite splines.
     let rig, table, gain;
     const hz = 240;
     function bakeCamera() {
       const { freq, damping, zetaBack, lookahead } = rig;
       const w = 2 * Math.PI * freq;
       const poses = Array.from({ length: Math.ceil(duration * hz) + 1 }, () => ({}));
-      const keys = [{ t: 0, to: start }, ...focuses];
-      for (const field in start) {
-        const values = keys.map(({ to }) => field === "zoom" ? Math.log(to.zoom) : to[field]);
+      const baseStart = hasFocal ? { ...start, focal: 50 } : start;
+      const keys = [{ t: 0, to: baseStart, through: false }, ...focuses];
+      for (const field in baseStart) {
+        const values = keys.map(({ to }) => {
+          const val = to[field] ?? baseStart[field];
+          return field === "zoom" ? Math.log(val) : val;
+        });
+        const tangents = keys.map((k, idx) => {
+          if (!k.through || idx === 0 || idx === keys.length - 1) return 0;
+          const dtPrev = k.t - keys[idx - 1].t;
+          const dtNext = keys[idx + 1].t - k.t;
+          if (!(dtPrev > 0 && dtNext > 0)) return 0;
+          const sPrev = (values[idx] - values[idx - 1]) / dtPrev;
+          const sNext = (values[idx + 1] - values[idx]) / dtNext;
+          if (sPrev * sNext <= 0) return 0.5 * (sPrev + sNext);
+          return (values[idx + 1] - values[idx - 1]) / (dtPrev + dtNext);
+        });
         const neutral = values[0];
         let x, v = 0, index = 0;
         for (const [i, pose] of poses.entries()) {
           const time = Math.max(0, i - .5) / hz + lookahead;
           while (keys[index + 1]?.t <= time) index++;
           const next = keys[index + 1];
-          const target = next ? lerp(values[index], values[index + 1],
-            smoothstep((time - keys[index].t) / (next.t - keys[index].t))) : values[index];
+          let target;
+          if (next) {
+            const span = next.t - keys[index].t;
+            const u = span > 0 ? clamp((time - keys[index].t) / span) : 1;
+            const m0 = tangents[index], m1 = tangents[index + 1];
+            if (!m0 && !m1) {
+              target = lerp(values[index], values[index + 1], smoothstep(u));
+            } else {
+              const u2 = u * u, u3 = u2 * u;
+              target =
+                (2 * u3 - 3 * u2 + 1) * values[index] +
+                (u3 - 2 * u2 + u) * span * m0 +
+                (-2 * u3 + 3 * u2) * values[index + 1] +
+                (u3 - u2) * span * m1;
+            }
+          } else {
+            target = values[index];
+          }
           if (!i) x = target;
           const returning = (target - x) * (x - neutral) < 0;
           const friction = 2 * w * (returning ? zetaBack : damping);
@@ -190,19 +226,50 @@
       }
       return poses;
     }
+    function applyDrift(p, t) {
+      if (!driftCfg) return p;
+      const fn = OilVideo.cameraDrift;
+      const d = fn ? fn(t, { ...driftCfg, duration, loop: tl.loop }) : (() => {
+        const amp = driftCfg.amp ?? 1;
+        const env = tl.loop ? smoothstep(t / Math.min(0.6, duration * 0.25)) *
+          smoothstep((duration - t) / Math.min(0.6, duration * 0.25)) : 1;
+        const a = amp * env;
+        const f = driftCfg.freq ?? 1;
+        const w = (f1, f2, f3, p1, p2, p3) =>
+          0.52 * Math.sin(2 * Math.PI * f1 * f * t + p1) +
+          0.31 * Math.sin(2 * Math.PI * f2 * f * t + p2) +
+          0.17 * Math.sin(2 * Math.PI * f3 * f * t + p3);
+        return {
+          x: a * (driftCfg.x ?? 4.2) * w(0.17, 0.31, 0.53, 0.4, 1.9, 3.7),
+          y: a * (driftCfg.y ?? 3.1) * w(0.19, 0.37, 0.61, 1.1, 2.8, 4.9),
+          zoom: a * (driftCfg.zoom ?? 0.007) * w(0.13, 0.29, 0.47, 2.2, 0.7, 5.1),
+          yaw: a * (driftCfg.yaw ?? 0.55) * w(0.15, 0.33, 0.57, 0.9, 3.3, 1.5),
+          pitch: a * (driftCfg.pitch ?? 0.38) * w(0.18, 0.35, 0.59, 2.7, 1.2, 4.2),
+          roll: a * (driftCfg.roll ?? 0.22) * w(0.14, 0.27, 0.49, 1.6, 4.1, 0.3),
+        };
+      })();
+      p.x += d.x;
+      p.y += d.y;
+      p.zoom *= Math.exp(d.zoom);
+      p.yaw += d.yaw;
+      p.pitch += d.pitch;
+      p.roll += d.roll;
+      return p;
+    }
     function follow(t) {
       table ??= bakeCamera();
       const frame = clamp(t / duration) * duration * hz;
       const i = Math.floor(frame), p = {};
       const a = table[i], b = table[i + 1] ?? a;
-      for (const key in start) p[key] = lerp(a[key], b[key], frame - i);
+      const fields = hasFocal ? { ...start, focal: 50 } : start;
+      for (const key in fields) p[key] = lerp(a[key], b[key], frame - i);
       p.zoom = Math.exp(p.zoom);
       for (const click of clicks) {
         const age = Math.round((t - click.t) * 1e12) / 1e12;
         if (age > 0 && age < .45)
           p.zoom *= 1 - rig.recoil * Math.sin(27 * age) * Math.exp(-10 * age);
       }
-      return p;
+      return applyDrift(p, t);
     }
     function autoAir(type, t, pan = 0) {
       if (!events.some(e => ["glide", "sheet", "slide"].includes(e.type) && Math.abs(e.t - t) < .25))
@@ -210,14 +277,211 @@
     }
     const tl = {
       springCamera({ freq = 3.85, damping = .84, response = .76, zetaBack = response, lookahead = .069,
-        recoil = .028, depthBlur = 1.6 } = {}) {
+        recoil = .028, depthBlur = 1.6, drift = 0 } = {}) {
         if (![freq, damping, response, zetaBack, lookahead, recoil, depthBlur].every(Number.isFinite) ||
             freq <= 0 || freq > 15 || damping <= 0 || damping > 2 || zetaBack <= 0 || zetaBack > 2 ||
             lookahead < 0 || recoil < 0 || recoil >= 1 || depthBlur < 0)
           throw RangeError("invalid spring camera");
         rig = { freq, damping, zetaBack, lookahead, recoil };
         tl.depthBlur = depthBlur;
+        if (drift) tl.cameraDrift(drift === true ? { amp: 1 } : typeof drift === "number" ? { amp: drift } : drift);
         table = null;
+        return tl;
+      },
+      cameraDrift(opts = { amp: 1 }) {
+        if (opts === false || opts === 0) {
+          driftCfg = null;
+          return tl;
+        }
+        const cfg = typeof opts === "number" ? { amp: opts } : { amp: 1, ...opts };
+        if (!Number.isFinite(cfg.amp) || cfg.amp < 0) throw RangeError("invalid cameraDrift");
+        driftCfg = cfg.amp === 0 ? null : cfg;
+        return tl;
+      },
+      shots,
+      cuts,
+      subject(key, boxOrFn) {
+        if (!key || (typeof boxOrFn !== "function" &&
+            (!boxOrFn || ![boxOrFn.x, boxOrFn.y, boxOrFn.w, boxOrFn.h].every(Number.isFinite) ||
+              !(boxOrFn.w > 0 && boxOrFn.h > 0))))
+          throw RangeError("invalid subject bounds: " + key);
+        subjects.set(key, boxOrFn);
+        return tl;
+      },
+      shot(t, {
+        size = "medium",
+        subject,
+        angle = "level",
+        move = "push",
+        end,
+        duration: span,
+        focal,
+        through = false,
+        drift,
+        moveAmount,
+        sound = false,
+        key,
+      } = {}) {
+        checkTime(t, true);
+        const SIZES = {
+          establishing: 0.22,
+          wide: 0.34,
+          medium: 0.5,
+          close: 0.74,
+          macro: 1.28,
+        };
+        const ANGLES = {
+          level: { yaw: 0, pitch: 0, roll: 0 },
+          left: { yaw: -10, pitch: 4, roll: -2.4 },
+          right: { yaw: 10, pitch: 4, roll: 2.4 },
+          heroLeft: { yaw: -12, pitch: 5, roll: -3 },
+          heroRight: { yaw: 12, pitch: 5, roll: 3 },
+          high: { yaw: 0, pitch: 11, roll: 0 },
+          low: { yaw: 0, pitch: -9, roll: 0 },
+          dutch: { yaw: -6, pitch: 3, roll: -5.5 },
+        };
+        const MOVES = ["push", "pull", "arc", "crane", "whip", "lock"];
+        if (!Object.hasOwn(SIZES, size)) throw RangeError("invalid shot size: " + size);
+        if (!MOVES.includes(move)) throw RangeError("invalid shot move: " + move);
+        const anglePose = typeof angle === "string" ? ANGLES[angle] : angle;
+        if (!anglePose || ![anglePose.yaw, anglePose.pitch, anglePose.roll].every(Number.isFinite))
+          throw RangeError("invalid shot angle");
+        const resolveBox = time => {
+          if (!subject) return { x: width * 0.2, y: height * 0.2, w: width * 0.6, h: height * 0.6 };
+          if (typeof subject === "string") {
+            const entry = subjects.get(subject);
+            if (!entry) throw RangeError("unknown shot subject: " + subject);
+            return typeof entry === "function" ? entry(time) : entry;
+          }
+          return typeof subject === "function" ? subject(time) : subject;
+        };
+        const rect = resolveBox(t);
+        if (!rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) || !(rect.w > 0 && rect.h > 0))
+          throw RangeError("invalid resolved shot subject");
+        const cx = rect.x + rect.w * 0.5;
+        const cy = rect.y + rect.h * 0.5;
+        const fill = SIZES[size];
+        const rawZoom = size === "establishing"
+          ? Math.min(1.04, Math.max(0.86, Math.min((width * 0.84) / rect.w, (height * 0.84) / rect.h, 1)))
+          : Math.min(4.2, Math.max(0.75, Math.min((width * fill) / rect.w, (height * fill) / rect.h)));
+        const shotEnd = end ?? (span != null ? Math.min(duration, t + span) : null);
+        if (shotEnd != null) checkTime(shotEnd, true);
+        if (!rig) tl.springCamera({ drift: drift === false ? 0 : move === "lock" ? 0.25 : 0.65 });
+        else if (drift !== undefined) tl.cameraDrift(drift === true ? { amp: 0.65 } : drift);
+        else if (!driftCfg && move !== "lock") tl.cameraDrift({ amp: 0.65 });
+        const amt = Number.isFinite(moveAmount) ? moveAmount : 1;
+        const entryPose = {
+          x: cx,
+          y: cy,
+          zoom: rawZoom,
+          yaw: anglePose.yaw,
+          pitch: anglePose.pitch,
+          roll: anglePose.roll,
+          ...(focal != null ? { focal } : {}),
+        };
+        if (move === "arc") {
+          entryPose.yaw -= 5.5 * amt;
+          entryPose.roll -= 1.4 * amt;
+        } else if (move === "crane") {
+          entryPose.y += rect.h * 0.08 * amt;
+          entryPose.pitch += 3.5 * amt;
+        }
+        tl.focus(t, entryPose, { sound, through: through || move === "whip" });
+        if (shotEnd != null && shotEnd > t + 0.04) {
+          const endRect = resolveBox(shotEnd);
+          const exitPose = {
+            x: endRect.x + endRect.w * 0.5,
+            y: endRect.y + endRect.h * 0.5,
+            zoom: rawZoom,
+            yaw: anglePose.yaw,
+            pitch: anglePose.pitch,
+            roll: anglePose.roll,
+            ...(focal != null ? { focal } : {}),
+          };
+          if (move === "push") exitPose.zoom = rawZoom * (1 + 0.11 * amt);
+          else if (move === "pull") exitPose.zoom = rawZoom * Math.max(0.65, 1 - 0.11 * amt);
+          else if (move === "arc") {
+            exitPose.yaw = anglePose.yaw + 5.5 * amt;
+            exitPose.roll = anglePose.roll + 1.4 * amt;
+          } else if (move === "crane") {
+            exitPose.y -= endRect.h * 0.08 * amt;
+            exitPose.pitch = anglePose.pitch - 3.5 * amt;
+          } else if (move === "whip") {
+            exitPose.zoom = rawZoom * (1 + 0.16 * amt);
+            exitPose.yaw = anglePose.yaw + 7 * amt;
+          }
+          tl.focus(shotEnd, exitPose, { sound: false, through: move === "whip" });
+        }
+        shots.push({
+          t,
+          end: shotEnd,
+          size,
+          move,
+          subject: typeof subject === "string" ? subject : key ?? null,
+          zoom: rawZoom,
+          focal: focal ?? 50,
+        });
+        return tl;
+      },
+      cut(t, {
+        match = "position",
+        from,
+        to,
+        color,
+        direction,
+        sound = false,
+      } = {}) {
+        checkTime(t);
+        if (!["position", "scale", "motion", "color"].includes(match))
+          throw RangeError("invalid match cut type: " + match);
+        const resolveRect = s => {
+          if (!s) return null;
+          if (typeof s === "string") {
+            const entry = subjects.get(s);
+            return typeof entry === "function" ? entry(t) : entry ?? null;
+          }
+          return typeof s === "function" ? s(t) : s;
+        };
+        const outRect = resolveRect(from), inRect = resolveRect(to);
+        const record = { t, match, color: color ?? null, direction: direction ?? null, aligned: null };
+        if (outRect && inRect) {
+          const outPose = tl.camera(Math.max(0, t - 1 / 120));
+          const outCenter = { x: outRect.x + outRect.w * 0.5, y: outRect.y + outRect.h * 0.5 };
+          const inCenter = { x: inRect.x + inRect.w * 0.5, y: inRect.y + inRect.h * 0.5 };
+          if (match === "position") {
+            const screenOut = OilVideo.project(outCenter, outPose, width, height);
+            const dx = (screenOut.x - width * 0.5) / outPose.zoom;
+            const dy = (screenOut.y - height * 0.5) / outPose.zoom;
+            record.aligned = { x: inCenter.x - dx, y: inCenter.y - dy, zoom: outPose.zoom };
+          } else if (match === "scale") {
+            const outSpan = Math.hypot(outRect.w, outRect.h);
+            const inSpan = Math.hypot(inRect.w, inRect.h);
+            const matchedZoom = Math.min(4.2, Math.max(0.5, outPose.zoom * (outSpan / Math.max(1, inSpan))));
+            record.aligned = { x: inCenter.x, y: inCenter.y, zoom: matchedZoom };
+          } else if (match === "motion") {
+            const prevPose = tl.camera(Math.max(0, t - 1 / 30));
+            record.aligned = {
+              vx: (outPose.x - prevPose.x) * 30,
+              vy: (outPose.y - prevPose.y) * 30,
+              vZoom: Math.log(outPose.zoom / Math.max(0.01, prevPose.zoom)) * 30,
+            };
+          }
+        }
+        const fromAnchor = typeof from === "string" && from ? from : "shot/" + cuts.length;
+        const toAnchor = typeof to === "string" && to ? to : "shot/" + (cuts.length + 1);
+        tl.bridge({
+          id: "cut/" + (cuts.length + 1),
+          kind: "cut",
+          atFrame: Math.max(1, Math.round(t * 60)),
+          _cutAt: t,
+          fromAnchor,
+          toAnchor,
+          intent: "match-" + match,
+          match,
+          shutterIsolation: true,
+        });
+        if (sound) autoAir("sheet", t);
+        cuts.push(record);
         return tl;
       },
       duration,
@@ -392,17 +656,24 @@
         }
         return tl;
       },
-      focus(t, target, { sound = true } = {}) {
+      focus(t, target, { sound = true, through = false } = {}) {
         checkTime(t, true);
-        for (const [k, v] of Object.entries(target))
+        for (const [k, v] of Object.entries(target)) {
+          if (k === "focal") {
+            if (!Number.isFinite(v) || v < 12 || v > 200)
+              throw RangeError("invalid focus field: focal");
+            hasFocal = true;
+            continue;
+          }
           if (!Object.hasOwn(start, k) || !Number.isFinite(v))
             throw RangeError("invalid focus field: " + k);
-        const prev = focuses.at(-1)?.to ?? start,
+        }
+        const prev = focuses.at(-1)?.to ?? (hasFocal ? { ...start, focal: 50 } : start),
           to = { ...prev, ...target };
         if (t < (focuses.at(-1)?.t ?? 0) || !(to.zoom > 0))
           throw RangeError("focus order or zoom");
         table = null;
-        focuses.push({ t, prev, to });
+        focuses.push({ t, prev, to, through: !!through });
         if (
           sound && t > 0 && t < duration &&
           (Math.hypot(to.x - prev.x, to.y - prev.y) > width * 0.11 ||

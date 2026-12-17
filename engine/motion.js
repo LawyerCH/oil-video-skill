@@ -182,7 +182,8 @@
     const roll = camera.roll * rad;
     const a = x * Math.cos(yaw), b = y * Math.cos(pitch) + x * Math.sin(yaw) * Math.sin(pitch);
     const z = y * Math.sin(pitch) - x * Math.sin(yaw) * Math.cos(pitch);
-    const k = 1 / (1 + z / (1.38 * Math.max(width, height)));
+    const focal = Number.isFinite(camera.focal) && camera.focal > 0 ? camera.focal : 50;
+    const k = 1 / (1 + z / ((focal / 50) * 1.38 * Math.max(width, height)));
     return { x: width / 2 + k * (a * Math.cos(roll) - b * Math.sin(roll)),
       y: height / 2 + k * (b * Math.cos(roll) + a * Math.sin(roll)) };
   }

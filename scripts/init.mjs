@@ -37,6 +37,8 @@ const dir = resolve(target);
 const seconds = (s) =>
   s.split(":").reduce((a, b) => a * 60 + Number(b.replace(",", ".")), 0);
 const glass = style === "prism";
+const dark = style === "aurora";
+const depth = style === "3d";
 const cues = srt
   ? (await readFile(srt, "utf8"))
       .trim()
@@ -55,20 +57,28 @@ const cues = srt
       { start: 0, end: 1.5, label: "选一张原图" },
       { start: 1.5, end: 4, label: "保留暮色，画成油画" },
       { start: 4, end: 6, label: "对照原景" },
-    ] : [
+    ] : dark || depth ? [
       { start: 0, end: .9, label: "录制" },
       { start: .9, end: 3.7, label: "正在录制" },
       { start: 3.7, end: 4.8, label: "停止" },
       { start: 4.8, end: 8, label: "回放" },
       { start: 8, end: 10, label: "已保存" },
+    ] : [
+      { start: 0, end: 1.5, label: "构造生长" },
+      { start: 1.5, end: 3.0, label: "0.01 mm" },
+      { start: 3.0, end: 4.6, label: "精确成型" },
+      { start: 4.6, end: 6.0, label: "落定成帧" },
     ];
 await mkdir(dir, { recursive: true });
 if ((await readdir(dir)).length) throw Error("target must be empty");
-const dark = style === "aurora";
-const depth = style === "3d";
 if (depth) await cp(join(three, "engine/THREE-LICENSE.txt"), join(dir, "engine/THREE-LICENSE.txt"));
 const child = depth ? three : glass ? prism : dark ? aurora : null;
-const modules = depth ? ["stage", "sfx-events", ...spatial] : glass ? [...canvas, "prism"] : dark ? [...shared, ...optics] : cyan;
+const studioCyan = [
+  ...shared, "trace", "studio", "finish", "light", "type", "form",
+  "timeline", "camera", "cursors", "stage",
+  "fit", "orbit", "device", "deck", "stepped", "ornaments",
+];
+const modules = depth ? ["stage", "sfx-events", ...spatial] : glass ? [...canvas, "prism"] : dark ? [...shared, ...optics] : studioCyan;
 for (const key of modules) {
   const base = depth && spatial.includes(key) ? three : key === "prism" ? prism : dark && optics.includes(key) ? aurora : repo;
   await cp(join(base, "engine", key + ".js"), join(dir, "engine", key + ".js"));
@@ -135,100 +145,152 @@ ${stylePreamble}${await readFile(join(child, "starter.js"), "utf8")}` : `const c
 const ratio = new URLSearchParams(location.search).get("ratio") || "${ratio}"
 const [w, h] = OilVideo.ratios[ratio]
 const tl = OilVideo.timeline(Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60, w, h)
-const { ease, velocityCurve, lerp, continuity } = OilVideo
-tl.loop = tl.duration >= 2
-tl.springCamera()
+const { ease, clamp, smoothstep, lerp } = OilVideo
 const d = Math.min(w, h)
+tl.loop = tl.duration >= 2
+tl.springCamera({ freq: 3.9, damping: .84, depthBlur: 1.5, drift: .55 })
 
-// 首拍 0.9 秒，按下录制。切到全景再放大波形。
-const shots = [
-  [.35, .53, 1.68, -8],
-  [.57, .50, 1.37, 5],
-  [.65, .48, 1.78, 10],
-  [.48, .55, 1.04, -6],
-  [.5, .5, 1, 0],
+// 6 秒 4 景别无控件水湖蓝骨架：定场（制图生长）→ 微距（精度刻度）→ 英雄大字（单次满屏蓝）→ 动作落点。
+const shotSpecs = [
+  { size: "establishing", angle: "level", move: "push", focal: 35,
+    box: { x: w * .22, y: h * .24, w: w * .56, h: h * .52 } },
+  { size: "macro", angle: "left", move: "arc", focal: 85,
+    box: { x: w * .34, y: h * .34, w: w * .32, h: h * .32 } },
+  { size: "close", angle: "level", move: "push", focal: 50,
+    box: { x: w * .18, y: h * .28, w: w * .64, h: h * .44 } },
+  { size: "medium", angle: "right", move: "pull", focal: 50,
+    box: { x: w * .24, y: h * .28, w: w * .52, h: h * .44 } },
 ]
-tl.scene(0, "recorder", { kind: "burst" })
+tl.scene(0, "studio", { kind: "breath" })
 for (const [i, cue] of cues.entries()) {
-  const t = i ? cue.start : 0
-  const [x, y, zoom, yaw] = shots[i % shots.length]
-  if (i) tl.bridge("cue/" + i, t, { key: "recorder", pre: 12, post: 12 })
-  // 相邻目标连续插值。阅读时微推，跨镜运动集中在文案交接前后。
+  const start = i ? cue.start : 0
   const next = cues[i + 1]?.start ?? tl.duration
-  const arrival = t + (i ? Math.min(.18, (next - t) * .25) : 0)
-  tl.focus(arrival, { x: w * x, y: h * y, zoom, yaw, pitch: -.72 * yaw, roll: .38 * yaw })
-  const depart = next - (i + 1 === cues.length && tl.loop ? .8 : .29)
-  if (depart > arrival + .24)
-    tl.focus(depart, { zoom: zoom * 1.018, yaw: yaw * .91 }, { sound: false })
-  tl.beat(t, i === 4 ? "hold" : i % 2 ? "breath" : "burst")
-  if (cue.end - cue.start >= .5) {
-    const contact = { x: w * x + d * .07, y: h * y + d * .04 }
-    if (!i) tl.cursor([{ t: 0, ...contact }])
-    tl.click(t + .32, contact.x, contact.y)
-  }
-  else tl.sound("tone", cue.start)
+  const spec = shotSpecs[i % shotSpecs.length]
+  const shotKey = "shot/" + i
+  tl.subject(shotKey, spec.box)
+  if (i) tl.cut(start, { match: i === 2 ? "color" : "scale", from: "shot/" + (i - 1), to: shotKey, sound: true })
+  const end = i + 1 === cues.length && tl.loop ? Math.max(start + .05, tl.duration - .45) : next
+  tl.shot(start, {
+    end,
+    size: spec.size,
+    subject: shotKey,
+    angle: spec.angle,
+    move: spec.move,
+    focal: spec.focal,
+    drift: .55,
+    sound: false,
+  })
+  const kind = i === 2 ? "burst" : i === 3 ? "hold" : "breath"
+  tl.beat(start, kind, i === 2 ? start + .08 : undefined)
+  if (i === 2) tl.sound("bump", start + .04).sound("tone", start + .06, { freqs: [330, 494, 659], interval: .07 })
+  else tl.sound("tone", start, { freq: [440, 554, 659, 494][i % 4], gain: .65 })
+}
+if (tl.loop) {
+  tl.focus(tl.duration, { x: w * .5, y: h * .5, zoom: 1, yaw: 0, pitch: 0, roll: 0, focal: 35 }, { sound: false })
+  tl.bridge("loop", tl.duration - .35, { key: "studio", pre: 18, post: 18 })
 }
 
-if (tl.loop) {
-  tl.cursor([{ t: tl.duration - .08, x: w * shots[0][0] + d * .07, y: h * shots[0][1] + d * .04 }])
-  tl.bridge("loop", tl.duration - .4, { key: "recorder", pre: 22, post: 22 })
-}
-function layout(i) {
-  const { label } = cues[i]
-  const [x, y] = shots[i % shots.length]
-  const size = Math.min(d * .076, w * .42 / [...label].length)
-  return { x: w * x, y: h * y, size, width: Math.max(w * .26, size * [...label].length + d * .12),
-    split: [.38, .82, 1.38, .72, .18][i % 5] }
+function layout(index) {
+  const { label } = cues[index]
+  const len = Math.max(1, [...label].length)
+  const size = Math.min(d * .095, (w * .74) / len)
+  return { x: w * .5, y: h * .5, size }
 }
 
 OilVideo.mount({
   tl, ratio, accent: "${accent}",
   ...${JSON.stringify({ ink, background, darkSurface, onAccent })},
+  light: { dir: [-0.46, -0.78, 0.92], softness: 0.45 },
+  finish: { grain: 0.014, halation: 0.07, vignette: 0.02, aberration: 0.3, look: "cyan" },
   draw(s, t, state, ctx, w, h) {
-    let i = 0, next = 0, mix = 0
-    for (let j = 1; j < cues.length; j++) {
-      const span = Math.min(.28, (cues[j].start - cues[j-1].start) * .38, (cues[j].end - cues[j].start) * .38)
-      const start = cues[j].start - span
-      if (t < start) break
-      i = j - 1
-      next = j
-      mix = velocityCurve((t - start) / (2 * span))
+    let index = 0
+    for (let j = 1; j < cues.length; j++) if (t >= cues[j].start) index = j
+    const cue = cues[index]
+    const span = Math.max(1 / 60, cue.end - cue.start)
+    const u = clamp((t - cue.start) / span)
+    const mode = index % 4
+    const size = layout(index).size
+    const cx = w * .5, cy = h * .5
+
+    if (mode === 2) {
+      // 英雄拍：全片唯一一次大面积水湖蓝爆发 + 展示级大字。
+      s.box(-w * .5, -h * .5, w * 2, h * 2, s.accent, 0, { bleed: true })
+      s.form.dotField({ x: w * .08, y: h * .14, w: w * .84, h: h * .72 }, t, {
+        cols: 18, rows: 9, seed: 23, mode: "radial", progress: smoothstep(u * 2.2),
+        color: s.onAccent, accent: s.white, radius: 2.6,
+      })
+      s.type({
+        text: cue.label, tier: "display", x: cx, y: cy, u: smoothstep(u * 1.6),
+        size: Math.min(d * .22, (w * .8) / Math.max(2, [...cue.label].length)),
+        color: s.onAccent, align: "center", font: "swiss", mode: "rise", hero: true, key: "hero/title",
+      })
+      return
     }
-    if (tl.loop && t >= tl.duration - .8) {
-      i = cues.length - 1
-      next = 0
-      mix = velocityCurve((t - tl.duration + .8) / .72)
-    }
-    const a = layout(i), b = layout(next)
-    const cx = lerp(a.x, b.x, mix), cy = lerp(a.y, b.y, mix)
-    const width = Math.exp(lerp(Math.log(a.width), Math.log(b.width), mix))
-    const sway = Math.sin(2 * Math.PI * t / 1.44) * ease.smooth(t / .5) * ease.smooth((tl.duration - t) / .6)
-    const split = lerp(a.split, b.split, mix) + .035 * sway
-    s.box(w * (split - .84), -h, .84 * w, 3 * h, s.ink, 0, { bleed: true, key: "split" })
-    s.box(cx - width / 2, cy - d * .098, width, d * .196, s.accent, d * .098,
-      { material: true, key: "recorder", role: "button" })
-    s.guide("recorder", { style: "draft" })
-    function caption(index, alpha, offset) {
-      if (alpha <= 0) return
-      const { label } = cues[index]
-      const size = layout(index).size
+
+    s.backdrop({ base: s.white, intensity: .95 })
+
+    if (mode === 0) {
+      // 镜 1 · 定场：工程制图构造线生长 + 受光物理表面显形。
+      const rect = { x: w * .22, y: h * .24, w: w * .56, h: h * .52 }
+      s.form.morphGrid({ x: w * .08, y: h * .12, w: w * .84, h: h * .76 }, t, {
+        cols: 12, rows: 7, seed: 11, amplitude: 18, progress: .28 + .72 * smoothstep(u * 1.4),
+      })
+      s.blueprint(rect, .18 + .82 * u, {
+        key: "hero/blueprint", hero: true, unit: "mm", material: "paper", elevation: 1.2, radius: 18,
+        paint(ui, r, bodyU) {
+          const pA = ui.form.shapePoints("diamond", { x: r.x + r.w * .25, y: r.y + r.h * .16, w: r.w * .5, h: r.h * .44 })
+          const pB = ui.form.shapePoints("hexagon", { x: r.x + r.w * .25, y: r.y + r.h * .16, w: r.w * .5, h: r.h * .44 })
+          ui.form.morphPath(pA, pB, bodyU, { stroke: ui.ink, lineWidth: 3.5 })
+        },
+      })
+      const label = cue.label
       ctx.save()
-      ctx.globalAlpha *= alpha
-      ctx.translate(0, offset * d * .06)
-      s.text(label, cx, cy, size, s.onAccent, "center", Infinity, 580, { key: "label/" + index })
+      ctx.globalAlpha *= .35 + .65 * smoothstep(u * 2.2)
+      s.text(label, cx, rect.y + rect.h * .78, Math.min(size, d * .068), s.ink, "center", rect.w * .86, 620, { key: "label/" + index })
       ctx.restore()
+    } else if (mode === 1) {
+      // 镜 2 · 微距：精度标尺局部放大 + 机械数字滚轮。
+      const dest = { x: w * .24, y: h * .22, w: w * .52, h: h * .56 }
+      s.detail((dc, rw, rh) => {
+        dc.fillStyle = s.darkSurface
+        dc.fillRect(0, 0, rw, rh)
+        dc.strokeStyle = "#ffffff28"
+        dc.lineWidth = 1.5
+        for (let k = 0; k <= 24; k++) {
+          const x = (rw * k) / 24
+          const tall = k % 4 === 0 ? rh * .26 : rh * .14
+          dc.beginPath()
+          dc.moveTo(x, rh * .76)
+          dc.lineTo(x, rh * .76 - tall)
+          dc.stroke()
+        }
+        const cursorX = rw * (.22 + .56 * ease.snap(u))
+        dc.strokeStyle = s.accent
+        dc.lineWidth = 3
+        dc.beginPath()
+        dc.moveTo(cursorX, rh * .18)
+        dc.lineTo(cursorX, rh * .82)
+        dc.stroke()
+      }, { x: 0, y: 0, w: 640, h: 420 }, dest, { key: "hero/macro", hero: true, radius: 18, draft: true })
+      s.odometer({
+        from: 0.84, to: 0.01, decimals: 2, suffix: " mm",
+        x: cx, y: dest.y + dest.h * .42, u: smoothstep(u * 1.3),
+        tier: "headline", size: d * .11, color: s.white, accent: s.accent,
+      })
+    } else {
+      // 镜 4 · 动作落点：像素扫描揭示受光物理板落定。
+      const slide = (1 - ease.snap(clamp(u * 1.45))) * d * .12
+      const slab = { x: w * .22, y: h * .28 + slide, w: w * .56, h: h * .44, r: 22 }
+      s.pixelScan({ x: slab.x - 16, y: slab.y - 16, w: slab.w + 32, h: slab.h + 32 }, .08 + .92 * smoothstep(u * 1.5), () => {
+        s.surface(slab, { elevation: 1.6 * ease.snap(clamp(u * 1.5)), material: "paper", key: "hero/landing", hero: true })
+        s.form.flowLines({ x: slab.x + 36, y: slab.y + 32, w: slab.w - 72, h: slab.h * .42 }, t, {
+          count: 8, steps: 26, seed: 37, progress: smoothstep(u * 1.4),
+        })
+        const label = cue.label
+        s.text(label, cx, slab.y + slab.h * .72, Math.min(size, d * .076), s.ink, "center", slab.w * .84, 620, { key: "label/" + index })
+      }, { cols: 28, seed: 53 })
     }
-    caption(i, 1 - ease.smooth(mix / .55), -mix)
-    caption(next, ease.smooth((mix - .45) / .55), 1 - mix)
-    const phase = t / tl.duration
-    const v = ease.smooth(phase * 1.25) * (tl.loop ? ease.smooth((1 - phase) * 8) : 1)
-    const u = ease.smooth(t / .48) * (tl.loop ? ease.smooth((tl.duration - t) / .5) : 1)
-    for (let j = 0; j < 37; j++) {
-      const amplitude = .016 + u * (.095 + .07 * Math.sin(j * 4.14 + v * 15))
-      s.box(w * (.20 + j * .016), h * .78 - d * amplitude / 2,
-        w * .008, d * amplitude, continuity.color("#CCD0D7", s.accent, ease.smooth((v - j / 37) * 15)), 4)
-    }
-  }
+  },
 })
 `,
 );
@@ -238,7 +300,8 @@ const template = await readFile(new URL("../templates/storyboard.md", import.met
 const duration = Math.ceil(Math.max(...cues.map(c => c.end)) * 60) / 60;
 const shots = cues.map(({ start, end, label }, i) => {
   const id = String(i + 1).padStart(2, "0");
-  return `### ${id} | ${start}–${end}s | ${label}（${Number((end - start).toFixed(6))}s）\n\n${srt ? "字幕" : depth ? "屏幕" : glass ? "输入框" : dark ? "字拍" : "按钮文案"}「${label}」。`;
+  const cyanBeat = ["定场 · 构造生长", "微距 · 精度标尺", "英雄拍 · 单次满屏水湖蓝", "动作落点 · 物理板落定"][i % 4];
+  return `### ${id} | ${start}–${end}s | ${label}（${Number((end - start).toFixed(6))}s）\n\n${srt ? "字幕" : depth ? "屏幕" : glass ? "输入框" : dark ? "字拍" : cyanBeat}「${label}」。`;
 });
 const intro = depth ? `# 旋转屏幕
 
@@ -264,7 +327,22 @@ ${duration}s · ${ratio} · 60 fps
 
 暗场白字，${accent} 点阵随声音展开。
 
-` : template.split("## 分镜与动效")[0]
-  .replace("15s · 16:9", duration + "s · " + ratio)
-  .replace(/- A01[^]*?## 视觉风格/, "## 视觉风格");
+` : `# 工程制图 · 4 景别骨架
+
+${duration}s · ${ratio} · 60 fps
+
+## 导演六问
+
+- **一句话**：把抽象精度变成可感知的几何成形。
+- **一个画面**：满屏 ${accent} 上的一句展示级大字，配合极克制点阵。
+- **钩子**：前 1.5 秒虚线构造线与尺寸标尺直接从无影棚白场生长出实体。
+- **英雄拍**：第 3.0 秒硬切满屏 ${accent}，展示字逐字遮罩升起并与低频冲击重合。
+- **隐喻**：网格变形与几何形变代表从草图到精密成型。
+- **收尾**：第 4.6 秒像素扫描揭示受光物理板滑入落定，保持微推收束。
+
+## 视觉风格
+
+无影棚受光白场、工程制图生长线、局部微距标尺与单次 ${accent} 满屏爆发。
+
+`;
 await writeFile(join(dir, "storyboard.md"), intro + "## 分镜与动效\n\n" + shots.join("\n\n") + "\n");

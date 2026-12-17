@@ -3,7 +3,8 @@
   // Rotate back, recover plane depth, then undo zoom and translate to world space.
   function inversePlane(p, W, H) {
     const [yaw, pitch, roll] = [p.yaw, p.pitch, p.roll].map(a => a * Math.PI / 180);
-    const f = 1.38 * Math.max(W, H);
+    const focal = Number.isFinite(p.focal) && p.focal > 0 ? p.focal : 50;
+    const f = (focal / 50) * 1.38 * Math.max(W, H);
     function column(x, y) {
       const a = (x * Math.cos(roll) + y * Math.sin(roll)) / Math.cos(yaw);
       const b = (y * Math.cos(roll) - x * Math.sin(roll) - a * Math.sin(yaw) * Math.sin(pitch)) / Math.cos(pitch);
@@ -11,6 +12,38 @@
       return [a / p.zoom + p.x * w, b / p.zoom + p.y * w, w];
     }
     return [...column(1, 0), ...column(0, 1), p.x, p.y, 1];
+  }
+  // Pure-function low-frequency multi-sine camera micro-drift (never dead-still).
+  function cameraDrift(t, {
+    amp = 1,
+    x = 4.2,
+    y = 3.1,
+    zoom = 0.007,
+    yaw = 0.55,
+    pitch = 0.38,
+    roll = 0.22,
+    freq = 1,
+    duration = 0,
+    loop = false,
+  } = {}) {
+    if (!amp || !Number.isFinite(t)) return { x: 0, y: 0, zoom: 0, yaw: 0, pitch: 0, roll: 0 };
+    const env = loop && duration > 0
+      ? OilVideo.smoothstep(t / Math.min(0.6, duration * 0.25)) *
+        OilVideo.smoothstep((duration - t) / Math.min(0.6, duration * 0.25))
+      : 1;
+    const a = amp * env;
+    const s = (f1, f2, f3, p1, p2, p3) =>
+      0.52 * Math.sin(2 * Math.PI * f1 * freq * t + p1) +
+      0.31 * Math.sin(2 * Math.PI * f2 * freq * t + p2) +
+      0.17 * Math.sin(2 * Math.PI * f3 * freq * t + p3);
+    return {
+      x: a * x * s(0.17, 0.31, 0.53, 0.4, 1.9, 3.7),
+      y: a * y * s(0.19, 0.37, 0.61, 1.1, 2.8, 4.9),
+      zoom: a * zoom * s(0.13, 0.29, 0.47, 2.2, 0.7, 5.1),
+      yaw: a * yaw * s(0.15, 0.33, 0.57, 0.9, 3.3, 1.5),
+      pitch: a * pitch * s(0.18, 0.35, 0.59, 2.7, 1.2, 4.2),
+      roll: a * roll * s(0.14, 0.27, 0.49, 1.6, 4.1, 0.3),
+    };
   }
   function pivotPose(a, b, u, pivot, W, H) {
     const p = {};
@@ -82,12 +115,27 @@ void main(){
  }
  rgb/=float(count);
  // Homogeneous inverse depth equals one at the optical center.
- float radius=depthBlur*smoothstep(.025,.118,abs((current*ray).z-1.));
+ // Aperture-shaped bokeh disc with highlight shape preservation.
+ float radius=depthBlur*smoothstep(.022,.115,abs((current*ray).z-1.));
  if(radius>.01){
-   vec2 a=radius*vec2(.89,.46)/size;
-   vec2 b=radius*vec2(-.46,.89)/size;
-   rgb=.36*rgb+.16*(texture(plate,uv+a).rgb+texture(plate,uv-a).rgb+
-                    texture(plate,uv+b).rgb+texture(plate,uv-b).rgb);
+   const vec2 taps12[12]=vec2[12](
+     vec2(0.35, 0.00), vec2(-0.18, 0.30), vec2(-0.18,-0.30),
+     vec2(0.74, 0.24), vec2( 0.24, 0.74), vec2(-0.56, 0.54),
+     vec2(-0.76,-0.14), vec2(-0.34,-0.70), vec2( 0.46,-0.62),
+     vec2( 1.00, 0.00), vec2(-0.50, 0.866), vec2(-0.50,-0.866)
+   );
+   float centerL=dot(rgb,vec3(.2126,.7152,.0722));
+   float wSum=1.+2.6*pow(max(0.,centerL-.72),2.);
+   vec3 acc=rgb*wSum;
+   for(int k=0;k<12;k++){
+     vec2 q=clamp(uv+taps12[k]*radius/size,vec2(0.),vec2(1.));
+     vec3 c=texture(plate,q).rgb;
+     float l=dot(c,vec3(.2126,.7152,.0722));
+     float w=1.+2.6*pow(max(0.,l-.72),2.);
+     acc+=c*w;
+     wSum+=w;
+   }
+   rgb=acc/wSum;
  }
  if(cell>0.){
    vec4 m=texelFetch(maskGrid,ivec2(screenXY/cell),0);
@@ -103,7 +151,7 @@ void main(){
  vec3 rgb=texelFetch(sum,ivec2(gl_FragCoord.xy),0).rgb;
  pixel=vec4(mix(12.92*rgb,1.055*pow(rgb,vec3(1./2.4))-.055,step(vec3(.0031308),rgb)),1.);
 }`;
-  function pipeline(g, W, H) {
+  function pipeline(g, W, H, finishConfig) {
     function program(src) {
       const p = g.createProgram();
       for (const [type, code] of [[g.VERTEX_SHADER, vertex], [g.FRAGMENT_SHADER, src]]) {
@@ -125,9 +173,11 @@ void main(){
       for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
       return tex;
     }
-    const pass = program(fragment), display = program(resolve);
+    const useFinish = Boolean(finishConfig && OilVideo.finish?.resolveGLSL);
+    const pass = program(fragment), display = program(useFinish ? OilVideo.finish.resolveGLSL : resolve);
     const u = Object.fromEntries("plate maskGrid screen focus slide zoom fraction cell weight depthBlur current before after"
       .split(" ").map(k => [k, g.getUniformLocation(pass, k)]));
+    const fu = useFinish ? OilVideo.finish.bindUniforms(g, display) : null;
     const buffer = g.createFramebuffer();
     g.bindFramebuffer(g.FRAMEBUFFER, buffer);
     const sum = texture(2, g.NEAREST);
@@ -136,7 +186,7 @@ void main(){
     g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, sum, 0);
     if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE) throw Error("incomplete camera buffer");
     g.useProgram(display);
-    g.uniform1i(g.getUniformLocation(display, "sum"), 2);
+    g.uniform1i(useFinish ? fu.sum : g.getUniformLocation(display, "sum"), 2);
     g.useProgram(pass);
     g.uniform2f(u.screen, W, H);
     g.uniform1i(u.maskGrid, 1);
@@ -144,7 +194,7 @@ void main(){
     g.texStorage2D(g.TEXTURE_2D, 1, g.SRGB8_ALPHA8, 1, 1);
     let grid = null;
     texture(0, g.LINEAR);
-    return (src, p, i, taps, left, right, slide, fraction, mask, depthBlur) => {
+    return (src, p, i, taps, left, right, slide, fraction, mask, depthBlur, frameIndex = 0) => {
       if (!i) {
         g.useProgram(pass);
         g.bindFramebuffer(g.FRAMEBUFFER, buffer);
@@ -175,18 +225,23 @@ void main(){
         g.disable(g.BLEND);
         g.bindFramebuffer(g.FRAMEBUFFER, null);
         g.useProgram(display);
+        if (useFinish) {
+          const solidCover = mask && !mask.overlay && mask.coverage >= 0.999 ? 1 : 0;
+          OilVideo.finish.applyUniforms(g, fu, finishConfig, { width: W, height: H, frameIndex, solidCover });
+        }
         g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       }
     };
   }
-  function flatPipeline(canvas, W, H) {
+  function flatPipeline(canvas, W, H, finishConfig) {
     const flat = canvas.getContext("2d", { willReadFrequently: true });
     const sum = new Float32Array(W * H * 4);
     const decode = Float32Array.from({ length: 256 }, (_, i) =>
       i < 11 ? i / 3294.6 : ((i / 255 + .055) / 1.055) ** 2.4);
     const encode = Uint8ClampedArray.from({ length: 65536 }, (_, i) =>
       255 * (i < 206 ? 12.92 * i / 65535 : 1.055 * (i / 65535) ** (1 / 2.4) - .055));
-    return (src, p, index, taps, left, right, slide, fraction, mask) => {
+    const useFinish = Boolean(finishConfig?.enabled && OilVideo.finish?.apply2D);
+    return (src, p, index, taps, left, right, slide, fraction, mask, depthBlur, frameIndex = 0) => {
       flat.save();
       flat.translate(W / 2, H / 2);
       flat.rotate(p.roll * Math.PI / 180);
@@ -194,14 +249,22 @@ void main(){
       flat.restore();
       if (mask?.overlay) flat.drawImage(mask.overlay, 0, 0);
       else if (mask) OilVideo.fillGrid(flat, mask);
-      if (taps.length === 1) return;
-      const frame = flat.getImageData(0, 0, W, H), bytes = frame.data;
       const last = index + 1 === taps.length;
-      for (let j = 0; j < bytes.length; j++) {
-        sum[j] = (index ? sum[j] : 0) + decode[bytes[j]] * taps[index].weight;
-        if (last) bytes[j] = encode[Math.min(65535, Math.round(sum[j] * 65535))];
+      if (taps.length === 1 && !useFinish) return;
+      const frame = flat.getImageData(0, 0, W, H), bytes = frame.data;
+      if (taps.length > 1) {
+        for (let j = 0; j < bytes.length; j++) {
+          sum[j] = (index ? sum[j] : 0) + decode[bytes[j]] * taps[index].weight;
+          if (last) bytes[j] = encode[Math.min(65535, Math.round(sum[j] * 65535))];
+        }
       }
-      if (last) flat.putImageData(frame, 0, 0);
+      if (last) {
+        if (useFinish) {
+          const solidCover = mask && !mask.overlay && mask.coverage >= 0.999 ? 1 : 0;
+          OilVideo.finish.apply2D(frame, finishConfig, { frameIndex, solidCover });
+        }
+        flat.putImageData(frame, 0, 0);
+      }
     };
   }
   function shutter(t, sample, fps, active = false, slideSpeed = 0) {
@@ -211,7 +274,7 @@ void main(){
     const count = active || speed > 5 || slideSpeed > 5 ? 5 : speed > 1 ? 3 : 1;
     return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) / (2 * count * fps));
   }
-  function camera(canvas, W, H, force2D = false, paper) {
+  function camera(canvas, W, H, force2D = false, paper, finishConfig = null) {
     const plate = document.createElement("canvas"), pad = 160;
     plate.width = W + 2 * pad;
     plate.height = H + 2 * pad;
@@ -220,7 +283,7 @@ void main(){
     background.addColorStop(0, paper ?? "#FFFFFF");
     background.addColorStop(1, paper ?? "#FCFCFD");
     const gl = !force2D && canvas.getContext("webgl2", { preserveDrawingBuffer: true, alpha: false });
-    const output = gl ? pipeline(gl, W, H) : flatPipeline(canvas, W, H);
+    const output = gl ? pipeline(gl, W, H, finishConfig) : flatPipeline(canvas, W, H, finishConfig);
     canvas.dataset.renderer = gl ? "webgl2" : "2d";
     return (t, tl, paint, fps = 60) => {
       const { duration, loop } = tl;
@@ -231,6 +294,7 @@ void main(){
       const count = shutter(t, pose, fps, active, Math.hypot(motion.x, motion.y) / fps).length;
       const sliding = count > 1 && Boolean(motion.x || motion.y);
       const taps = plan.shutter({ t, taps: count, angle: sliding ? 96 : 180 });
+      const frameIndex = Math.max(0, Math.round(t * fps));
       // Keep the shader's flow estimates on the same side as each exposure.
       const cuts = plan.bridges.filter(b => b.kind === "cut" || b.kind === "worldCut");
       for (const [i, tap] of taps.entries()) {
@@ -254,10 +318,10 @@ void main(){
         // Temporal taps already integrate slide motion. Do not smear the plate twice.
         const v = sliding ? { x: 0, y: 0 } : tl.slideVelocity(time);
         output(plate, p, i, taps, neighbor(-.5 / fps), neighbor(.5 / fps),
-          { x: v.x / fps, y: v.y / fps }, sliding ? 0 : .5 / count, mask, sliding ? 0 : tl.depthBlur ?? 0);
+          { x: v.x / fps, y: v.y / fps }, sliding ? 0 : .5 / count, mask, sliding ? 0 : tl.depthBlur ?? 0, frameIndex);
       }
       return taps;
     };
   }
-  Object.assign(OilVideo, { camera, shutter, pivotPose, inversePlane, studioTilt });
+  Object.assign(OilVideo, { camera, cameraDrift, shutter, pivotPose, inversePlane, studioTilt });
 })();

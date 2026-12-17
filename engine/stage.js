@@ -31,8 +31,11 @@
   function stage(c, accent = "#00C4FF", bounds, width = 1920, height = 1080, rings = [], trace,
     viewport = { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height },
     { ink = "#070809", background: white = "#ffffff", darkSurface = "#15171a",
-      onAccent = contrastInk(accent, ink), world } = {}) {
+      onAccent = contrastInk(accent, ink), world, light, pose, studioStats } = {}) {
     const accentOnDark = darkAccent(accent, darkSurface);
+    const lightRig = OilVideo.light ? OilVideo.light.create(light) : {
+      dir: [-0.48, -0.76, 0.92], softness: 0.45, color: "#FFFDF9", ambient: "#E8EEF5",
+    };
     const area = world ?? { x: 0, y: 0, w: bounds?.width ?? width, h: bounds?.height ?? height };
     if (![area.x, area.y, area.w, area.h].every(Number.isFinite) || area.w <= 0 || area.h <= 0)
       throw RangeError("invalid world bounds");
@@ -42,11 +45,41 @@
     // Rebuilt per exposure. A guide reuses the actual local frame even if
     // the caller has popped the component's transform by the time it paints.
     const hosts = new Map();
-    function entity(key, role, x, y, w, h, opts) {
+    function entity(key, role, x, y, w, h, opts = {}) {
       if (!(w > 0 && h > 0)) return;
       const matrix = c.getTransform(), alpha = c.globalAlpha;
       if (key) hosts.set(key, { x, y, w, h, matrix, alpha });
-      trace?.record(key, role, x, y, w, h, origin.multiply(matrix), alpha, opts);
+      const local = origin.multiply(matrix);
+      const isHero = role === "hero" || opts.hero === true;
+      trace?.record(key, isHero ? "hero" : role, x, y, w, h, local, alpha, opts);
+      if (studioStats && isHero && alpha > 0.05) {
+        const rec = trace?.objects?.at(-1);
+        if (rec) {
+          const areaRatio = rec.area / Math.max(1, studioStats.W * studioStats.H);
+          if (!studioStats.hero || areaRatio >= studioStats.hero.areaRatio) {
+            studioStats.hero = {
+              key: key || "hero",
+              areaRatio,
+              cx: rec.center[0] / studioStats.W,
+              cy: rec.center[1] / studioStats.H,
+              w: rec.w / studioStats.W,
+              h: rec.h / studioStats.H,
+            };
+          }
+        }
+      }
+    }
+    function hero(key, x, y, w, h, opts = {}) {
+      entity(key || "hero", "hero", x, y, w, h, { ...opts, hero: true });
+    }
+    function countSmallChars(str, pxSize) {
+      if (!studioStats || c.globalAlpha <= 0.05 || !str) return;
+      const m = origin.multiply(c.getTransform());
+      const sy = Math.hypot(m.c, m.d);
+      const screenH = pxSize * sy * studioStats.scale * (pose?.zoom ?? 1);
+      if (screenH > 0 && screenH < studioStats.shortSide * 0.02) {
+        studioStats.smallChars += [...String(str).replace(/\s+/g, "")].length;
+      }
     }
     // Inside s.transit(), shared elements may cross the frame edge on purpose.
     // Text must still stay legible: the size checks keep running.
@@ -82,8 +115,8 @@
         bounds.warn("text safe area: " + label);
     }
     const box = (x, y, w, h, color, r = 0, opts = {}) => {
-      const { bleed = false, material = false, key, role = "surface" } = opts;
-      if (key) entity(key, role, x, y, w, h, opts);
+      const { bleed = false, material = false, key, role = "surface", hero: isHero = false } = opts;
+      if (key || isHero) entity(key ?? "hero/box", isHero ? "hero" : role, x, y, w, h, opts);
       if (trace && opts.backdrop) {
         const paper = trace.objects.find(o => o.key === "plate");
         if (paper) paper.visible *= 1 - c.globalAlpha;
@@ -152,10 +185,11 @@
       c.fillStyle = color;
       const natural = c.measureText(str).width;
       const width = Math.min(natural + 0.1, maxWidth);
-      if (options.key) {
+      if (options.key || options.hero) {
         const offset = align === "center" ? width / 2 : align === "right" ? width : 0;
-        entity(options.key, "text", x - offset, y - size / 2, width, size, { contentKey: str, ...options });
+        entity(options.key ?? "hero/text", options.hero ? "hero" : "text", x - offset, y - size / 2, width, size, { contentKey: str, ...options });
       }
+      countSmallChars(str, size);
       if (bounds) {
         const label = String(str).slice(0, 36);
         if (natural * .88 > maxWidth) bounds.warn("compressed text: " + label);
@@ -164,8 +198,9 @@
       }
       c.fillText(str, x, y, width);
     }
-    function panel(x, y, w, h, dark = false, { dots = false, key } = {}) {
-      box(x, y, w, h, dark ? darkSurface : white, 24, { material: true, key });
+    function panel(x, y, w, h, dark = false, { dots = false, key, hero: isHero = false } = {}) {
+      if (studioStats && !isHero) studioStats.containers++;
+      box(x, y, w, h, dark ? darkSurface : white, 24, { material: true, key, hero: isHero });
       c.save();
       c.strokeStyle = dark ? "#ffffff21" : "#12171c21";
       c.lineWidth = 1;
@@ -186,7 +221,7 @@
       line(x, y + 86, x + w, y + 86, fg + "25");
     }
     function cardSlot(x, y, w, h, { dark = false, title, dots = false, guide: guides = false,
-      padding = 32, key } = {}, slot) {
+      padding = 32, key, hero: isHero = false } = {}, slot) {
       const header = title ? 86 : 0;
       const rect = { x: x + padding, y: y + header + padding, w: w - padding * 2, h: h - header - padding * 2 };
       if (![x, y, w, h, padding].every(Number.isFinite) || padding < 0 ||
@@ -205,7 +240,7 @@
       };
       c.save();
       try {
-        panel(x, y, w, h, dark, { dots, key });
+        panel(x, y, w, h, dark, { dots, key, hero: isHero });
         if (title) chrome(x, y, w, title, dark);
         c.save();
         try {
@@ -661,8 +696,8 @@
       return grid;
     }
     function image(asset, x, y, w, h, opts = {}) {
-      const { crop, radius = 0, key } = opts;
-      if (key) entity(key, "image", x, y, w, h, { ...opts, uv: crop });
+      const { crop, radius = 0, key, hero: isHero = false } = opts;
+      if (key || isHero) entity(key ?? "hero/image", isHero ? "hero" : "image", x, y, w, h, { ...opts, uv: crop });
       if (!asset.complete || !asset.naturalWidth) return;
       if (bounds && opts.fullBleed && !transit) {
         // A full-frame artwork has the opposite constraint to an inset:
@@ -708,14 +743,468 @@
       }
     }
     function checkBounds(x, y, w, h, label, opts = {}) {
-      if (opts.key) entity(opts.key, opts.role ?? "card", x, y, w, h, opts);
+      if (opts.key || opts.hero) entity(opts.key ?? "hero/bounds", opts.hero ? "hero" : (opts.role ?? "card"), x, y, w, h, opts);
       if (bounds) inspect(x, y, w, h, label, false, !!opts.bleed);
     }
+
+    // --- Studio Wave 1: 2D Lighting, Showcase Typography, Generative Forms & Cyan Drafting ---
+
+    function backdrop(opts = {}) {
+      if (OilVideo.light) {
+        OilVideo.light.backdrop(c, width, height, lightRig, { base: white, ...opts });
+      } else {
+        c.fillStyle = opts.base ?? white;
+        c.fillRect(-240, -240, width + 480, height + 480);
+      }
+    }
+
+    function surface(rect, opts = {}) {
+      const r = typeof rect === "object" ? rect : { x: rect, y: opts, w: arguments[2], h: arguments[3] };
+      const cfg = typeof rect === "object" ? opts : (arguments[4] ?? {});
+      if (cfg.key || cfg.hero) {
+        entity(cfg.key ?? "hero/surface", cfg.hero ? "hero" : (cfg.role ?? "surface"), r.x, r.y, r.w, r.h, cfg);
+      }
+      if (OilVideo.light) {
+        return OilVideo.light.surface(c, r, { pose, ...cfg }, lightRig);
+      }
+      box(r.x, r.y, r.w, r.h, cfg.color ?? white, cfg.radius ?? r.r ?? 16, { material: true });
+      return null;
+    }
+
+    function type(spec = {}) {
+      if (!OilVideo.type) {
+        text(spec.text ?? "", spec.x ?? width / 2, spec.y ?? height / 2, spec.size ?? 96,
+          spec.color ?? ink, spec.align ?? "center");
+        return null;
+      }
+      const metrics = OilVideo.type.draw(c, {
+        shortSide: Math.min(width, height),
+        color: ink,
+        accent,
+        onAccent,
+        light: lightRig,
+        ...spec,
+      });
+      if (metrics) {
+        if (spec.key || spec.hero) {
+          entity(spec.key ?? "hero/type", spec.hero ? "hero" : "text",
+            metrics.x, metrics.y, Math.max(1, metrics.w), Math.max(1, metrics.h),
+            { contentKey: spec.text, hero: spec.hero });
+        }
+        countSmallChars(spec.text, metrics.size);
+      }
+      return metrics;
+    }
+
+    function odometer(spec = {}) {
+      if (!OilVideo.type) return null;
+      const metrics = OilVideo.type.odometer(c, {
+        shortSide: Math.min(width, height),
+        color: ink,
+        accent,
+        ...spec,
+      });
+      if (metrics && (spec.key || spec.hero)) {
+        entity(spec.key ?? "hero/odometer", spec.hero ? "hero" : "text",
+          metrics.x, metrics.y, Math.max(1, metrics.w), Math.max(1, metrics.h),
+          { hero: spec.hero });
+      }
+      return metrics;
+    }
+
+    const form = OilVideo.form ? Object.freeze({
+      dotField: (rect, t, opts = {}) => OilVideo.form.dotField(c, rect, t, { color: ink, accent, ...opts }),
+      flowLines: (rect, t, opts = {}) => OilVideo.form.flowLines(c, rect, t, { color: ink, accent, ...opts }),
+      morphGrid: (rect, t, opts = {}) => OilVideo.form.morphGrid(c, rect, t, { color: ink, accent, ...opts }),
+      morphPath: (a, b, u, opts = {}) => OilVideo.form.morphPath(c, a, b, u, { stroke: ink, ...opts }),
+      swarm: (rect, t, opts = {}) => OilVideo.form.swarm(c, rect, t, { color: ink, accent, ...opts }),
+      shapePoints: OilVideo.form.shapePoints,
+      resamplePath: OilVideo.form.resamplePath,
+    }) : null;
+
+    // Water-lake Cyan signature: engineering construction lines grow first, then dimensions roll,
+    // then the physical entity materializes inside the drafted frame.
+    function blueprint(rect, u = 1, {
+      key,
+      hero: isHero = false,
+      color = "#8E9AA6",
+      accentColor = accent,
+      unit = "mm",
+      scaleFactor = 0.25,
+      labelX,
+      labelY,
+      extension = 120,
+      handles = true,
+      grid = false,
+      material = null,
+      elevation = 1,
+      radius = 16,
+      paint = null,
+    } = {}) {
+      const { x, y, w, h } = rect;
+      if (![x, y, w, h].every(Number.isFinite) || !(w > 0 && h > 0))
+        throw RangeError("invalid blueprint rect");
+      const p = OilVideo.clamp(u);
+      const lineU = OilVideo.ease.snap(OilVideo.clamp(p / 0.52));
+      const dimU = OilVideo.smoothstep((p - 0.18) / 0.45);
+      const bodyU = OilVideo.ease.snap(OilVideo.clamp((p - 0.42) / 0.58));
+
+      if (key || isHero) {
+        entity(key ?? "hero/blueprint", isHero ? "hero" : "blueprint", x, y, w, h, { hero: isHero });
+      }
+
+      const cx = x + w * 0.5, cy = y + h * 0.5;
+      c.save();
+
+      // Phase 1: Growing dashed construction axes & perimeter frame.
+      if (lineU > 0.001) {
+        c.save();
+        c.strokeStyle = color;
+        c.lineWidth = 1.5;
+        c.setLineDash([5, 6]);
+        c.globalAlpha *= 0.85 * Math.min(1, lineU * 1.6);
+
+        const ext = extension * lineU;
+        const halfW = (w * 0.5 + ext) * lineU;
+        const halfH = (h * 0.5 + ext) * lineU;
+        // Horizontal and vertical bounding construction lines growing out from midpoints.
+        for (const Y of [y, y + h]) {
+          c.beginPath();
+          c.moveTo(cx - halfW, Y);
+          c.lineTo(cx + halfW, Y);
+          c.stroke();
+        }
+        for (const X of [x, x + w]) {
+          c.beginPath();
+          c.moveTo(X, cy - halfH);
+          c.lineTo(X, cy + halfH);
+          c.stroke();
+        }
+
+        if (grid) {
+          c.globalAlpha *= 0.45;
+          const cols = 4, rows = 4;
+          for (let i = 1; i < cols; i++) {
+            const gx = x + (w * i) / cols;
+            c.beginPath();
+            c.moveTo(gx, cy - (h * 0.5) * lineU);
+            c.lineTo(gx, cy + (h * 0.5) * lineU);
+            c.stroke();
+          }
+          for (let j = 1; j < rows; j++) {
+            const gy = y + (h * j) / rows;
+            c.beginPath();
+            c.moveTo(cx - (w * 0.5) * lineU, gy);
+            c.lineTo(cx + (w * 0.5) * lineU, gy);
+            c.stroke();
+          }
+        }
+        c.restore();
+
+        // Precision solid inner border trace + cyan corner registration handles.
+        c.save();
+        c.strokeStyle = ink;
+        c.globalAlpha *= 0.24 * lineU;
+        c.lineWidth = 1.5;
+        c.strokeRect(x, y, w * lineU, h * lineU);
+        if (handles) {
+          const hs = 9 * lineU;
+          c.globalAlpha = 1;
+          c.fillStyle = accentColor;
+          for (const X of [x, x + w]) {
+            for (const Y of [y, y + h]) {
+              c.fillRect(X - hs / 2, Y - hs / 2, hs, hs);
+            }
+          }
+        }
+        c.restore();
+      }
+
+      // Phase 2: Rolling numeric dimension callouts.
+      if (dimU > 0.01) {
+        c.save();
+        c.globalAlpha *= dimU;
+        const dimY = y - 28;
+        const dimX = x + w + 32;
+        const tick = 7;
+        const valW = labelX ?? `${Math.round(w * scaleFactor * dimU)} ${unit}`;
+        const valH = labelY ?? `${Math.round(h * scaleFactor * dimU)} ${unit}`;
+
+        c.strokeStyle = color;
+        c.lineWidth = 1.4;
+        // Width callout line + ticks.
+        c.beginPath();
+        c.moveTo(x, dimY);
+        c.lineTo(x + w * dimU, dimY);
+        c.moveTo(x, dimY - tick);
+        c.lineTo(x, dimY + tick);
+        c.moveTo(x + w * dimU, dimY - tick);
+        c.lineTo(x + w * dimU, dimY + tick);
+        c.stroke();
+
+        // Height callout line + ticks.
+        c.beginPath();
+        c.moveTo(dimX, y);
+        c.lineTo(dimX, y + h * dimU);
+        c.moveTo(dimX - tick, y);
+        c.lineTo(dimX + tick, y);
+        c.moveTo(dimX - tick, y + h * dimU);
+        c.lineTo(dimX + tick, y + h * dimU);
+        c.stroke();
+
+        const fontSize = Math.max(22, Math.round(Math.min(width, height) * 0.022));
+        c.font = `520 ${fontSize}px "SF Mono", Menlo, monospace`;
+        c.fillStyle = ink;
+        c.textAlign = "center";
+        c.textBaseline = "bottom";
+        c.fillText(valW, x + (w * dimU) * 0.5, dimY - 8);
+        c.textAlign = "left";
+        c.textBaseline = "middle";
+        c.fillText(valH, dimX + 12, y + (h * dimU) * 0.5);
+        c.restore();
+      }
+
+      // Phase 3: Materialize entity inside drafted geometry.
+      if (bodyU > 0.005 && (material || paint)) {
+        c.save();
+        c.globalAlpha *= OilVideo.smoothstep(bodyU * 1.4);
+        if (material) {
+          surface(rect, { material, elevation: elevation * bodyU, radius });
+        }
+        if (paint) {
+          c.beginPath();
+          c.roundRect(x, y, w, h, radius);
+          c.clip();
+          paint(api, rect, bodyU);
+        }
+        c.restore();
+      }
+      c.restore();
+      return { lineU, dimU, bodyU };
+    }
+
+    // 1-bit pixel wash family: converge pixels into crisp display glyph/shape.
+    function pixelMorph(target, rect, u = 1, {
+      cols = 42,
+      color = accent,
+      seed = 19,
+      reverse = false,
+      font = '"Helvetica Neue", "HarmonyOS Sans SC", sans-serif',
+      weight = 700,
+      hero: isHero = false,
+      key,
+    } = {}) {
+      const { x, y, w, h } = rect;
+      if (key || isHero) entity(key ?? "hero/pixelMorph", isHero ? "hero" : "graphic", x, y, w, h, { hero: isHero });
+      const d = Math.max(4, Math.ceil(w / cols));
+      const nx = Math.max(1, Math.ceil(w / d));
+      const ny = Math.max(1, Math.ceil(h / d));
+      const off = new OffscreenCanvas(nx, ny);
+      const oc = off.getContext("2d", { willReadFrequently: true });
+      oc.clearRect(0, 0, nx, ny);
+      if (typeof target === "function") {
+        target(oc, nx, ny);
+      } else {
+        const str = String(target ?? "");
+        const fs = Math.min(ny * 0.78, (nx * 0.92) / Math.max(1, str.length * 0.62));
+        oc.fillStyle = "#000000";
+        oc.font = `${weight} ${Math.max(8, fs)}px ${font}`;
+        oc.textAlign = "center";
+        oc.textBaseline = "middle";
+        oc.fillText(str, nx * 0.5, ny * 0.52);
+      }
+      const data = oc.getImageData(0, 0, nx, ny).data;
+      const phase = OilVideo.clamp(reverse ? 1 - u : u);
+      const snap = OilVideo.ease.snap(phase);
+      const hashCell = (i, j) => {
+        let hv = Math.imul((i + seed) * 73 ^ (j + 11) * 1951, 0x45d9f3b);
+        hv = Math.imul(hv ^ (hv >>> 16), 0x45d9f3b);
+        return ((hv ^ (hv >>> 16)) >>> 0) / 4294967296;
+      };
+      c.save();
+      c.fillStyle = color;
+      let lit = 0;
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          if (data[(j * nx + i) * 4 + 3] < 110) continue;
+          const h1 = hashCell(i, j);
+          const h2 = hashCell(j + 31, i + 17);
+          const scatter = 1 - snap;
+          const ox = (h1 - 0.5) * w * 0.42 * scatter;
+          const oy = (h2 - 0.5) * h * 0.42 * scatter;
+          const threshold = 0.06 + 0.68 * h1;
+          if (phase < threshold * 0.5) continue;
+          const px = Math.round(x + i * d + ox);
+          const py = Math.round(y + j * d + oy);
+          c.fillRect(px, py, d - 1, d - 1);
+          lit++;
+        }
+      }
+      c.restore();
+      return { cells: lit, cols: nx, rows: ny };
+    }
+
+    // 1-bit pixel dissolve: deterministically dissolves painted content cell-by-cell.
+    function pixelDissolve(rect, u = 0, paint, {
+      cols = 28,
+      seed = 31,
+      reverse = false,
+      color = accent,
+      flashBand = 0.14,
+    } = {}) {
+      const { x, y, w, h } = rect;
+      const p = OilVideo.clamp(reverse ? 1 - u : u);
+      const d = Math.max(6, Math.ceil(w / cols));
+      const nx = Math.max(1, Math.ceil(w / d));
+      const ny = Math.max(1, Math.ceil(h / d));
+      const keep = [];
+      const frontier = [];
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          let hv = Math.imul((i + seed) * 89 ^ (j + 13) * 1973, 0x45d9f3b);
+          hv = Math.imul(hv ^ (hv >>> 16), 0x45d9f3b);
+          const r = ((hv ^ (hv >>> 16)) >>> 0) / 4294967296;
+          const thresh = 0.55 * (i / Math.max(1, nx - 1)) + 0.45 * r;
+          if (p <= thresh) keep.push([x + i * d, y + j * d]);
+          else if (p <= thresh + flashBand) frontier.push([x + i * d, y + j * d]);
+        }
+      }
+      if (keep.length && paint) {
+        c.save();
+        c.beginPath();
+        for (const [cx, cy] of keep) c.rect(cx, cy, d, d);
+        c.clip();
+        paint(api, rect);
+        c.restore();
+      }
+      if (frontier.length) {
+        c.save();
+        c.fillStyle = color;
+        for (const [cx, cy] of frontier) c.fillRect(cx, cy, d - 1, d - 1);
+        c.restore();
+      }
+      return { remaining: keep.length, frontier: frontier.length };
+    }
+
+    // 1-bit pixel scanline reveal with sharp cyan leading frontier.
+    function pixelScan(rect, u = 1, paint, {
+      axis = "x",
+      cols = 32,
+      seed = 47,
+      color = accent,
+      band = 0.08,
+    } = {}) {
+      const { x, y, w, h } = rect;
+      const p = OilVideo.clamp(u);
+      const d = Math.max(6, Math.ceil((axis === "y" ? h : w) / cols));
+      const lead = axis === "y" ? y + h * p : x + w * p;
+      if (p > 0.001 && paint) {
+        c.save();
+        c.beginPath();
+        if (axis === "y") c.rect(x, y, w, h * p);
+        else c.rect(x, y, w * p, h);
+        c.clip();
+        paint(api, rect);
+        c.restore();
+      }
+      if (p > 0.005 && p < 0.995) {
+        c.save();
+        c.fillStyle = color;
+        const span = Math.max(d, (axis === "y" ? h : w) * band);
+        const cross = axis === "y" ? w : h;
+        const nCross = Math.ceil(cross / d);
+        const nBand = Math.max(1, Math.ceil(span / d));
+        for (let i = 0; i < nCross; i++) {
+          for (let b = 0; b < nBand; b++) {
+            let hv = Math.imul((i + seed) * 67 ^ (b + 3) * 1013, 0x45d9f3b);
+            hv = Math.imul(hv ^ (hv >>> 16), 0x45d9f3b);
+            const r = ((hv ^ (hv >>> 16)) >>> 0) / 4294967296;
+            if (r > 1 - b / nBand) continue;
+            const px = axis === "y" ? x + i * d : lead - b * d;
+            const py = axis === "y" ? lead - b * d : y + i * d;
+            c.fillRect(px, py, d - 1, d - 1);
+          }
+        }
+        c.restore();
+      }
+      return { progress: p, lead };
+    }
+
+    // Macro detail presentation of a small UI asset region or vector redraw callback.
+    function detail(assetOrPaint, region, dest = { x: 0, y: 0, w: width, h: height }, {
+      key,
+      hero: isHero = true,
+      radius = 0,
+      draft = false,
+      elevation = 0,
+      material = null,
+      normalized = false,
+    } = {}) {
+      const { x, y, w, h } = dest;
+      if (![x, y, w, h].every(Number.isFinite) || !(w > 0 && h > 0))
+        throw RangeError("invalid detail destination");
+      if (key || isHero) {
+        entity(key ?? "hero/detail", isHero ? "hero" : "detail", x, y, w, h, { hero: isHero });
+      }
+      if (material) surface(dest, { material, elevation, radius });
+
+      c.save();
+      c.beginPath();
+      c.roundRect(x, y, w, h, radius);
+      c.clip();
+      if (typeof assetOrPaint === "function") {
+        // Vector macro redraw: zoom local region cleanly into dest with zero raster blur.
+        const rx = region?.x ?? 0, ry = region?.y ?? 0;
+        const rw = region?.w ?? w, rh = region?.h ?? h;
+        const sx = w / Math.max(1e-4, rw), sy = h / Math.max(1e-4, rh);
+        c.translate(x, y);
+        c.scale(sx, sy);
+        c.translate(-rx, -ry);
+        assetOrPaint(c, rw, rh, api);
+      } else if (assetOrPaint && (assetOrPaint.naturalWidth || assetOrPaint.width)) {
+        const aw = assetOrPaint.naturalWidth ?? assetOrPaint.width;
+        const ah = assetOrPaint.naturalHeight ?? assetOrPaint.height;
+        const isNorm = normalized || (region && region.w <= 1 && region.h <= 1 && region.x <= 1 && region.y <= 1);
+        const sx = (region?.x ?? 0) * (isNorm ? aw : 1);
+        const sy = (region?.y ?? 0) * (isNorm ? ah : 1);
+        const sw = (region?.w ?? (isNorm ? 1 : aw)) * (isNorm ? aw : 1);
+        const sh = (region?.h ?? (isNorm ? 1 : ah)) * (isNorm ? ah : 1);
+        c.imageSmoothingEnabled = true;
+        c.imageSmoothingQuality = "high";
+        c.drawImage(assetOrPaint, sx, sy, sw, sh, x, y, w, h);
+      }
+      c.restore();
+
+      if (draft) {
+        c.save();
+        c.strokeStyle = "#8E9AA6";
+        c.lineWidth = 1.5;
+        c.setLineDash([4, 5]);
+        c.strokeRect(x, y, w, h);
+        c.fillStyle = accent;
+        for (const X of [x, x + w]) for (const Y of [y, y + h]) c.fillRect(X - 5, Y - 5, 10, 10);
+        c.restore();
+      }
+      return dest;
+    }
+
     const api = {
       viewport,
       area: Object.freeze({ ...area }),
+      light: lightRig,
       entity,
+      hero,
       checkBounds,
+      backdrop,
+      surface,
+      type,
+      odometer,
+      form,
+      blueprint,
+      pixelMorph,
+      pixelDissolve,
+      pixelScan,
+      detail,
       image,
       bubbles,
       box,
@@ -796,13 +1285,18 @@
     };
     return frame;
   }
-  function mount({ tl, draw, accent, background, ink, darkSurface, onAccent, world, overlay, ratio = "16:9", fps = 60, assets = [], bgm, bpm }) {
+  function mount({ tl, draw, accent, background, ink, darkSurface, onAccent, world, overlay, finish, light, style = "cyan", ratio = "16:9", fps = 60, assets = [], bgm, bpm }) {
     const params = new URLSearchParams(location.search);
     const [W, H] = OilVideo.ratios[params.get("ratio") || ratio];
     const canvas = document.querySelector("canvas");
     canvas.width = W;
     canvas.height = H;
-    const render = OilVideo.camera(canvas, W, H, params.has("flat"), background);
+    const finishForcedOff = params.get("finish") === "off" || params.get("finish") === "0";
+    const finishConfig = OilVideo.finish
+      ? OilVideo.finish.normalize(finish, style, finishForcedOff)
+      : null;
+    window.finishConfig = finishConfig ? OilVideo.finish.summary(finishConfig) : null;
+    const render = OilVideo.camera(canvas, W, H, params.has("flat"), background, finishConfig);
     const screen = overlay && new OffscreenCanvas(W, H).getContext("2d");
     // Fit a fixed design space when an export overrides the aspect ratio.
     const fitHeight = W >= H && tl.wideHeight ? tl.wideHeight : tl.height;
@@ -812,9 +1306,13 @@
     const viewport = Object.freeze({ x: -dx / scale, y: -dy / scale, w: W / scale, h: H / scale });
     const rate = Number(params.get("fps")) || fps;
     const plan = OilVideo.continuity.compile({ fps: rate, loop: tl.loop,
-      frames: Math.ceil(rate * tl.duration - 1e-7), bridges: tl.bridges.map(b => ({
-        ...b, pre: b.pre * rate / fps || 8, post: b.post * rate / fps || 10,
-      })) });
+      frames: Math.ceil(rate * tl.duration - 1e-7), bridges: tl.bridges.map(b => {
+        if (b.kind === "cut" && b._cutAt != null) {
+          const { _cutAt, ...rest } = b;
+          return { ...rest, atFrame: Math.max(1, Math.round(_cutAt * rate)) };
+        }
+        return { ...b, pre: b.pre * rate / fps || 8, post: b.post * rate / fps || 10 };
+      }) });
     window.bridgePlan = { bridges: plan.bridges, quantized: plan.quantized };
     const track = {
       plan,
@@ -896,13 +1394,24 @@
         c.translate(dx, dy);
         c.scale(scale, scale);
         const view = world ? OilVideo.frontView(tl.camera(time), viewport.w, viewport.h) : viewport;
+        const studioStats = center ? { W, H, scale, shortSide: Math.min(W, H), hero: null, smallChars: 0, containers: 0 } : null;
         const s = stage(c, accent, center && warnings && {
           width: tl.width, height: tl.height, warn: message => warnings.add(message),
-        }, tl.width, tl.height, state.rings, sample, view, { world, ink, background, darkSurface, onAccent });
+        }, tl.width, tl.height, state.rings, sample, view, {
+          world, ink, background, darkSurface, onAccent, light, pose, studioStats,
+        });
         s.entity("plate", "surface", 0, 0, tl.width, tl.height, { contentKey: "paper" });
         state.frameIndex = Math.round(t * rate);
         state.frameRate = rate;
         draw(s, time, state, c, tl.width, tl.height);
+        if (center && studioStats) {
+          window.frameStudio = {
+            t: time,
+            hero: studioStats.hero,
+            smallChars: studioStats.smallChars,
+            unregisteredContainer: studioStats.containers > 0 && !studioStats.hero,
+          };
+        }
         const pointer = state.cursor;
         if (pointer && !state.hideCursor) {
           const { x, y, opacity, handMix = 0, beamMix = 0 } = pointer;
