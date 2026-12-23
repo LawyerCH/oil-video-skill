@@ -1,6 +1,6 @@
 // Cached native macOS Vision helpers (OCR readability + Face screening) with graceful non-macOS fallback.
 // Zero third-party dependencies: compiles tiny Swift CLIs once into os.tmpdir().
-import { execFileSync } from "node:child_process";
+import {execFileSync} from "./run.cjs";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";

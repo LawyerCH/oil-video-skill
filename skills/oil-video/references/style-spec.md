@@ -94,6 +94,7 @@ node <SKILL>/kit/oil.mjs style distill <PROJ> --out ~/.oil-video/styles/<style-i
 1. **先看样片再动手**。看 `signature.mp4`，读 `VIDEO_STYLE.md`，确切数值查 `style.tokens.json`。没有 `motion.js` 的自建风格，用 `style apply-brief --style "$STYLE" --stage production` 取整理好的参数。
 
    - 有 `motion.js` 时，开工前在 Skill 目录运行 `node kit/oil.mjs style use "$PROJ" --style "$STYLE"`，页面在 `oil-runtime.js` 后引用 `oil-style.js`，再按 `VIDEO_STYLE.md` 调用。指针、标题等普通动作也会自动换成这套风格的脾气。画面定稿后用 `style cues "$PROJ"` 生成音效表。
+   - 一页里要用几套风格，就写几个 `--style`，页面里用 `OilKit.styles["风格编号"]` 分别取。每套画在自己的一层里，这一层写 `position:absolute; inset:0; isolation:isolate`，免得前后盖错；从一套变到另一套由页面自己写。写在第一位的是主风格：`OilKit.styled` 指它，指针、标题这些普通动作和换场规矩跟它走，`deliver` 也只核对它。
    - 页面写英文，菜单、按钮、提示这些没写明的字会自动变成英文，折行、字号和打字速度也跟着变，不用加参数。写新动作时，默认文字用 `K.language.say("开始","Start")`，量宽度用 `K.language.em`，长句折行用 `K.language.fit`，打字时长按 `K.language.beats` 算，别数字符个数。
    - 文档写的动作名、代码里的实现和 `primaryTransition` 由 `style validate` 核对，对不上就报错。
    - 用了 `oil-style.js` 的工程，`deliver` 会自动按那套风格核对，结果在 `out/drift-report.json`。

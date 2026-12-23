@@ -17,7 +17,7 @@ import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { resolve, dirname, extname, join, sep } from "node:path";
-import { spawn, execFileSync } from "node:child_process";
+import {spawn,execFileSync,killTree,MIN} from "./run.cjs";
 import { parseArgs } from "node:util";
 import { cpus, tmpdir } from "node:os";
 
@@ -398,14 +398,17 @@ async function renderRangeToFile({
   }
   ffArgs.push(targetPath);
 
-  const ff = spawn("ffmpeg", ffArgs, { stdio: ["pipe", "inherit", "inherit"] });
+  // How long a film takes depends on its pages, so the encoder is only watched while it is being waited for.
+  const ff = spawn("ffmpeg", ffArgs, { stdio: ["pipe", "inherit", "inherit"], limit: 0 });
+  const watch=(ms,what)=>{const timer=setTimeout(()=>{stuck=what+"，等了 "+ms/MIN+" 分钟没有动静，已经停掉";killTree(ff.pid)},ms);return ()=>clearTimeout(timer)};
+  let stuck;
   let ffFailed = false;
   ff.stdin.on("error", () => { ffFailed = true; });
   const ffDone = new Promise((res, rej) => {
     ff.once("error", (e) => { ffFailed = true; rej(e); });
     ff.once("close", (code) => {
       if (code === 0) res();
-      else { ffFailed = true; rej(new Error("ffmpeg exit " + code)); }
+      else { ffFailed = true; rej(new Error(stuck ?? "ffmpeg exit " + code)); }
     });
   });
 
@@ -421,7 +424,9 @@ async function renderRangeToFile({
     if (collectProfile) frameTimes.push({ t: Number(t.toFixed(3)), ms: Number((performance.now() - ft0).toFixed(1)) });
     if (!ff.stdin.write(buf)) {
       await new Promise((res) => {
+        const calm = watch(10*MIN,"编码器不再收画面，停在第 "+i+" 帧");
         const done = () => {
+          calm();
           ff.stdin.off("drain", done);
           ff.stdin.off("close", done);
           ff.stdin.off("error", done);
@@ -442,7 +447,8 @@ async function renderRangeToFile({
     throw error;
   }
   ff.stdin.end();
-  await ffDone;
+  const calm=watch(30*MIN,"画面已经全部送完，编码器没有收尾");
+  try{await ffDone}finally{calm()}
   return frameTimes;
 }
 

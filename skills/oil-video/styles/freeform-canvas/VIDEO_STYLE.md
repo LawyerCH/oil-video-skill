@@ -30,7 +30,7 @@
 
 `S.solid` 用几块简单形状加真的材质和光拼出一样东西，透明底，摆法和图片一样，写法见下面的台灯。先想它由哪几块组成，认得出就停。
 
-形状：`ball` 半径，`block` 宽高深，`rod` 半径和高，`taper` 上下粗细不同的筒，`cone` 同样但两头圆，`stick` 从 `from` 到 `to`，`D.tube(几个点, {r})` 是弯管，做把手和扶手。材质：`clay` `plastic` `lacquer` `wood` `metal` `iron` `chrome` `gold` `paper` `stone`。`turn` 转角度，`warm:{at,r}` 让一处发热。一件通常不到一秒，只算一次，挪位置用 CSS；没有显卡会自动降档，几秒到十几秒。
+形状：`ball` 半径，`block` 宽高深，`rod` 半径和高，`taper` 上下粗细不同的筒，`cone` 同样但两头圆，`stick` 从 `from` 到 `to`，`D.tube(几个点, {r})` 是弯管，做把手和扶手。材质：`clay` `plastic` `lacquer` `wood` `metal` `iron` `chrome` `gold` `paper` `stone`。`turn` 转角度，`warm:{at,r}` 让一处发热。一件通常不到一秒，只算一次，挪位置用 CSS；没有显卡会自动降档，一两秒。
 
 ## 动作与节奏
 

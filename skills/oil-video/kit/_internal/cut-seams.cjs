@@ -1,4 +1,4 @@
-const {spawn,execFileSync}=require('node:child_process');
+const {spawn,execFileSync}=require("./run.cjs");
 const {readFileSync}=require('node:fs');
 const {dirname,basename,resolve}=require('node:path');
 const {local}=require('./local-assets.cjs');

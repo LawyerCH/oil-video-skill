@@ -9,7 +9,7 @@ import {envelope,compareVoice,planeMask,frameIntervals,ruleVersion,inputSignatur
 import localAssets from "./local-assets.cjs";
 import { scanSeams } from "./cut-seams.cjs";
 import { existsSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import {execFileSync,spawnSync} from "./run.cjs";
 import { mkdir, readdir, readFile, writeFile, stat, mkdtemp, rm } from "node:fs/promises";
 import { join, extname, basename, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -990,7 +990,7 @@ function inspectPop(a,b,frame){
 const motionRatio=globalDiffs.length?activeFrames/globalDiffs.length:0;
 let filteredMicro=0;
 try {
-  const {spawn}=await import("node:child_process");
+  const {spawn}=await import("./run.cjs");
   const proc=spawn("ffmpeg",["-v","error","-xerror","-i",absVideo,"-map","0:v:0","-vf","scale=160:90:out_range=full,format=yuvj420p","-fps_mode","passthrough","-f","rawvideo","pipe:1"],{stdio:["ignore","pipe","ignore"]});
   const done=new Promise(resolve=>{proc.once("error",()=>resolve(-1));proc.once("close",resolve);});
   let prev,prevYuv,pendingLumaStep=0,frame=0,tail=Buffer.alloc(0);

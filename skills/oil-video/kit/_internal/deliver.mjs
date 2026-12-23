@@ -15,8 +15,7 @@ import {exemptionRows,coverageLine} from "./qa-scope.mjs";
 import {writeFileSync,lstatSync} from "node:fs";
 import localAssets from "./local-assets.cjs";
 import { cutSheet } from "./cmp.mjs";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import {execFile,MIN,HOUR} from "./run.cjs";
 import { createHash } from "node:crypto";
 import { mkdir, stat, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -24,7 +23,6 @@ import { fileURLToPath } from "node:url";
 import kitManifest from "./manifest.cjs";
 import { parseArgs } from "node:util";
 
-const execFileAsync = promisify(execFile);
 const kitDir = dirname(fileURLToPath(import.meta.url));
 const publicCli = join(kitDir,"..","oil.mjs");
 
@@ -267,15 +265,20 @@ async function exists(p) {
   try { await stat(p); return true; } catch { return false; }
 }
 
+// Rendering takes as long as the page needs and watches itself. Everything else has an hour.
+// A picture made for checking never holds back a film that is already exported.
+const RENDERS=["export","draft-export"],skipped=[];
+const skip=(what,err)=>skipped.push(what+"没有做出来，不影响成片。"+String(err.code==="ETIMEDOUT"?err.message:err.stderr||err.message||err).trim().slice(-240));
 async function runStep(label, script, args, allowFail = false) {
-  stage=label;
+  if(typeof allowFail!=="string")stage=label;
   const s0 = performance.now();
   try {
-    const { stdout } = await execFileAsync("node", [join(kitDir, script), ...args], { maxBuffer: 32 * 1024 * 1024 });
+    const { stdout } = await execFile("node", [join(kitDir, script), ...args], { maxBuffer: 32 * 1024 * 1024, timeout: typeof allowFail==="string"?10*MIN:RENDERS.includes(label)?24*HOUR:HOUR });
     timingsMs[label]=Math.round(performance.now()-s0);
     return { label, ok: true, ms: Math.round(performance.now() - s0), stdout: stdout.trim() };
   } catch (err) {
     timingsMs[label]=Math.round(performance.now()-s0);
+    if (typeof allowFail==="string") { skip(allowFail,err); return { label, ok: false, ms: timingsMs[label] }; }
     if (allowFail && err.stdout?.trim()) {
       return { label, ok: false, ms: Math.round(performance.now() - s0), stdout: (err.stdout || "").trim(), stderr: (err.stderr || "").trim() };
     }
@@ -289,7 +292,7 @@ async function lookAt(video,name){
   try{
     const args=[video,...(opts.fast?[]:[projDir]),"--json","--name",name+".mp4","--out",dir];
     if(opts.entry)args.push("--entry",opts.entry);
-    const {stdout}=await execFileAsync("node",[join(kitDir,"look.mjs"),...args],{maxBuffer:64*1024*1024,timeout:240000});
+    const {stdout}=await execFile("node",[join(kitDir,"look.mjs"),...args],{maxBuffer:64*1024*1024,timeout:240000});
     const {lines}=JSON.parse(stdout);
     return {report:join(dir,"look.md"),moments:lines};
   }catch(e){return {error:"看片没有完成，不影响交付。可单独运行 node kit/oil.mjs look。"+String(e.stderr||e.message).trim().slice(-160)}}
@@ -504,9 +507,9 @@ if(separateMix){
     const {frames,fpsNum,fpsDen}=JSON.parse(renderRes.stdout);
     const count=frames,video=["-c:v","copy"];
     const samples=Math.ceil(48000*count*fpsDen/fpsNum);
-    await execFileAsync("ffmpeg",["-y","-v","error","-i",silentVideo,"-i",mixPath,"-map","0:v:0","-map","1:a:0",...video,
+    await execFile("ffmpeg",["-y","-v","error","-i",silentVideo,"-i",mixPath,"-map","0:v:0","-map","1:a:0",...video,
       "-af","aresample=48000,apad,atrim=end_sample="+samples,"-c:a","aac","-b:a","160k","-movflags","+faststart",finalVideo]);
-    const {stdout}=await execFileAsync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=nb_frames","-of","csv=p=0",finalVideo]);
+    const {stdout}=await execFile("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=nb_frames","-of","csv=p=0",finalVideo]);
     if(Number(stdout)!==count)throw Error((voDuration?"VO":"Audio")+" alignment expected "+count+" frames, got "+stdout.trim());
   }finally{await rm(silentVideo,{force:true})}
 }
@@ -536,7 +539,7 @@ if (opts.readability) auditArgs.push("--readability");
 if (opts.entry && opts.entry !== "index.html") auditArgs.push("--entry", opts.entry);
 
 const [gridRes, look, auditRes] = await Promise.all([
-  runStep("grid", "cmp.mjs", ["grid", finalVideo, "--out", gridPath]),
+  runStep("grid", "cmp.mjs", ["grid", finalVideo, "--out", gridPath],"总览图"),
   lookAt(finalVideo,"final"),
   runStep("audit", "audit.mjs", auditArgs, true),
 ]);
@@ -545,7 +548,8 @@ const auditJson=JSON.parse(auditRes.stdout);
 const seamsPath=join(outDir,"cut-seams.jpg");
 stage="cut-seams";
 const seamsStart=performance.now();
-await cutSheet(finalVideo,seamsPath,auditJson.cutSeams);
+let seamsOk=true;
+try{await cutSheet(finalVideo,seamsPath,auditJson.cutSeams)}catch(err){seamsOk=false;skip("切点检视图",err)}
 const seamsMs=timingsMs.cutSeams=Math.round(performance.now()-seamsStart);
 // 6. Build interactive review page
 if(!auditJson.ok){
@@ -559,7 +563,7 @@ tx.protect(reviewPath);
 const reviewArgs = [projDir, "--title", opts.title, "--video", dest, "--look", join(outDir,"look-final"), "--out", reviewPath];
 if (await exists(join(outDir, "slow-hero.mp4"))) reviewArgs.push("--slow", join(outDir, "slow-hero.mp4"));
 if (await exists(join(outDir, "cmp-directions.png"))) reviewArgs.push("--cmp", join(outDir, "cmp-directions.png"));
-const reviewRes = await runStep("review", "build-review.mjs", reviewArgs);
+const reviewRes = await runStep("review", "build-review.mjs", reviewArgs,"审片页");
 
 
 const summary = {
@@ -568,11 +572,11 @@ const summary = {
   elapsedSec: Number(((performance.now() - t0) / 1000).toFixed(2)),
   outputs: {
     video: dest,
-    grid: gridPath,
-    cutSeams: seamsPath,
+    grid: gridRes.ok?gridPath:undefined,
+    cutSeams: seamsOk?seamsPath:undefined,
     audit: auditPath,
     drift: opts.style?join(outDir,"drift-report.json"):undefined,
-    review: reviewPath,
+    review: reviewRes.ok?reviewPath:undefined,
   },
   timingsMs: {
     lint: lintRes.ms,
@@ -584,7 +588,7 @@ const summary = {
     review: reviewRes.ms,
   },
   advisories: auditJson.advisories || [],
-  warnings: auditJson.warnings || [],
+  warnings: [...(auditJson.warnings || []),...skipped],
 };
 if(!summary.ok) Object.assign(summary,{stage:"audit",firstTime:null,retry:["node",publicCli,"audit",...auditArgs]});
 writeCard(summary.ok,auditJson,summary.warnings);

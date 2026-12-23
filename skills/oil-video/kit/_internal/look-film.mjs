@@ -1,13 +1,12 @@
 // A finished film and nothing else: no page, no cue sheet. Hear what is in the mix, read what is on screen.
-import {execFile} from "node:child_process";
+import {execFile} from "./run.cjs";
 import {mkdtempSync,readdirSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {promisify} from "node:util";
 import {FONT_OPT} from "./cmp.mjs";
 import {runVisionOcr} from "./vision-helpers.mjs";
 
-const SR=48000,run=promisify(execFile),big={maxBuffer:1024**3},dB=e=>10*Math.log10(e+1e-12);
+const SR=48000,run=execFile,big={maxBuffer:1024**3},dB=e=>10*Math.log10(e+1e-12);
 const part=(l,p)=>{const a=[...l].sort((x,y)=>x-y);return a.length?a[Math.round((a.length-1)*p)]:0},list=(l,n=8)=>l.slice(0,n).map(t=>t.toFixed(1)).join("、")+(l.length>n?" 秒等处":" 秒");
 
 // Where a new sound begins, even under a bed that never stops: one of three bands jumps.

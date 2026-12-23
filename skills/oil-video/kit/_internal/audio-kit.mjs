@@ -8,7 +8,7 @@ import kitRoot from "./paths.cjs";
 // Usage: node kit/oil.mjs audio <cues.json> <out.wav> [--vo voice.wav --duck-db -13] [--lufs -16]
 import { rename, readFile, writeFile, mkdtemp, rm, mkdir, copyFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import {execFileSync,spawnSync} from "./run.cjs";
 import { createHash } from "node:crypto";
 import { join, resolve, dirname, basename } from "node:path";
 import { tmpdir } from "node:os";

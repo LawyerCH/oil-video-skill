@@ -6,16 +6,14 @@
 //   node kit/oil.mjs cmp grid <video.mp4> --out grid.jpg [--count 16]
 import { local } from "./local-assets.cjs";
 import { scanSeams } from "./cut-seams.cjs";
-import { execFile, execFileSync } from "node:child_process";
+import {execFile,execFileSync,MIN} from "./run.cjs";
 import { existsSync } from "node:fs";
-import { promisify } from "node:util";
 import { mkdir, mkdtemp, realpath, rm, open, writeFile, rename } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { tmpdir } from "node:os";
 
-const execFileAsync = promisify(execFile);
 
 const CJK_FONT_CANDIDATES = [
   "/System/Library/Fonts/PingFang.ttc",
@@ -67,16 +65,16 @@ async function extractLabeledFrame(absVideo, ts, outFile, tileW, tileH, extraLab
   const safe = label.replace(/[:'\\;[\]%]/g, " ");
   if(footer){
     const vf=`scale=${tileW}:${tileH}:force_original_aspect_ratio=decrease,pad=${tileW}:${tileH}:(ow-iw)/2:(oh-ih)/2:color=0x111318,pad=iw:ih+26:0:0:color=0x111318,drawtext=${FONT_OPT}text='${safe}':expansion=none:fontcolor=white:fontsize=16:x=12:y=${tileH}+(26-text_h)/2`;
-    await execFileAsync("ffmpeg",["-y","-v","error","-ss",ts.toFixed(6),"-i",absVideo,"-frames:v","1","-vf",vf,"-q:v","2",outFile]);
+    await execFile("ffmpeg",["-y","-v","error","-ss",ts.toFixed(6),"-i",absVideo,"-frames:v","1","-vf",vf,"-q:v","2",outFile]);
     return;
   }
   const boxW = Math.min(tileW - 16, Math.max(118, safe.length * 14 + 24));
   const vfText = `scale=${tileW}:${tileH}:force_original_aspect_ratio=decrease,pad=${tileW}:${tileH}:(ow-iw)/2:(oh-ih)/2:color=0x111318,drawbox=x=8:y=8:w=${boxW}:h=28:color=black@0.68:t=fill,drawtext=${FONT_OPT}text='${safe}':expansion=none:fontcolor=white:fontsize=16:x=16:y=14`;
   try {
-    await execFileAsync("ffmpeg", ["-y", "-v", "error", "-ss", ts.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfText, "-q:v", "2", outFile]);
+    await execFile("ffmpeg", ["-y", "-v", "error", "-ss", ts.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfText, "-q:v", "2", outFile]);
   } catch {
     const vfPlain = `scale=${tileW}:${tileH}:force_original_aspect_ratio=decrease,pad=${tileW}:${tileH}:(ow-iw)/2:(oh-ih)/2:color=0x111318`;
-    await execFileAsync("ffmpeg", ["-y", "-v", "error", "-ss", ts.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfPlain, "-q:v", "2", outFile]);
+    await execFile("ffmpeg", ["-y", "-v", "error", "-ss", ts.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfPlain, "-q:v", "2", outFile]);
   }
 }
 
@@ -156,7 +154,7 @@ async function runCli() {
         "-fps_mode","passthrough","-bsf:v",`setts=duration=${slow}*DURATION`,"-c:v","libx264","-crf","0");
       details={range,slow,source:"delivered-frames",interpolated:false};
     }
-    await execFileAsync("ffmpeg",[...args,out]);
+    await execFile("ffmpeg",[...args,out]);
     console.log(JSON.stringify({ok:true,mode,...details,out}));
     return;
   }
@@ -232,7 +230,7 @@ async function runCli() {
     const tmp = await mkdtemp(join(tmpdir(), "oil-grid-"));
     try {
       await runPool(times, 6, ({time,frame}, i) => extractLabeledFrame(absVideo, time, join(tmp, `g_${String(i).padStart(2, "0")}.jpg`), tileW, tileH, "F"+frame,true));
-      await execFileAsync("ffmpeg", [
+      await execFile("ffmpeg", [
         "-y", "-v", "error",
         "-i", join(tmp, "g_%02d.jpg"),
         "-vf", `tile=${cols}x${rows}:padding=4:margin=4:color=0x141418`,
@@ -287,7 +285,7 @@ export async function cutSheet(video,out,{cuts,fps,frameCount,source}){
   }));
   const jpg=execFileSync("ffmpeg",["-v","error","-f","rawvideo","-pix_fmt","rgb24","-s",w+"x"+h,"-i","-","-vf",
     ["pad=iw:ih+40:0:40:color=0x15171a",...labels,"tile=3x"+rows.length+":padding=2"].join(","),
-    "-frames:v","1","-q:v","2","-f","mjpeg","-"],{input,maxBuffer:64*1024**2});
+    "-frames:v","1","-q:v","2","-f","mjpeg","-"],{input,maxBuffer:64*1024**2,timeout:5*MIN});
   if(jpg.length<4||jpg.readUInt16BE(0)!==0xffd8)throw Error("Invalid JPEG");
   const temp=await mkdtemp(join(dirname(out),".seams-"));
   try{

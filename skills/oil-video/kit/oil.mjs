@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import external from "./_internal/run.cjs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { absolute, inspect } from "./_internal/local-path.mjs";
@@ -60,8 +61,8 @@ const args = process.argv.slice(2);
 const retry = ["node","kit/oil.mjs",...args];
 
 function run(script, argv) {
-  const r = spawnSync(process.execPath,[join(import.meta.dirname,"_internal",script),...argv],
-    {encoding:"utf8",maxBuffer:32*1024*1024});
+  const r = external.spawnSync(process.execPath,[join(import.meta.dirname,"_internal",script),...argv],
+    {encoding:"utf8",maxBuffer:32*1024*1024,timeout:48*external.HOUR});
   if (r.error) throw r.error;
   let data;
   try { data = JSON.parse(r.stdout.trim() || r.stderr.trim()); }

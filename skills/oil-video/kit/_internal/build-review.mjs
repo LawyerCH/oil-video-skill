@@ -4,7 +4,7 @@
 // Usage: node kit/oil.mjs build-review <project-dir> --title "Kora Launch" --video out/final.mp4 [--slow out/slow-hero.mp4] [--cmp out/cmp-directions.png] [--out review.html]
 import { readFile, writeFile, stat, mkdir } from "node:fs/promises";
 import { resolve, relative, dirname, join } from "node:path";
-import {spawnSync} from "node:child_process";
+import {spawnSync} from "./run.cjs";
 import {basename} from "node:path";
 import { parseArgs } from "node:util";
 

@@ -1,4 +1,4 @@
-const {execFileSync}=require("node:child_process");
+const {execFileSync}=require("./run.cjs");
 const {mkdirSync}=require("node:fs");
 const {dirname,join}=require("node:path");
 const {json}=require("./manifest.cjs");

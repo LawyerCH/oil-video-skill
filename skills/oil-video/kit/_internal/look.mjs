@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // One entry for watching a film: find doubtful moments, show source frames,
 // say what they look like, and prove a repair against the previous version.
-import {spawn,execFile,execFileSync} from "node:child_process";
+import {spawn,execFile,execFileSync} from "./run.cjs";
 import {existsSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,renameSync,rmSync,statSync} from "node:fs";
 import {basename,dirname,extname,join,resolve} from "node:path";
-import {parseArgs,promisify} from "node:util";
+import {parseArgs} from "node:util";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {cpus} from "node:os";
@@ -13,7 +13,7 @@ import {readFilm} from "./look-film.mjs";
 import {findPixels,findRims,findTracks,findSound,turns,merge,KINDS} from "./look-find.mjs";
 import {soundPicture,soundReport} from "./look-sound.mjs";
 
-const run=promisify(execFile),big={maxBuffer:1024**3};
+const run=execFile,big={maxBuffer:1024**3};
 const USAGE=`node kit/oil.mjs look <工程目录>              渲染当前源码，找可疑时刻，再次运行自动和上一次对比
 node kit/oil.mjs look <成片.mp4> [工程目录]     看现成的片子，旁边有工程会自动读元素位置
 node kit/oil.mjs look <改前.mp4> <改后.mp4>     只做前后对比

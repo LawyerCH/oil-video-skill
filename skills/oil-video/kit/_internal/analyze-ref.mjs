@@ -5,14 +5,12 @@
 //   - ref-analysis.json (exact specs, shot cuts, motion peaks, audio onsets & loudness/texture)
 //   - ref-hotspots.jpg (top-16 motion/transition/flip peak frames with exact t=X.XXs)
 //   - ref-grid-01.jpg, ref-grid-02.jpg, ... (multi-sheet 4x4 high-res dense grids via single-pass ffmpeg)
-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
-import { promisify } from "node:util";
+import {execFile,execFileSync,spawn,spawnSync} from "./run.cjs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { tmpdir } from "node:os";
 
-const execFileAsync = promisify(execFile);
 
 const { values: opts, positionals: [refVideo] } = parseArgs({
   allowPositionals: true,
@@ -205,10 +203,10 @@ async function extractLabeled(ts, outFile, tileW, tileH) {
   const label = `t=${safeTs.toFixed(2)}s`;
   const vfText = `scale=${tileW}:${tileH}:force_original_aspect_ratio=decrease,pad=${tileW}:${tileH}:(ow-iw)/2:(oh-ih)/2:color=0x111318,drawbox=x=8:y=8:w=118:h=28:color=black@0.68:t=fill,drawtext=text='${label}':expansion=none:fontcolor=white:fontsize=17:x=16:y=14`;
   try {
-    await execFileAsync("ffmpeg", ["-y", "-v", "error", "-ss", safeTs.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfText, "-pix_fmt", "yuvj420p", "-q:v", "2", outFile]);
+    await execFile("ffmpeg", ["-y", "-v", "error", "-ss", safeTs.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfText, "-pix_fmt", "yuvj420p", "-q:v", "2", outFile]);
   } catch {
     const vfPlain = `scale=${tileW}:${tileH}:force_original_aspect_ratio=decrease,pad=${tileW}:${tileH}:(ow-iw)/2:(oh-ih)/2:color=0x111318`;
-    await execFileAsync("ffmpeg", ["-y", "-v", "error", "-ss", safeTs.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfPlain, "-pix_fmt", "yuvj420p", "-q:v", "2", outFile]);
+    await execFile("ffmpeg", ["-y", "-v", "error", "-ss", safeTs.toFixed(3), "-i", absVideo, "-vframes", "1", "-vf", vfPlain, "-pix_fmt", "yuvj420p", "-q:v", "2", outFile]);
   }
 }
 
@@ -233,9 +231,9 @@ const vfSinglePlain =
   `tile=4x4:padding=4:margin=4:color=0x141418`;
 
 try {
-  await execFileAsync("ffmpeg", ["-y", "-v", "error", "-i", absVideo, "-vf", vfSingleText, "-vsync", "vfr", "-pix_fmt", "yuvj420p", "-q:v", "2", gridPattern]);
+  await execFile("ffmpeg", ["-y", "-v", "error", "-i", absVideo, "-vf", vfSingleText, "-vsync", "vfr", "-pix_fmt", "yuvj420p", "-q:v", "2", gridPattern]);
 } catch {
-  await execFileAsync("ffmpeg", ["-y", "-v", "error", "-i", absVideo, "-vf", vfSinglePlain, "-vsync", "vfr", "-pix_fmt", "yuvj420p", "-q:v", "2", gridPattern]);
+  await execFile("ffmpeg", ["-y", "-v", "error", "-i", absVideo, "-vf", vfSinglePlain, "-vsync", "vfr", "-pix_fmt", "yuvj420p", "-q:v", "2", gridPattern]);
 }
 
 const generatedGrids = (await readdir(outDir)).filter((f) => /^ref-grid-\d+\.jpg$/.test(f)).sort();
@@ -258,7 +256,7 @@ try {
     await runPool(motionPeaks, 6, (p, i) => extractLabeled(p.t, join(hsDir, `h_${String(i).padStart(2, "0")}.jpg`), tileW, tileH));
     hsPath = join(outDir, "ref-hotspots.jpg");
     const cols = Math.min(4, motionPeaks.length);
-    await execFileAsync("ffmpeg", [
+    await execFile("ffmpeg", [
       "-y", "-v", "error",
       "-i", join(hsDir, "h_%02d.jpg"),
       "-vf", `tile=${cols}x${Math.ceil(motionPeaks.length / cols)}:padding=4:margin=4:color=0x141418`,

@@ -45,6 +45,20 @@
   - `optics.speedRamp(t, [{ from, to, speed, ease? }, ...])` → 解析积分平滑变速时间映射，返回 `{ time, speed, progress }`，支持负速与乱序零误差回采
   - `optics.slowMoBeat(t, center, radius=0.6, strength=0.75)`（或传不重叠区间数组）→ 中心减速至 `1-k`、区间端点 `center ± radius` 累积位移严格归零的不跑拍局部慢放公式
 
+## 自己拼一个真材质的物件
+
+找不到合适的照片时用 `OilKit.solid`，几块简单形状加真的光和材质，渲成一张透明底的图，摆法和图片一样。所有风格都能用，不用装别的软件。
+
+```js
+const D = OilKit.solid(document.body, {x:300, y:200, w:320, h:260})   // 位置和大小按像素
+D.add("taper", {size:[.34, .66, .43], at:[0, .33, 0], color:"#fbfaf7", material:"plastic"})   // 下半径、高、上半径
+D.add("rod", {size:[.36, .02], at:[0, .66, 0], color:"#4a2512", material:"lacquer"})           // 半径、高
+D.tube([[.38,.54,0], [.62,.56,0], [.66,.34,0], [.36,.2,0]], {r:.045, color:"#fbfaf7", material:"plastic"})   // 几个点连成弯管
+D.camera({from:[1.6, 1.9, 4.6], to:[0, .34, 0], zoom:17}); D.render()
+```
+
+形状还有 `ball` 半径、`block` 宽高深、`stick` 从 `from` 到 `to`、`cone` 两头圆的筒。材质有 `clay` `plastic` `lacquer` `wood` `metal` `iron` `chrome` `gold` `paper` `stone`。`turn` 转角度，`warm:{at,r}` 让一处发热。每帧都叫 `D.render()`，没变就不重算，挪位置用 CSS。整屏一帧约十分之一秒，可以逐帧动；没有显卡会自动降档，一帧一两秒。最多两百块。
+
 ## WebGL 与转场导演
 
 使用 WebGL 时单独加载 `<script src="/__kit__/webgl-bridge.js"></script>`。

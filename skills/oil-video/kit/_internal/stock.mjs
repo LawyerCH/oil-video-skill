@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
-import {execFileSync} from 'node:child_process';
+import {execFileSync} from "./run.cjs";
 import {createHash} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {local,hash} from './local-assets.cjs';

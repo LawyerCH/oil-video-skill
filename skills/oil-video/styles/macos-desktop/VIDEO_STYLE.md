@@ -1,4 +1,4 @@
-# 玻璃桌面（`macos-desktop`）
+# macOS 风格（`macos-desktop`）
 
 ## 视觉意图
 

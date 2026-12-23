@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {parseArgs} from "node:util";
-import {execFileSync} from "node:child_process";
+import {execFileSync} from "./run.cjs";
 import {existsSync,readFileSync,mkdirSync,writeFileSync} from "node:fs";
 import {dirname,relative,resolve,join} from "node:path";
 import {fileURLToPath} from "node:url";

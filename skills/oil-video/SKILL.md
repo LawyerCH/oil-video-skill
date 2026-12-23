@@ -4,7 +4,7 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg 与 ffprobe。认屏上的字另需 macOS 与 swiftc，没有时自动跳过。
 metadata:
-  version: "9.0.0"
+  version: "9.1.0"
 ---
 
 # Oil Video

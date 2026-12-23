@@ -2,17 +2,19 @@
   "schemaVersion": 1,
   "id": "macos-desktop",
   "name": "macos-desktop",
-  "title": "玻璃桌面",
-  "version": "1.2.0",
+  "title": "macOS 风格",
+  "version": "1.3.0",
   "kind": "style-spec",
   "status": "verified",
   "category": "os-desktop",
   "gallery": {
     "group": "桌面与系统",
-    "name": "玻璃桌面",
-    "nameEn": "Glass Desktop",
+    "name": "macOS 风格",
+    "nameEn": "macOS Style",
     "phrase": "坐在自己电脑前，看一件事被办成",
     "aliases": [
+      "玻璃桌面",
+      "Glass Desktop",
       "macOS 桌面",
       "Mac 桌面",
       "苹果桌面",
@@ -176,5 +178,5 @@
     "audience": "先问他自己的电脑上会不会真出现这个画面，再从文件名、时间、草稿这些生活痕迹里找故事。让两样本来不在一处的东西碰上，手一动，别处跟着变。每件事换一种摆法和远近。",
     "avoid": "避免窗里像幻灯片，避免每一幕都叠两三扇窗，避免用插画撑画面，避免没有手东西自己变。"
   },
-  "previewSha256": "f19cd50458dc830e8f688622bf1ae419ed24120f3fe2208069fd4e54c62e64d1"
+  "previewSha256": "6fa6022b2d1bfaef132ee318cd40d677ce1b479feade6bc2f15810a9565dd982"
 }

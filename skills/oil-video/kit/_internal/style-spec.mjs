@@ -3,7 +3,7 @@ import {classify} from "./policy.mjs";
 import {sourceEnvelope,ruleVersion} from "./integrity.mjs";
 import {createHash} from "node:crypto";
 import {parseArgs} from "node:util";
-import {execFileSync} from "node:child_process";
+import {execFileSync} from "./run.cjs";
 import {existsSync,realpathSync,writeFileSync,readFileSync,statSync,readdirSync} from "node:fs";
 import {join,resolve,basename} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -31,7 +31,7 @@ if(v.help){
   distill <projectDir> --out <styleDir> [--name name]
     Trusted local code only. Writes style.tokens.json, VIDEO_STYLE.md, evidence.json.
   apply-brief --style <name|dir> --stage ideation|production
-  use <projectDir> --style <dir>   把这套风格的动作写进工程的 oil-style.js
+  use <projectDir> --style <dir> [--style <dir>]   把风格的动作写进工程的 oil-style.js，写几套就能在一页里用几套
   cues <projectDir> [--ratio 9:16]   按动作里的触点和落点生成 cues.json
   drift-check <projectDir> --style <dir> [--source projectDir] [--out report.json]
   registry list <registryDir>   direct child packages, metadata only
@@ -429,12 +429,12 @@ function main(){
   });
   if(cmd==="cues") return soundSheet(arg,v.ratio?["--ratio",v.ratio]:[]);
   if(cmd==="distill") return distill(arg,v.out);
-  if(!v.style?.length || (cmd!=="resolve" && v.style.length!==1)) throw Error("Specify --style");
+  if(!v.style?.length || (!["resolve","use"].includes(cmd) && v.style.length!==1)) throw Error("Specify --style");
   if(v.scope && v.scope.length!==v.style.length) throw Error("Supply one --scope per package");
   const styles=v.style.map((dir,i)=>kit.load(dir,v.scope?.[i].split(","))),pack=styles[0].tokens;
   if(cmd==="resolve") return kit.resolve({styles,layer:v.layer,context:v.context?.split(","),
     ...Object.fromEntries(["explicit","overrides","original"].filter(k=>v[k]).map(k=>[k,JSON.parse(v[k])]))});
-  if(cmd==="use") return useStyle(arg,v.style[0],pack);
+  if(cmd==="use") return useStyle(arg,v.style,styles.map(s=>s.tokens));
   if(cmd==="drift-check"){
     const report=drift(inputs(arg,true),pack,v.source);
     report.styleMotion=motionStatus(arg,v.style[0],pack);

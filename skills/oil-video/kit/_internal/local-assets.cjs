@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const forbidden=/(^|\/)(Mobile Documents|CloudStorage|iCloud Drive|Screen Studio Archive|Volumes|[^/]*\.icloud)(\/|$)/i;
-const flags=require("node:child_process").execFileSync;
+const flags=require("./run.cjs").execFileSync;
 const checked=new Map();
 function checkPlaceholder(p,st){
  if(process.platform!=="darwin")return;

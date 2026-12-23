@@ -1,6 +1,6 @@
 // Nobody at a keyboard can hear a film. Draw it instead: when each sound lands, how heavy it is
 // as heard, what the voice and the picture do at that moment. Then say what looks wrong.
-import {spawnSync} from "node:child_process";
+import {spawnSync} from "./run.cjs";
 import {existsSync,readFileSync,writeFileSync,rmSync} from "node:fs";
 import {dirname,join} from "node:path";
 import audio from "./audio-sources.cjs";

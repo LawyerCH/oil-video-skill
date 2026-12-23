@@ -14,7 +14,7 @@
 3. **免 Key 开源素材库（`node kit/oil.mjs stock`）**：
    - 免 Key 支持 Wikimedia / NASA / Internet Archive / Freesound CC0，配置 `PEXELS_API_KEY` / `PIXABAY_API_KEY` 自动增强；`node kit/oil.mjs stock fetch --normalize-video` 自动转为帧精确 H.264（`-g 15 -bf 0`）并入账。
    - **实拍严格服从产品本身**：只补 2–3 处有明确物理尺度或动作支点的镜头，严禁拿无关风景/火箭当全片壁纸；配乐优先走 [craft-and-flow.md](craft-and-flow.md) 的精选已实听乐库，严禁盲下未听的野曲。
-4. **本机软件渲的、生成的画面和配音**：Blender 等软件出成视频，或出序列帧再合成（`ffmpeg -framerate 30 -i 帧/%04d.png -c:v libx264 -pix_fmt yuv420p assets/镜头.mp4`），放进 `<PROJ>/assets/`，用 `assets add … --license 自制 --verify private` 登记。页面里放 `<video src="assets/镜头.mp4" muted>`，`renderAt` 里写 `OilKit.media.syncVideo(v, 片中秒数)`，画面就跟着时间走，慢放、定格、几个镜头接着切都行。动作的重音先定在谱上，再按这些秒数去软件里打关键帧，声音自然对得上。
+4. **自己拼的、本机软件渲的、生成的画面和配音**：杯子、台灯、电池这类物件可以在页面里直接拼，见[自己拼一个真材质的物件](effects.md)。Blender 等软件出成视频，或出序列帧再合成（`ffmpeg -framerate 30 -i 帧/%04d.png -c:v libx264 -pix_fmt yuv420p assets/镜头.mp4`），放进 `<PROJ>/assets/`，用 `assets add … --license 自制 --verify private` 登记。页面里放 `<video src="assets/镜头.mp4" muted>`，`renderAt` 里写 `OilKit.media.syncVideo(v, 片中秒数)`，画面就跟着时间走，慢放、定格、几个镜头接着切都行。动作的重音先定在谱上，再按这些秒数去软件里打关键帧，声音自然对得上。
 
 ---
 

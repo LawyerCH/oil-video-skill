@@ -2,7 +2,7 @@
 // Oil Video 2.0 — Real Webpage High-DPI Full + 4x Element Capture Tool (ShotCraft Q1)
 // Usage: node kit/oil.mjs capture-asset <url-or-html-path> --out <dir> [--width 1440 --height 900] [--selector ".hero" --selector "#cta"]
 import { existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {execFileSync} from "./run.cjs";
 import { local } from "./local-assets.cjs";
 import { setTimeout as wait } from "node:timers/promises";
 import { launchMutedChrome } from "./chrome-muted.mjs";

@@ -8,7 +8,7 @@
 //   node kit/oil.mjs media-prep fetch-logo <domain-or-url> --out <logo.png>
 //   node kit/oil.mjs media-prep probe-site <url> --out <dir> [--width 1440] [--height 900] [--timeout 25000] [--wait 600]
 //   node kit/oil.mjs media-prep fetch-video <url> --out <dir>
-import { execFileSync, spawnSync } from "node:child_process";
+import {execFileSync,spawnSync} from "./run.cjs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -1012,7 +1012,8 @@ if (mode === "inspect") {
     "-o", template,
     "--print", "after_move:filepath",
     url,
-  ], { encoding: "utf8" });
+  ], { encoding: "utf8", timeout: 2*60*60000 });
+  if (dl.error?.code === "ETIMEDOUT") throw dl.error;
   if (dl.status !== 0) {
     console.error(JSON.stringify({ ok: false, error: (dl.stderr || dl.stdout || "yt-dlp failed").trim().slice(-400) }));
     process.exit(1);

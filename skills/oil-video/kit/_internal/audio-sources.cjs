@@ -1,6 +1,6 @@
 const {local,hash,library}=require('./local-assets.cjs');
 const fs=require('node:fs'),path=require('node:path');
-const {execFileSync}=require('node:child_process');
+const {execFileSync}=require("./run.cjs");
 const tonality=require('./tonality.cjs');
 const SR=48000;
 const energies=['low','medium','high'];

@@ -1,4 +1,4 @@
-// 玻璃桌面。一张桌面管住窗口、焦点和指针，动作只说几秒、对谁。
+// macOS 风格。一张桌面管住窗口、焦点和指针，动作只说几秒、对谁。
 OilStyle.define({
   id:"macos-desktop",
   signature:"windowOverview",

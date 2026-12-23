@@ -2,7 +2,7 @@
 // pack really implements, holds the guide to it, and writes the project copy.
 import vm from "node:vm";
 import {createHash} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {execFileSync} from "./run.cjs";
 import {existsSync,readFileSync,writeFileSync} from "node:fs";
 import {basename,join} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -12,10 +12,16 @@ export const FILE="motion.js",CLIP="signature.mp4",COPY="oil-style.js";
 const NAME=/^[a-z][A-Za-z0-9]*$/;
 
 // Runs in the page, once, before any move is made.
-function install(K,meta){
+// The first style is the page's own: plain calls follow it. Later ones only speak for themselves.
+function install(G,meta){
   const plain=x=>x!==null&&typeof x==="object"&&(Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);
-  if(!K)throw Error(meta.id+" 的动作要放在 oil-runtime.js 后面载入");
-  if(K.styled)throw Error("一个页面只能载入一套风格，已有 "+K.styled.id);
+  if(!G)throw Error(meta.id+" 的动作要放在 oil-runtime.js 后面载入");
+  const first=!G.styled;
+  if(first){Object.defineProperty(G,"bare",{value:{...G}});G.styles={}}
+  if(G.styles[meta.id])throw Error("风格 "+meta.id+" 载入了两次");
+  // A later style works on its own copy of the tools, untouched by the manners of the first.
+  const K=first?G:Object.create(G);
+  if(!first)for(const [k,v] of Object.entries(G.bare))if(G[k]!==v)K[k]=v;
   window.OilStyle={define(spec){
     if(spec.id!==meta.id)throw Error("风格编号不一致 "+spec.id);
     // Ordinary calls take on the style's manners. Anything written out by the page wins.
@@ -29,7 +35,7 @@ function install(K,meta){
       }};
     }
     // The pack also decides what may move between shots.
-    const handoffs=meta.tokens?.motion?.handoffs;if(handoffs)K.cuts?.use(handoffs);
+    const handoffs=meta.tokens?.motion?.handoffs;if(first&&handoffs)K.cuts?.use(handoffs);
     const S={id:meta.id,tokens:meta.tokens},count={},shared=spec.shared?.(K,S)||{};
     for(const [name,make] of Object.entries({...spec.parts,...spec.moves}))S[name]=(...args)=>{
       K.language?.hear(args); // so words the style supplies match the ones it was given
@@ -40,7 +46,7 @@ function install(K,meta){
       return out;
     };
     S.signature=S[spec.signature];
-    K.styled=Object.freeze(S);
+    G.styles[meta.id]=Object.freeze(S);if(first)G.styled=S;
   }};
 }
 
@@ -105,17 +111,21 @@ function bundle(dir,pack){
   const head=`// ${pack.title??pack.id} 的动作与参数，由 node kit/oil.mjs style use 写入。不要手改，更新风格后重跑这条命令。\n`;
   return head+`(${install})(window.OilKit,${JSON.stringify({id:pack.id,tokens:pack})});\n`+motion.source.trimEnd()+"\ndelete window.OilStyle;\n"+fontBytes(dir,motion.spec.fonts);
 }
-export function useStyle(project,dir,pack){
+// One project may carry several styles. The first is the one plain calls and the final check follow.
+export function useStyle(project,dirs,packs){
   const root=absolute(project);
   if(!inspect(root)?.isDirectory())throw Error("找不到工程目录 "+project);
-  const text=bundle(dir,pack);
+  const dir=dirs[0],pack=packs[0],texts=dirs.map((d,i)=>bundle(d,packs[i])),text=texts.every(Boolean)&&texts.join("\n");
+  if(new Set(packs.map(p=>p.id)).size<packs.length)throw Error("同一套风格写了两次");
+  if(!text&&packs.length>1)throw Error(packs[texts.findIndex(t=>!t)].id+" 没有自带动作，不能和别的风格一起载入");
   if(!text)return {ok:true,style:pack.id,file:null,note:"这套风格还没有自带动作，按 VIDEO_STYLE.md 用底座动作制作。"};
   const file=join(root,COPY),old=existsSync(file)?readFileSync(file,"utf8"):null;
   if(old!==null&&!old.includes("style use"))throw Error(COPY+" 不是这条命令写的，先改名");
   writeFileSync(file,text);
   const {signature,moves,parts}=checkMotion(dir,pack,"").motion;
   return {ok:true,style:pack.id,file,signature,moves,parts,
-    page:[`<script src="/__kit__/oil-runtime.js"></script>`,`<script src="${COPY}"></script>`,"const S=OilKit.styled"]};
+    page:[`<script src="/__kit__/oil-runtime.js"></script>`,`<script src="${COPY}"></script>`,...(packs.length>1?packs.map((p,i)=>`const ${"ABCDEFGH"[i]??"S"+i}=OilKit.styles["${p.id}"]`):["const S=OilKit.styled"])],
+    ...(packs.length>1?{others:packs.slice(1).map((p,i)=>({style:p.id,...checkMotion(dirs[i+1],p,"").motion})),note:`指针、标题这些普通动作和最后的核对都跟 ${pack.id} 走，另外几套不核对。`}:{})};
 }
 // Sound times come from the moves themselves, never from a guess.
 // What each weight sounds like when nothing on screen has a voice of its own.
@@ -187,5 +197,5 @@ export function motionStatus(project,dir,pack){
   const text=bundle(dir,pack);
   if(!text)return "none";
   const file=join(absolute(project),COPY);
-  return !existsSync(file)?"missing":readFileSync(file,"utf8")===text?"current":"stale";
+  return !existsSync(file)?"missing":readFileSync(file,"utf8").startsWith(text)?"current":"stale";
 }

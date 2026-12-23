@@ -2,7 +2,7 @@
 // Oil Video 2.5 — Universal SRT/VTT -> timing.json Bridge for Voiceover-Driven Videos
 // Usage:
 //   node kit/oil.mjs timing-from-srt <subtitles.srt> --out <timing.json> [--vo voice.wav] [--gap 0.65] [--segments "S01:1..4,S02:5..10"] [--tail 0.6]
-import { execFileSync } from "node:child_process";
+import {execFileSync} from "./run.cjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";

@@ -2,7 +2,7 @@
 // node kit/_internal/wallpapers.mjs NEW_EMPTY_DIRECTORY
 import {mkdirSync,writeFileSync} from "node:fs";
 import {join,resolve} from "node:path";
-import {execFileSync} from "node:child_process";
+import {execFileSync} from "./run.cjs";
 const dir=resolve(process.argv[2]);
 mkdirSync(dir);
 const W=2560,H=1706;
