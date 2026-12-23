@@ -24,7 +24,7 @@ OilStyle.define({
   },
   parts:{
     // 壁纸、菜单栏、托盘与窗口层。tone 跟着壁纸明暗走。
-    desktop({K,clamp,lerp,ramp,css,make,glass},host=document.body,{wallpaper="/__kit__/wallpapers/silk-tahoe.jpg",tone="light",app=K.language.say("文件","Files"),menus,time="9:41",dock,open=[]}={}){
+    desktop({K,clamp,lerp,ramp,css,make,glass},host=document.body,{wallpaper="/__kit__/wallpapers/silk-tahoe.jpg",tone="light",app=K.language.say("文件","Files"),menus,time="9:41",dock,open=[],act}={}){
       const W=innerWidth,H=innerHeight,V=H>W,u=V?W/1080:Math.min(W/1920,H/1080),dark=tone==="dark";
       const el=make(host,{position:"absolute",inset:0,overflow:"hidden",background:dark?"#0b1018":"#dfe8f3",color:dark?"#f3f6fb":"#10161f",
         fontFamily:'-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",sans-serif',fontSize:28*u+"px"});
@@ -36,7 +36,7 @@ OilStyle.define({
       const icon=(V?88:80)*u,tray=K.craftUi.createMacDock(el,{items:dock??(V?["finder","safari","messages","notes","settings",{divider:true},"trash"]:undefined),iconSize:icon,bottomPx:22*u,zIndex:60});
       css(tray.el.firstChild,glass(dark));tray.setActive(open);
       const top=47*u,foot=icon+62*u;
-      const windows=new Map(),layers=[],focus=[],points=[],holds=[],frames=[],bounces=[],taps=[],closes=[];let hideAt=Infinity;
+      const windows=new Map(),layers=[],focus=[],points=[],holds=[],frames=[],bounces=[],taps=[],closes=[],says=[];let hideAt=Infinity;
       const cursor=K.canvas.createOSCursor(el,{size:58*u,zIndex:90,burstTheme:tone});
       let path=null;
       // Map a w×h pane onto any four corners.
@@ -64,7 +64,7 @@ OilStyle.define({
           const b=r.getBoundingClientRect(),q=w.el.getBoundingClientRect();w.el.style.cssText=was;
           return {x:p.x+(b.x-q.x)*k,y:p.y+(b.y-q.y)*k,w:b.width*k,h:b.height*k}},
         // 指针的路。target 可以是元素，也可以是坐标。
-        point(t,target,{click=false,rx=.5,ry=.5}={}){points.push({t,target,rx,ry,click});path=null;return D},
+        point(t,target,{click=false,rx=.5,ry=.5,mood,do:how}={}){points.push({t,target,rx,ry,click,mood,do:how});path=null;return D},
         // A click the move itself needs. A page that already clicks there keeps its own.
         tap(t,target,o={}){taps.push({t,target,rx:.5,ry:.5,click:true,...o});path=null;return D},
         // One click on the front window puts away every window that leaves with it.
@@ -98,14 +98,32 @@ OilStyle.define({
           for(const f of frames)f(t);
           for(const w of windows.values())css(w.lamp,{transform:""}),w.lamp.firstChild.style.opacity=0;
           for(const c of closes)if(c.lead&&t>c.at-.4&&t<c.at+.3){const l=D.lamp(c.at-.07);if(l){css(l,{transform:`scale(${1+.25*ramp(t,c.at-.3,.16)-.45*ramp(t,c.at-.09,.05)*(1-ramp(t,c.at,.1))})`});l.firstChild.style.opacity=ramp(t,c.at-.3,.12)}}
-          if(points.length||taps.length||closes.length){
-            path??=[...points,...[...taps,...closes.filter(c=>c.lead).map(c=>({t:c.at-.06,target:()=>D.lamp(c.at-.07),rx:.5,ry:.5,click:true}))].filter(q=>!points.some(p=>p.click&&p.t>q.t-.35&&p.t<q.t+.06))].map(({t,target,rx,ry,click})=>{const b=D.at(target,t);return {t,x:b.x+b.w*rx,y:b.y+b.h*ry,...(click?{click:true}:{})}}).sort((a,b)=>a.t-b.t);
+          if(points.length||taps.length||closes.length||says.length){
+            path??=[...points,...says.flatMap(f=>f()),...[...taps,...closes.filter(c=>c.lead).map(c=>({t:c.at-.06,target:()=>D.lamp(c.at-.07),rx:.5,ry:.5,click:true}))].filter(q=>!points.some(p=>p.click&&p.t>q.t-.35&&p.t<q.t+.06))].map(({t,target,rx,ry,click,mood,do:how})=>{const b=D.at(target,t);return {t,x:b.x+b.w*rx,y:b.y+b.h*ry,...(click?{click:true}:{}),...(mood?{mood}:{}),...(how?{do:how}:{})}}).sort((a,b)=>a.t-b.t);
             const hold=holds.find(h=>t>=h.a&&t<=h.b);
-            if(hold){cursor.follow(path,hold.a);const [x,y]=hold.at(t);cursor.setMode?.(hold.mode??"arrow");cursor.setPosition(x,y)}
-            else cursor.follow(path,t);
+            const acts=(act||act!==false&&K.acting?.wants(path))&&cursor.perform,more=act==null?{}:{act};
+            if(acts&&hold){cursor.follow(path,hold.a,{...more,perform:false});const [x,y]=hold.at(t);cursor.setMode(hold.mode??"arrow");cursor.setPosition(x,y);cursor.setBody(cursor.perform(t,(q,base)=>{const h=holds.find(h=>q>=h.a&&q<=h.b);return h?h.at(q):base(q)}))}
+            else if(hold){cursor.follow(path,hold.a);const [x,y]=hold.at(t);cursor.setMode?.(hold.mode??"arrow");cursor.setPosition(x,y)}
+            else cursor.follow(path,t,more);
             cursor.el.style.visibility=t>=hideAt?"hidden":"";
           }else cursor.el.style.display="none";
         }};
+      if(K.acting){
+        // 叼走、甩开、点一下、扫过：D.tow(元素,{t,to})、D.toss、D.poke、D.graze。to 写坐标，或者写它要落进的那个元素
+        const hold=h=>holds.push({get a(){return h.t-.02},get b(){return h.until+.02},at:q=>h.to(clamp(q,h.t,h.until)),mode:"hand-grab"});
+        const say=b=>{path=null;const go=(t,more)=>({t,target:()=>b.to(t),rx:.5,ry:.5,...more});if(b.grab){hold(b);says.push(()=>[go(b.t-.04),{...go(b.until+.03),target:()=>b.to(b.until),mood:b.mood,do:"grab"}])}else says.push(()=>[go(b.t,{click:!!b.press,mood:b.mood,do:b.do})])};
+        const V4=K.acting.verbs({layer:over,box:(n,t)=>D.at(n,t),u,at:q=>{const h=holds.find(h=>q>=h.a&&q<=h.b);if(h)return h.at(q);const p=cursor.where?.(q);return p},say,each:f=>frames.push(f)});
+        Object.assign(D,V4,{tow(what,o){
+          if(typeof what!=="string"&&![...windows.values()].some(w=>w.el===what))return V4.tow(what,o);
+          // 整扇窗：抓着标题栏走，上沿跟手，下沿慢半拍
+          const w=windows.get(what)??[...windows.values()].find(w=>w.el===what);if(!w||!Array.isArray(o?.to))throw Error("拖窗要写窗的编号，和 to:[x,y]，是左上角去哪");
+          const {t}=o,r=w.rect,d=Math.hypot(o.to[0]-r.x,o.to[1]-r.y),T=o.dur??clamp(.6+d/u/2600,.6,1.2),k=q=>K.ease.handPull(clamp((q-t-.1)/(T-.1))),at=q=>[lerp(r.x,o.to[0],k(q)),lerp(r.y,o.to[1],k(q))];
+          const slow=q=>{let x=0,y=0,n=0;for(let i=0;i<24;i++){const s=(i+.5)*.02,g=Math.exp(-9*s)*Math.sin(11*s),p=at(q-s);x+=g*p[0];y+=g*p[1];n+=g}return [x/n,y/n]};
+          layers.push((q,pose)=>{const p=pose.get(w.id);if(q<=t)return;const a=at(q),b=slow(q),dx=(b[0]-a[0])*.42,dy=(b[1]-a[1])*.16;p.x+=a[0]-r.x;p.y+=a[1]-r.y;p.lift=Math.max(p.lift,ramp(q,t,.16)*(1-ramp(q,t+T,.2)));if(q<t+T+.6)p.quad=[[p.x,p.y],[p.x+p.w,p.y],[p.x+dx,p.y+p.h+dy],[p.x+p.w+dx,p.y+p.h+dy]]});
+          activate(w.id,t);say({t,until:t+T,grab:true,to:q=>{const a=at(q);return [a[0]+r.w*.76,a[1]+36*u]},mood:o.mood});return {el:w.el,start:t,land:t+T,sounds:[{at:t,sample:"ctrl-key",db:-18},{at:t+T,type:"card-drop",db:-18}]}
+        }});
+        function activate(id,at){D.activate(id,at)}
+      }
       return D;
     },
     // 一个数。value 会数上来，note 是一句结论。

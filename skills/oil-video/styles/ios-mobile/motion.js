@@ -17,7 +17,7 @@ OilStyle.define({
   },
   parts:{
     // 一整块屏幕。竖着是手机，横着是平板，没有外壳。
-    device({clamp,lerp,css,make,spring,ramp,mix,INK},host=document.body,{time="9:41",tone="light",paper=tone==="dark"?"#0b0c10":"#ffffff"}={}){
+    device({K,clamp,lerp,css,make,spring,ramp,mix,INK},host=document.body,{time="9:41",tone="light",paper=tone==="dark"?"#0b0c10":"#ffffff"}={}){
       const W=innerWidth,H=innerHeight,V=H>W,u=V?W/1080:Math.min(W/1920,H/1080);
       const el=make(host,{position:"absolute",inset:0,overflow:"hidden",background:paper,color:tone==="dark"?"#fff":INK,fontFamily:'-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Noto Sans SC",sans-serif',fontWeight:600,letterSpacing:"-.015em"});el.style.setProperty("--u",u+"px");
       const bar=make(el,{position:"absolute",left:0,right:0,top:0,height:(V?104:70)*u+"px",padding:`0 ${(V?66:50)*u}px`,display:"flex",alignItems:"center",justifyContent:"space-between",fontSize:(V?42:32)*u+"px",fontWeight:700,zIndex:70,fontVariantNumeric:"tabular-nums"}),clock=make(bar,{});clock.textContent=time;
@@ -65,6 +65,9 @@ OilStyle.define({
           pool.forEach((e,i)=>{const now=touches.filter(q=>t>=q.a-.10&&t<q.b+.22).sort((a,b)=>a.a-b.a)[i];if(!now){e.style.display="none";return}const [x,y]=now.at(clamp(t,now.a,now.b)),on=ramp(t,now.a-.10,.10),off=ramp(t,now.b,.20);css(e,{display:"block",opacity:on*(1-off),transform:`translate3d(${x}px,${y}px,0) scale(${lerp(1.5,1,on)-.12*Math.sin(Math.PI*clamp((t-now.a+.02)/.18))+.45*off})`})})
         }};
       const settle_=u=>{u=clamp(u);return u*u};
+      // 叼走、甩开、点一下、扫过：D.tow(元素,{t,to})、D.toss、D.poke、D.graze，都是一根手指做的
+      if(K.acting)Object.assign(D,K.acting.verbs({layer:el,box:(n,t)=>D.at(n,t),u,say:b=>touches.push({get a(){return b.t},get b(){return b.until},at:t=>b.to(t)}),each:f=>frames.push(f),
+        at:q=>{const h=touches.findLast(h=>q>=h.a&&q<=h.b);return h&&h.at(q)}}));
       return D;
     },
     // 一页。base 是最底下那页。照片和小画面放 photo，进出时它会和缩略图接上。

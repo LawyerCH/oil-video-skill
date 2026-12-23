@@ -37,6 +37,13 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
   let stopped = false;
   let id = 0;
   const pending = new Map();
+  const listeners = new Map();
+  function on(method, handler) {
+    if (!listeners.has(method)) listeners.set(method, new Set());
+    const hooks = listeners.get(method);
+    hooks.add(handler);
+    return () => hooks.delete(handler);
+  }
   const exited = new Promise((resolve) => {
     const end = () => {
       stopped = true;
@@ -107,6 +114,7 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
     socket.onmessage = ({ data }) => {
       const msg = JSON.parse(data);
       const p = msg.params;
+      if (listeners.has(msg.method)) for (const handler of listeners.get(msg.method)) handler(p);
       if (msg.id) {
         pending.get(msg.id)?.(msg);
         pending.delete(msg.id);
@@ -146,7 +154,7 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
         if(!handled.includes(entry.url))errors.push(entry.text);
       }
     }
-    return { call, evaluate, close, flushNetwork };
+    return { call, evaluate, close, flushNetwork, on };
   } catch (err) {
     await close();
     throw err;

@@ -4,7 +4,7 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg 与 ffprobe。认屏上的字另需 macOS 与 swiftc，没有时自动跳过。
 metadata:
-  version: "9.2.0"
+  version: "9.3.0"
 ---
 
 # Oil Video
@@ -28,4 +28,4 @@ node kit/oil.mjs look 改前.mp4 改后.mp4      # 改完对比，看毛病还�
 
 **用户点了某种风格，或想挑一种**：用 `node kit/oil.mjs style list` 查看，再读那一套的 `SKILL.md`。用户没提风格，就不要替用户选。
 
-想要时再看：[修动效](references/debugging.md)、[排节奏](references/craft-and-flow.md)、[网页动画引擎](references/api-cheatsheet.md)、[内置配乐与音效](references/troubleshooting.md)。
+想要时再看：[修动效](references/debugging.md)、[排节奏](references/craft-and-flow.md)、[网页动画引擎](references/api-cheatsheet.md)、[查网页出片慢在哪](references/render-performance.md)、[内置配乐与音效](references/troubleshooting.md)。

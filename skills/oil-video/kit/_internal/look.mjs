@@ -12,11 +12,13 @@ import {FONT_OPT} from "./cmp.mjs";
 import {readFilm} from "./look-film.mjs";
 import {findPixels,findRims,findTracks,findSound,turns,merge,KINDS} from "./look-find.mjs";
 import {soundPicture,soundReport} from "./look-sound.mjs";
+import {inspectSeams} from "./look-seams.mjs";
 
 const run=execFile,big={maxBuffer:1024**3};
 const USAGE=`node kit/oil.mjs look <工程目录>              渲染当前源码，找可疑时刻，再次运行自动和上一次对比
 node kit/oil.mjs look <成片.mp4> [工程目录]     看现成的片子，旁边有工程会自动读元素位置
 node kit/oil.mjs look <改前.mp4> <改后.mp4>     只做前后对比
+node kit/oil.mjs look <成片.mp4> --seams       并排看换章，标出光标跳距。旧片可加 --at 12,30 --cursor 位置.json
   --range 2..4      只看这几秒
   --at 1.2,3.5      指定对照时刻，默认自动挑
   --ratio 16:9      工程画幅，默认沿用上次导出
@@ -42,7 +44,7 @@ function probe(file){
   const v=d.streams.find(s=>s.codec_type==="video");
   if(!v)throw Error("没有画面 "+file);
   const [a,b]=v.avg_frame_rate.split("/").map(Number),fps=a/b;
-  return {file,fps,width:v.width,height:v.height,duration:Number(v.duration||d.format.duration),audio:d.streams.some(s=>s.codec_type==="audio")};
+  return {file,fps,frames:Number(v.nb_frames),width:v.width,height:v.height,duration:Number(v.duration||d.format.duration),audio:d.streams.some(s=>s.codec_type==="audio")};
 }
 
 // Tile statistics for every native frame, held as numbers rather than pictures.
@@ -117,9 +119,9 @@ function tileSize(info,n){
 }
 const text=(s,extra)=>`drawtext=${FONT_OPT}text='${s.replace(/[:'\\;[\]%,]/g," ")}':expansion=none:fontsize=17:x=8:y=7:${extra}`;
 // Consecutive source frames, each with its own time below, never over the art.
-async function sheet(info,list,out,{box,mark}={}){
+async function sheet(info,list,out,{box,mark,row}={}){
   const uniq=[...new Set(list)].filter(f=>f>=0).sort((a,b)=>a-b),lead=box?1:0;
-  const {cols,w,h}=tileSize(info,uniq.length+lead),from=uniq[0];
+  const {cols,w,h}=row?{cols:uniq.length,w:320,h:Math.round(160*info.height/info.width)*2}:tileSize(info,uniq.length+lead),from=uniq[0];
   const pick=uniq.map(f=>`eq(n,${f-from})`).join("+");
   const crop=box?`crop=${box.w}:${box.h}:${box.x}:${box.y},`:"";
   const tags=uniq.map((f,i)=>text(`${(f/info.fps).toFixed(3)}s  F${f}`,`fontcolor=${mark?.includes(f)?"0xffd166":"white"}:enable='eq(n,${i})'`)).join(",");
@@ -311,12 +313,17 @@ async function current(proj,opts,dir){
 
 async function main(){
   const {values:o,positionals:p}=parseArgs({allowPositionals:true,options:{help:{type:"boolean",short:"h"},range:{type:"string"},at:{type:"string"},ratio:{type:"string"},vo:{type:"string"},style:{type:"string"},
-    entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
+    seams:{type:"boolean"},cursor:{type:"string"},entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
   if(o.help||!p.length){console.log(USAGE);process.exitCode=p.length||o.help?0:1;return}
   const isFilm=f=>/\.(mp4|mov|m4v|webm)$/i.test(f);
   for(const f of p)if(!existsSync(f))throw Error("找不到 "+f);
   if(!(Number(o.max)>=1))throw Error("--max 至少为 1");
   const [x,y]=p.map(f=>resolve(f));
+  if(o.seams){
+    if(!isFilm(x)||y)throw Error("--seams 需要一条成片");
+    return inspectSeams(probe(x),o,sheet);
+  }
+  if(o.cursor)throw Error("--cursor 配合 --seams 使用");
   if(y&&isFilm(x)&&isFilm(y)){
     const dir=resolve(o.out||join(dirname(y),"look-"+basename(y,extname(y))));mkdirSync(dir,{recursive:true});
     const c=await compare(x,y,o,dir);

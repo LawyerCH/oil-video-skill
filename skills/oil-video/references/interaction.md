@@ -12,6 +12,30 @@ const path = [{t:0, x:120, y:240}, {t:1.5, target:button, rx:.8, click:true}]
 // 在 renderAt(t) 里：cursor.follow(path, t)。同一时刻只让一个动作控制光标
 ```
 
+## 让东西像真被碰到
+
+四个动作，抓字、卡片、照片、窗口、一段声音都能用。东西自己会有轻重、软硬和先后，不用调参数。
+
+| 说一句 | 写法 | 会看到 |
+| --- | --- | --- |
+| 叼走 | `tow(元素,{t,to})` | 咬住一头拖走。长条跟在后面弯，照片吊着晃，大块起步慢、停得稳，放下时旁边的让一让。`to` 写左上角坐标，或写它要落进的那个元素，落下时换成那个元素。从画面外拖来写 `from` |
+| 甩开 | `toss(元素,{t,dir:-1})` | 揪住一角往外一甩，转着飞走，底下的留着。`dir` 是往左 -1 还是往右 1 |
+| 点一下 | `poke(元素,{t,rx,ry})` | 按哪儿哪儿往下陷，弹回来，旁边的挨个晃一下 |
+| 扫过 | `graze([几样东西],{from,until})` | 光标经过谁，谁就被带动一点 |
+
+- 已有风格直接叫：白板 `paper.tow`（要写 `by`），Piko `F.tow`，macOS、iOS、Notion `D.tow`。手会自己过去，不用再写路线。返回的 `land` 是落下那一秒，`sounds` 是配好的声音。
+- 没用风格时先请一只光标：`const me = OilKit.acting.actor(document.body, {look:{variant:"macos"}})`，再 `me.tow(…)`，在 `renderAt(t)` 里 `me.render(t)`。`look` 也能给自己画的元素，尖放在它的 0,0。一起干活的写不同 `name`，要分清是谁时名字才有用，一只光标不写。
+- 软硬自己定得不对时写 `feel`：`soft` 会弯，`stiff` 不弯，`light` 晃得多，`heavy` 晃得少。
+- 拖着走的是一份拷贝，出发那一刻是什么样，路上就是什么样。底色要不透明。里面有视频就先换成截图。
+
+**光标的心情**写在路线的那一站上，到了才演，不会挪动点击的位置和时刻：
+
+- `mood`：`unsure` 快到了又停一下，`stunned` 往后一仰愣住，`curious` 左右看看，`happy` 蹦两下，`eager` 蓄一下再冲。
+- `do`：`scan` 扫过头再退回来，`glance` 走到一半回头看一眼。这两样要多占约半秒空闲，时间不够就照常走。
+- 都不写就是原来的走法。只想要侧身和起步的手感，白板写 `S.hand(…,{act:"calm"})`，Piko 和 macOS 写在 `S.stage`、`S.desktop` 上，自己画的光标用 `actor` 就有。`"story"` 幅度更大。
+
+**分寸**：演示操作时别加心情，手稳才看得清。讲故事时一幕只演一处，演完停一拍。拖和甩要改变画面上的内容，光好看就别用。
+
 ## 指针、抓取与无限画布
 
 普通移动可用 `cursor.follow(points,t,{autoSmooth:true,maxPeakSpeed:2600})` 借用空闲时间。固定时刻和点击保持不动。点击默认锁定 130 ms，长按可用 `hold` 或 `lockUntil`。优先用纯函数 `targetAt(t)` 描述移动目标。通过 `schedule.stops` 共享点击时刻，查看 `schedule.unverified` 和 `conflicts[].missingMs`。冲突时请延后下一次点击，切勿提前抢走上一次点击。相机接管时共享同一份 `schedule`。检查 `camera.preflight().conflicts`，按 `earliest` 延后接管，遇到 `grab-offscreen` 时拆分长拖或增加惯性。拖拽在抓取区间内先保持 50 ms 静止，再发力滑停，`grabDur` 须大于 0.05 秒。默认从远侧起抓，含静握在内抓取 0.54 秒，目标实拉 86%，余程收刹 0.16 秒。长拖会按可用空间调整比例和分时，需要保持实拉比例或出现二次加速时请拆拖换手。`grabScreenFrom:[x,y]` 是避障首选点，配合 `avoidCollision:false` 可固定坐标，仍须检查越界。

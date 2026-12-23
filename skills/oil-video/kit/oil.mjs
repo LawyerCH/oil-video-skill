@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync } from "node
 process.env.OIL_KIT_ROOT=import.meta.dirname;
 const routes=new Map(["style-spec","audio-kit","preview","assets","dom-render","dom-check","audit","build-explorer","build-review","capture-asset","media-prep","analyze-ref","style-pack","cmp","stock","cutout","timing-from-srt","look"].map(name=>[name,name]));
 routes.set("export","deliver");routes.set("style","style-spec");routes.set("audio","audio-kit");routes.set("render","dom-render");routes.set("try","look");
+routes.set("chapters","chapters");
 // Sound follows the page itself and needs no style.
 if(process.argv[2]==="cues")process.argv.splice(2,1,"style","cues");
 const sub=routes.get(process.argv[2]);

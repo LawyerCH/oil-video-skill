@@ -43,7 +43,7 @@ OilStyle.define({
   parts:{
     // 一只手。同一个名字永远只有这一只，去下一处是走过去的，来不及走会报错。
     // me.path([{t:1.2,to:按钮,press:true},{t:2,to:卡片,until:3.1}])，until 之前一直贴着那样东西，grab:true 是握拳
-    hand({K,clamp,lerp,seg,curves,hands,smooth,spot},host,{name="",color="#0F1215",size=46}={}){
+    hand({K,clamp,lerp,seg,curves,hands,smooth,spot},host,{name="",color="#0F1215",size=46,act}={}){
       if(hands.has(name))return hands.get(name);
       const u=Math.min(innerWidth/1920,innerHeight/1080)*(innerHeight>innerWidth?1.7:1),el=document.createElement("div");Object.assign(el.style,{position:"absolute",left:0,top:0,zIndex:90,pointerEvents:"none"});el.dataset.oilCursor="1";
       el.innerHTML=`<svg width="${size*u}" height="${size*u}" viewBox="0 0 28 28" style="position:absolute;overflow:visible"><path d="M0 0L28 12.500L15.500 16.500L9.500 28Z" fill="${color}" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/></svg>`+(name?`<span style="position:absolute;left:${34*u}px;top:${44*u}px;padding:${8*u}px ${16*u}px;border-radius:${7*u}px;background:${color};color:#fff;font:600 ${30*u}px/1.2 -apple-system,'SF Pro Display','PingFang SC','Board Sans',sans-serif;white-space:nowrap">${name}</span>`:"");
@@ -51,7 +51,7 @@ OilStyle.define({
       const end=s=>s.until??s.t+(s.press?.16:.06),
         // 松手以后手不会当场钉住，顺着劲再带一点
         left=(a,t)=>{const p=spot(a,a.to instanceof Function?end(a):t),e=.05*(1-Math.exp(-(t-end(a))/.05));return a.drift?[p[0]+a.drift[0]*e,p[1]+a.drift[1]*e]:p},api={el,
-        path(list){stops=[...stops,...list].sort((a,b)=>a.t-b.t);stops.forEach((s,i)=>{const p=stops[i-1];if(p&&s.t-end(p)<.16)throw Error(`${name||"光标"}在 ${end(p).toFixed(2)} 秒才离开上一处，${s.t.toFixed(2)} 秒就要到下一处，走不过去。至少留 0.3 秒，或者交给另一位同事`)});return api},
+        path(list){list.forEach(s=>K.acting?.check(s,name));stops=[...stops,...list].sort((a,b)=>a.t-b.t);stops.forEach((s,i)=>{const p=stops[i-1];if(p&&s.t-end(p)<.16)throw Error(`${name||"光标"}在 ${end(p).toFixed(2)} 秒才离开上一处，${s.t.toFixed(2)} 秒就要到下一处，走不过去。至少留 0.3 秒，或者交给另一位同事`)});return api},
         at(t){
           if(!stops.length)return null;let i=-1;while(i+1<stops.length&&stops[i+1].t<=t)i++;const a=stops[i],b=stops[i+1];
           if(a&&t<=end(a))return {p:spot(a,t),s:a};
@@ -59,10 +59,16 @@ OilStyle.define({
           const q=spot(b,b.t),p=a?left(a,t):[q[0]+innerWidth*.12,q[1]+innerHeight*.2],far=Math.hypot(q[0]-p[0],q[1]-p[1]),room=a?b.t-end(a):.55,T=Math.min(room,Math.max(.3,Math.min(.8,.26+far/(2700*u)))),k=curves.flow(seg(t,b.t-T,T));
           return {p:[lerp(p[0],q[0],k),lerp(p[1],q[1],k)-Math.sin(k*Math.PI)*Math.min(30*u,far*.07)],s:k>.5?b:a??b,near:t>b.t-.1&&b.grab||a?.grab&&t<end(a)+.12,away:!a&&t<b.t-T};
         },
+        // 看得见的位置，绕路也算
+        seen(q){const p=api.at(q);return p&&!p.away?K.acting.route(q=>api.at(q)?.p??p.p,stops.map(s=>K.acting.beat(s,end)),u).travel(q):null},
         render(t){
-          const n=api.at(t);if(!n||n.away){el.style.display=fist.el.style.display="none";return}
+          const n=api.at(t);
+          // 只有写了 act、mood 或扫过头这类动作才会演。没到第一站之前路还没开始，不算
+          const body=n&&!n.away&&(act||act!==false&&K.acting?.wants(stops))?K.acting.pose(q=>api.at(q)?.p??n.p,stops.map(s=>K.acting.beat(s,end)),t,{play:act==="story"?"story":"calm",unit:u*size/46,flex:{lean:26,stretch:.8}}):null;
+          if(!n||n.away){el.style.display=fist.el.style.display="none";return}
           const held=n.s?.grab&&t>=n.s.t&&t<=end(n.s),grip=held||n.near,dip=Math.max(0,...stops.filter(s=>s.press).map(s=>Math.sin(Math.PI*seg(t,s.t-.07,.22))));
-          const tag=el.querySelector("span");if(tag){tag.style.top=(n.p[1]>innerHeight-112*u?-62:44)*u+"px";tag.style.left=(n.p[0]>innerWidth-46*u-tag.offsetWidth?-tag.offsetWidth-6*u:34*u)+"px"}el.style.display=grip?"none":"";fist.el.style.display=grip?"":"none";el.style.transform=`translate(${n.p[0].toFixed(1)}px,${n.p[1].toFixed(1)}px) scale(${(1-.16*dip).toFixed(3)})`;
+          const tag=el.querySelector("span");if(tag){tag.style.top=(n.p[1]>innerHeight-112*u?-62:44)*u+"px";tag.style.left=(n.p[0]>innerWidth-46*u-tag.offsetWidth?-tag.offsetWidth-6*u:34*u)+"px";if(body)tag.style.transform=`translate(${body.tag[0].toFixed(1)}px,${body.tag[1].toFixed(1)}px) rotate(${body.tag[2].toFixed(2)}deg)`}
+          if(body){n.p=[body.x,body.y];const art=el.firstChild;art.style.transformOrigin="0 0";art.style.transform=K.acting.matrix(body)}el.style.display=grip?"none":"";fist.el.style.display=grip?"":"none";el.style.transform=`translate(${n.p[0].toFixed(1)}px,${n.p[1].toFixed(1)}px) scale(${(1-.16*dip).toFixed(3)})`;
           if(grip){fist.setMode(held?"hand-grab":"hand-open");fist.setPosition(n.p[0],n.p[1])}
         }};
       hands.set(name,api);return api;
@@ -70,8 +76,8 @@ OilStyle.define({
     // 一件真材质的东西，透明底，直接摆在画布上。做法在公共工具里，见 OilKit.solid
     solid({K},...args){if(!K.solid)throw Error("S.solid 要新一点的 Oil Video，先更新 oil-video-v2");return K.solid(...args)},
     // 一张没有边的纸。往 paper.el 里放东西，坐标是纸上的像素，1920×1080 正好一屏（竖屏 1080×1920）。
-    sheet({clamp,lerp,seg,curves,tug,smooth},host,{dots=true}={}){
-      const V=innerHeight>innerWidth,W=V?1080:1920,H=V?1920:1080,f=innerWidth/W,el=document.createElement("div"),back=document.createElement("div"),moves=[],acts=[];
+    sheet({K,clamp,lerp,seg,curves,tug,smooth},host,{dots=true}={}){
+      const V=innerHeight>innerWidth,W=V?1080:1920,H=V?1920:1080,f=innerWidth/W,el=document.createElement("div"),back=document.createElement("div"),moves=[],acts=[],within=K.acting?.within(el);
       Object.assign(back.style,{position:"absolute",inset:0,background:"#fff"});Object.assign(el.style,{position:"absolute",left:0,top:0,width:W+"px",height:H+"px",transformOrigin:"0 0"});host.append(back,el);
       const view=t=>{let c={x:0,y:0,z:1};for(const m of moves){if(t<=m.t)break;const k=m.pull?m.pull.at(t-m.t)/m.d:curves.flow(seg(t,m.t,m.dur)),u=m.pull?seg(t,m.t,m.pull.off):0,b=m.bow?m.bow*16*u*u*(1-u)*(1-u):0;
         c={x:lerp(c.x,m.x,k)+b*(m.dir?.[1]??0),y:lerp(c.y,m.y,k)-b*(m.dir?.[0]??0),z:Math.exp(lerp(Math.log(c.z),Math.log(m.z),k))}}return c};
@@ -89,7 +95,7 @@ OilStyle.define({
         // 把东西放上来：paper.put(元素, {t:1.2, by:me})。先在 paper.el 里把它摆在最后的位置，这里只管它怎么来。
         // how："drag" 手从画面外拖进来，from 写 left right top bottom，或写另一个元素，就是从它身上复制一份拖出来；"draw" 从左上角拉框，松手才有内容；"type" 点一下，一个字一个字打。
         // 给一组元素就一次拖进来，第一个贴着手，其余慢半拍跟着。返回 {land}，是它落下的那一秒
-        put(what,{t,by,how="drag",from="right",dur}){
+        put(what,{t,by,how="drag",from="right",dur,soft}){
           const list=[].concat(what),e=list[0],S=i=>{const q=list[i];return {x:q.offsetLeft,y:q.offsetTop,w:q.offsetWidth,h:q.offsetHeight}},show=(q,on)=>q.style.visibility=on?"":"hidden",a=S(0);if(!by)throw Error("put 要写 by，是哪只手放上来的");
           if(how==="type"){const all=[...e.textContent],step=dur?dur/all.length:.07,T=all.length*step,bar=document.createElement("i");Object.assign(bar.style,{display:"inline-block",width:"3px",height:"1.05em",marginLeft:"4px",marginRight:"-7px",verticalAlign:"-.15em",background:"#0A66FF"});
             by.path([{t:t-.12,press:true,to:q=>toScreen([a.x+8,a.y+a.h*.6],q)}]);acts.push(q=>{const n=Math.ceil(clamp((q-t)/step,0,all.length));show(e,q>=t-.1);e.textContent=all.slice(0,n).join("");if(q<t+T+.25)e.append(bar)});return {land:t+T}}
@@ -98,6 +104,7 @@ OilStyle.define({
           if(how!=="drag")throw Error("how 只有 drag、draw、type");
           const c=view(t),u=list.map((_,i)=>S(i)),x0=Math.min(...u.map(b=>b.x)),x1=Math.max(...u.map(b=>b.x+b.w)),y0=Math.min(...u.map(b=>b.y)),y1=Math.max(...u.map(b=>b.y+b.h)),g=[W/2/c.z,H/2/c.z],mid=[W/2+c.x,H/2+c.y];
           const o=from?.nodeType?[from.offsetLeft-a.x,from.offsetTop-a.y]:({left:[mid[0]-g[0]-x1-20,0],right:[mid[0]+g[0]-x0+20,0],top:[0,mid[1]-g[1]-y1-20],bottom:[0,mid[1]+g[1]-y0+20]})[from];if(!o)throw Error("from 写 left、right、top、bottom 或者一个元素");
+          if(soft){const h=within(e);return api.tow(e,{t,dur,by,from:[h.x+o[0],h.y+o[1]]})}
           const T=dur??Math.min(1,.4+Math.hypot(...o)/2800),k=(q,i=0)=>{const v=smooth(smooth(seg(q,t,T)));if(!i)return v;const w=seg(q,t+.05*i,T);return smooth(smooth(w))+(w>=1?.012*curves.knock(seg(q,t+T+.05*i,.35)):0)},hold=[a.x+a.w*.6,a.y+Math.min(a.h*.55,a.h-10)];
           by.path([{t,until:t+T,to:q=>toScreen([hold[0]+o[0]*(1-k(q)),hold[1]+o[1]*(1-k(q))],q)}]);
           acts.push(q=>list.forEach((b,i)=>{const v=1-k(q,i);show(b,q>=t);b.style.translate=v?`${(o[0]*v).toFixed(2)}px ${(o[1]*v).toFixed(2)}px`:""}));return {land:t+T}},
@@ -105,6 +112,8 @@ OilStyle.define({
           // 走快了，40 像素一格的点会看成没动。拖的时候每五格浮出一个大点，眼睛才跟得上
           if(dots){const a=Math.max(0,...moves.map(m=>m.pull?Math.min(seg(t,m.t,.12),1-seg(t,m.t+m.dur-.25,.4)):0)),dot=(c1,r)=>`radial-gradient(${c1} ${r*f*c.z}px,transparent ${(r+.4)*f*c.z}px)`;
             back.style.backgroundImage=(a?dot(`rgba(148,163,180,${a.toFixed(3)})`,4)+",":"")+dot("#D9DEE5",1.2);back.style.backgroundSize=(a?`${5*g}px ${5*g}px,`:"")+`${g}px ${g}px`;back.style.backgroundPosition=(a?`${x%(5*g)}px ${y%(5*g)}px,`:"")+`${x%g}px ${y%g}px`}}};
+      // 叼走、甩开、点一下、扫过：paper.tow(元素,{t,by,to})、paper.toss、paper.poke、paper.graze。坐标是纸上的像素，by 是哪只手
+      if(K.acting){const who=by=>by??fail(),fail=()=>{throw Error("要写 by，是哪只手做的")};Object.assign(api,K.acting.verbs({layer:el,box:within,hand:toScreen,u:1,at:(q,by)=>who(by).seen(q),say:(b,by)=>who(by).path([b]),each:f=>acts.push(f)}))}
       return api;
     },
     // 撕下来的一条纸：从画面边上抽出来，绷一下，往下一扯，沿锯齿撕开，再贴正。S.torn(paper,{x,y,w,text,t,by})

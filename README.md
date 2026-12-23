@@ -12,7 +12,7 @@ English · [中文](README.zh-CN.md)
 
 [![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
 
-A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **7 official styles** (adding **Notion Style**, **Retro Windows Style**, **Color 3D**, and **Piko**, plus future updates) and voiceover visuals with subtitles.
+A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **8 official styles** (adding **Notion Style**, **Retro Windows Style**, **Color 3D**, **Piko**, and **Acting Cursor**, plus future updates) and voiceover visuals with subtitles.
 
 **[Styles](#included-free-styles)** · **[Quick Start](#quick-start)** · **[Core Capabilities](#core-capabilities)** · **[Free vs. Pro](#free-vs-pro)** · **[Website](https://video.oiloil.org)**
 
@@ -27,7 +27,7 @@ Name any style below in your prompt to apply its visual look and motion—or lea
 Photos, torn notes, audio strips, filmstrips, and sticky notes placed on a clean white canvas in their own native forms, building up as the story unfolds. For explainers and product demos.
 
 <p align="center">
-  <img src="./assets/readme/freeform-canvas-en.gif" width="100%" alt="Infinite Whiteboard preview: labeled cat and dog photos, a torn paper note, an AI guessing slider, a 10,000-photo filmstrip, a cutout of an unseen Shiba Inu, and a sticky note build across a white canvas to explain how AI learns cats and dogs.">
+  <img src="./assets/readme/freeform-canvas-en.gif" width="100%" alt="Infinite Whiteboard preview: labeled cat and dog photos, a torn paper note, a cursor dragging a correction badge to adjust an AI guessing slider, a 10,000-photo filmstrip, a cutout of an unseen Shiba Inu, and a sticky note explain how AI learns cats and dogs.">
 </p>
 
 ### 2. macOS Style (`macos-desktop`)
@@ -90,8 +90,11 @@ Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus *
 
 1. **Motion that feels natural.** Elements ease smoothly with realistic acceleration instead of popping in or moving robotically.
 2. **Seamless match cuts.** An element from one shot carries directly into the next—no black gaps or jarring cuts.
-3. **Synced to your voiceover (Pro).** Camera zooms, visuals, and subtitles arrive on the word, with line-by-line re-renders.
-4. **Automatic video review.** Automatically catches and fixes tiny text, rushed captions, and mistimed audio before delivery—also works on existing videos.
+3. **A cursor that actually moves things.** The cursor can grab and carry items away, flick them aside, or click and press them—and whatever it touches moves and reacts with it.
+4. **Synced to your voiceover (Pro).** Camera zooms, visuals, and subtitles arrive on the word, with line-by-line re-renders.
+5. **Automatic video review.** Automatically catches and fixes tiny text, rushed captions, and mistimed audio before delivery—also works on existing videos.
+
+Exports directly in **4K**, and after edits only re-renders the changed parts instead of rebuilding the whole video from scratch.
 
 Includes commercially usable sound effects and music (CC0 1.0, no attribution required) and original wallpapers. You can also extract color and pacing from reference videos you have the rights to use, or build custom styles.
 
@@ -102,10 +105,11 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
 | Included | Free (MIT) | Pro |
 | --- | :---: | :---: |
 | Promos, product demos & explainers + commercially usable sound effects, music & wallpapers | ✓ | ✓ |
+| Direct 4K export & partial re-render for changed parts only | ✓ | ✓ |
 | Automatic video review: catch and fix tiny text, rushed captions & mistimed sound | ✓ | ✓ |
 | Extract color & pacing from reference videos you have the rights to use, or build custom styles | ✓ | ✓ |
 | Commercial use (skill code & exported videos) | ✓ | ✓ (exported videos) |
-| Official styles (name a style in your prompt to apply it) | **3 styles** (Infinite Whiteboard, macOS Style, iOS Style) | **All 7 styles** (+Notion Style, Retro Windows Style, Color 3D, and **Piko** — bold black type on pure white, bright lake-blue highlights brushed across key words, tilted camera pushing in — & future updates) |
+| Official styles (name a style in your prompt to apply it) | **3 styles** (Infinite Whiteboard, macOS Style, iOS Style) | **All 8 styles** (+Notion Style, Retro Windows Style, Color 3D, **Piko** — bold black type on pure white, bright lake-blue highlights brushed across key words, tilted camera pushing in — and **Acting Cursor** — one cursor plays out the whole story, hesitating, searching, and grabbing pieces to drag back, for concepts and short stories — & future updates) |
 | **Voiceover visuals & subtitles:** import an edited video or audio track for word-synced visuals, subtitles & speaker layouts, with line-by-line re-renders | | ✓ |
 
 > **Voiceover note (Pro):** Edit out mistakes and long silences before importing (auto rough-cut is not included). Audio and video stay local; transcribed text goes only to your configured AI model. Currently verified on macOS with Chinese narration.

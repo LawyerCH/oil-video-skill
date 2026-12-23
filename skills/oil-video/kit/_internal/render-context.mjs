@@ -60,11 +60,54 @@ function install(width,height,fps){
       if(url.origin!==location.origin&&!["data:","blob:"].includes(url.protocol))fail("external media must be imported");
     }));
   };
-  window.__oilFrame=async(t,meta)=>{
+  // Returning undefined alone does not establish that drawing is complete.
+  // The page must explicitly own that guarantee. Disqualify any frame where
+  // the browser observes a known exception, including deferred DOM writes.
+  function watchSynchronous(render,result){
+    if(result!==undefined||Object.getOwnPropertyDescriptor(render,"oilSynchronous")?.value!==true)return;
+    let changed=false;
+    const invalidate=()=>{changed=true};
+    const observer=new MutationObserver(invalidate);
+    observer.observe(document,{subtree:true,childList:true,characterData:true,attributes:true});
+    window.addEventListener("scroll",invalidate,true);
+    return {
+      ready(){
+        try{
+          return !changed&&!observer.takeRecords().length&&window.renderAt===render
+            &&!Object.keys(window.__timelines||{}).length
+            &&document.readyState==="complete"&&document.fonts?.status==="loaded"
+            &&!document.querySelector("canvas,video,iframe,object,embed,animate,animateTransform,animateMotion,set")
+            &&!document.getAnimations().length
+            &&Array.from(document.images).every(img=>img.complete&&img.naturalWidth>0)
+            &&document.fonts.status==="loaded";
+        }catch{return false}
+      },
+      close(){observer.disconnect();window.removeEventListener("scroll",invalidate,true)}
+    };
+  }
+  // No refresh for direct frame/inspection calls. A budget of one only
+  // enables the guarded path; all other captures keep the original two.
+  window.__oilFrame=async(t,meta,profile=false,refreshBudget=0)=>{
     window.__OIL_T__=t;
-    try{await window.renderAt(t,meta)}catch(e){throw Error("renderAt t="+t+" "+e.stack)}
-    for(const tl of Object.values(window.__timelines||{}))tl?.time?.(t,false);
-    await window.__oilMedia(meta.frameIndex);
+    const start=profile&&window.__OIL_ORIG_PERF__();
+    let watch;
+    try{
+      try{
+        const render=window.renderAt,result=Reflect.apply(render,window,[t,meta]);
+        if(refreshBudget===1)try{watch=watchSynchronous(render,result)}catch{/* Unknown readiness. */}
+        await result;
+      }catch(e){throw Error("renderAt t="+t+" "+e.stack)}
+      for(const tl of Object.values(window.__timelines||{}))tl?.time?.(t,false);
+      const drawn=profile&&window.__OIL_ORIG_PERF__();
+      await window.__oilMedia(meta.frameIndex);
+      const ready=profile&&window.__OIL_ORIG_PERF__();
+      let refreshes=0;
+      if(refreshBudget)await new Promise(resolve=>requestAnimationFrame(()=>{
+        if(watch?.ready()){refreshes=1;resolve()}
+        else{refreshes=2;requestAnimationFrame(resolve)}
+      }));
+      if(profile)return {script:drawn-start,media:ready-drawn,refresh:window.__OIL_ORIG_PERF__()-ready,refreshes};
+    }finally{watch?.close()}
   };
 }
 export async function configure(browser,width,height,dsf,fps){

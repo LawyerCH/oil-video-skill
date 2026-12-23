@@ -885,6 +885,19 @@
       return turn+"scale("+(unit*artScale*pressScale*amount*grip)+")";
     };
     const savedArt=new WeakMap();
+    // Posture lives on its own wrapper around the hot spot. A page that never asks for one keeps the original DOM.
+    let bodyEl=null,route=null;
+    function setBody(p){
+      if(!p&&!bodyEl)return;
+      if(!bodyEl){bodyEl=box(el,{position:"absolute",left:0,top:0,width:0,height:0,transformOrigin:"0 0"});el.insertBefore(bodyEl,icon);bodyEl.append(icon);if(outgoing.parentNode)icon.after(outgoing)}
+      bodyEl.style.transform=root.OilKit.acting.matrix(p);
+    }
+    // Act on top of the last route given to follow. at(q,base) may take over while something is held.
+    function perform(t,at){
+      if(!route)return null;
+      const base=q=>{const p=route.at(q);return [p.x,p.y]},A=root.OilKit.acting;
+      return A.pose(at?q=>at(q,base):base,route.beats,t,{play:route.play,unit:size/58,flex:["text","pen","crosshair","hand-grab"].includes(requestedMode)?{lean:0,stretch:0}:A.flexOf(variant)});
+    }
     let currentPenColor=opts.penColor??"#DC2626";
     function paint(icon,mode){
       if(!Object.hasOwn(paths,mode)) throw Error("Invalid cursor mode");
@@ -1217,14 +1230,20 @@
         }
         return [{intent:b.intent,start:b.start,end:b.end,peakVelocitySec:b.start+dur*u,...(auto?{conflict,peakSpeed:segments[i].peakSpeed}:{})}];
       });
+      const act=options.act??opts.act,A=root.OilKit?.acting,acts=A&&(act||A.wants(stops));
+      if(act!=null&&![true,false,"calm","story"].includes(act))throw Error("act 只有 calm 和 story");
+      route=acts&&act!==false?{at,play:act==="story"?"story":"calm",beats:stops.map(s=>{A.check(s);return {t:s.t,until:s.until??(s.click?s.t+.16:lockEnd(s)),mood:s.mood,do:s.do}})}:null;
       const p=at(t),click=stops.findLast(s=>s.t<=t&&s.click),age=click?t-click.t:Infinity;
       const clickProgress=click?clamp(age/(typeof click.click==="number"?click.click:.24)):0;
       const margin=options.safeMarginPx??opts.safeMarginPx??0;
       const opacity=(1-p.retire)*(margin>0?ease01(Math.min(p.x,p.y,width-p.x,height-p.y)/margin):1);
       const velocity=p.flightPhase>0&&p.flightPhase<1?flightVelocity(at,t):{vx:0,vy:0};
       setMode(p.mode,options);
+      const body=route&&options.perform!==false?perform(t):null;
+      if(body){p.x=body.x;p.y=body.y}
+      setBody(body);
       setPosition(p.x,p.y,{...velocity,opacity,flightPhase:p.flightPhase,flightDistance:p.flightDistance,clickable:p.clickable,hoverClickable:p.hoverClickable,clickProgress,
-        tagText:p.tag,tagOffset:p.tag?badgeOffset(at,t,p):null,
+        tagText:p.tag,tagOffset:p.tag?body?{x:body.tag[0],y:body.tag[1]}:badgeOffset(at,t,p):null,
         clickAge:age<.30?age:undefined,clickPoint:age<.30?click:null,clickTarget:click?.target??click?.el,
         press:age<.13&&(dot||opts.pointerOnClick===false||["crosshair","pen"].includes(p.mode))?1-smooth(age/.13):0});
       return {...p,mode:el.dataset.mode,...velocity,opacity,clickProgress,tiltDeg:rotation,...(auto?{schedule,conflicts}:{})};
@@ -1310,7 +1329,7 @@
       toolBase=base;
     }
     // The camera retains its original approach and exit bias, independent of follow.
-    return {el,badge,hasTag:!!tag,arcBias:opts.arcBias??.09,setMode,setModeBlend,setPenColor,setPosition,setPressed,setTargetHover,follow,bindSelectionEdge,render,renderTool,
+    return {el,badge,hasTag:!!tag,arcBias:opts.arcBias??.09,setMode,setModeBlend,setPenColor,setPosition,setBody,perform,where:q=>route&&root.OilKit.acting.route(q=>{const p=route.at(q);return [p.x,p.y]},route.beats,size/58).travel(q),setPressed,setTargetHover,follow,bindSelectionEdge,render,renderTool,
       exportSchedule:()=>el.__oilSchedule??null,exportMotionPeaks:()=>motionSource(),setMotionSource(fn){motionSource=fn}};
   }
   function draw(host,d,opts,arrow){

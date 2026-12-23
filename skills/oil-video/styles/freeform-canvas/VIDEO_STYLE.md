@@ -47,6 +47,8 @@ S.note(paper, {x, y, w, text:"等它胀到两倍", t:8, by:me})  // 便签
 
 手只有一只，**新东西不许自己冒出来**，由手拖、点，或被旁边带动。拿起先按一下，慢起快走，贴上一下到位，跟着变的慢半拍。画布拖多远、往哪边跟着内容走，别回回整一屏往左，拖到一半总留一样看得见。
 
+**东西被碰到，要有反应。** 就是它，`paper.poke(卡片, {t, by:me})` 点一下，陷下去再弹回来，旁边的跟着晃。不要了，`paper.toss(纸条, {t, by:me})` 揪住甩开。要挪过去，`paper.tow(纸条, {t, by:me, to:[x,y]})` 咬住一头叼走，长条软软地跟着弯。一条片用一两处，用在答案或转折上。
+
 ```html
 <!doctype html><meta charset="utf-8"><style>*{margin:0}body{width:100vw;height:100vh;overflow:hidden;position:relative;font:600 48px "PingFang SC","Board Sans",sans-serif}b,i{position:absolute;font-style:normal;white-space:nowrap}</style><body>
 <script src="/__kit__/oil-runtime.js"></script><script src="oil-style.js"></script><script>
@@ -55,14 +57,15 @@ const V = innerHeight > innerWidth, X = V ? 90 : 420, Y = V ? 760 : 400, flow = 
 const L = OilKit.rhythm({bpm:104}).line("远一倍", "~--o---!'----", {at:.4}), land = L.mids[0], from = land + .35
 paper.el.innerHTML = `<b style="left:${X}px;top:${Y - 260}px;font:600 100px 'Board Italic','Board Serif',serif">灯远一倍，暗多少</b><svg style="position:absolute;overflow:visible"><path id="line" stroke="#0A66FF" stroke-width="6" stroke-linecap="round"/></svg>
 <i style="left:${X}px;top:${Y}px;width:250px;height:330px;border:2px solid #D9D3C4;background:#FCFAF4;rotate:-1.5deg;text-align:center;line-height:330px">这一页</i>`
-S.note(paper, {x:X, y:Y + 380, w:380, h:170, size:64, text:'亮度 <span id="num"></span>'})
+const tip = S.note(paper, {x:X, y:Y + 380, w:430, h:170, size:64, text:'亮度 <span id="num"></span>'})
 const D = S.solid(paper.el, {x:X + 330, y:Y - 10, w:280, h:340}), $ = id => document.getElementById(id)
 D.add("rod", {size:[.36, .06], at:[0, .03, 0], color:"#22262d", material:"plastic"}); D.add("stick", {from:[0, .05, 0], to:[0, .95, 0], r:.03, material:"metal"})
 D.add("taper", {size:[.48, .56, .25], at:[0, 1.08, 0], color:"#ffb22e"}); D.camera({from:[1.6, 1.9, 4.6], to:[0, .68, 0], zoom:20})
 paper.put(D.el, {t:L.sweep, dur:land - L.sweep, by:me, from:"right"})
 const far = t => 220 * flow(Math.max(0, Math.min(1, (t - from) / (L.hit - from))))
 me.path([{t:from, until:L.hit, to:t => paper.toScreen([X + 500 + far(t), Y + 120], t)}])
-window.DURATION = 4.5
+paper.poke(tip.el, {t:L.hit + .7, by:me, rx:.8, ry:.7})   // 就是这个数，点一下
+window.DURATION = 5
 window.renderAt = t => {
   const d = far(t); paper.render(t); D.el.style.transform = `translateX(${d}px)`; D.render()
   $("line").setAttribute("d", t < land ? "" : `M${X + 253} ${Y + 165}H${X + 400 + d}`); $("num").textContent = (t < land ? "?" : Math.round(100 * (220 / (220 + d)) ** 2) + "%"); me.render(t)
@@ -71,13 +74,14 @@ renderAt(0)
 </script>
 ```
 
-`me.path` 的 `to` 可以是元素、`[x,y]` 或随时间走的函数，`press:true` 是点一下。
+`me.path` 的 `to` 可以是元素、`[x,y]` 或随时间走的函数，`press:true` 是点一下，`mood:"unsure"` 会犹豫，`"stunned"` 会愣住，讲故事时才用，一幕一处。
 
 **拖画布**：`paper.go([{t:4, x:1500, y:120, by:me}])`。抓着不打滑，松手顺着劲滑停，太远会自己再拖一把。手抓在空白处，`hold:[.89,.66]` 是从屏幕哪里抓起。不写 `by` 是镜头自己走，`z` 是远近。
 
 **东西怎么上画布**：先在 `paper.el` 里摆在最后的位置，再说它怎么来，返回的 `land` 是落下那一秒。
 
 - 拖进来：`paper.put(卡片, {t:1, by:me, from:"right"})`，写成 `[图, 名字]` 就一组一起拖，后面的慢半拍跟上。
+- 长条拖进来加 `soft:true`，会跟着弯。
 - `from:旧卡片` 从它身上复制一份，`how:"draw"` 拉框画出来，`how:"type"` 打字打出来。
 
 ## 做完这样看

@@ -54,6 +54,8 @@ renderAt(0)
 
 `D.point(秒, 元素或坐标, {click:true})` 带指针去别处，`D.work` 放桌面上的散东西，`D.dock.el` 可以藏起来。
 
+东西要像真被碰到：`D.tow(照片, {t:2, to:另一扇窗里的空位})` 叼过去，`D.tow("窗的编号", {t:1, to:[x,y]})` 拖整扇窗，下沿慢半拍。`D.toss` 甩开，`D.poke` 点一下会陷下去。
+
 还有几下现成的，用得上就用，不用也能做出好片子：`S.windowOverview` 几扇窗一起退开、挑一扇；`S.openWindow` 从图标里长出来，写 `close` 会自己去点收起；`S.quickLook` 把小图拿到眼前再铺满；`S.dropFile` 拎一张图放进另一扇窗；`S.spotlight` 打一句话问出答案。赶时间时 `S.fact`、`S.photo`、`S.say`、`S.bars` 能直接填窗，填完要问一句像不像真软件。
 
 ## 做完这样看

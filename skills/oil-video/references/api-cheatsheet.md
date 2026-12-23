@@ -24,12 +24,15 @@ window.renderAt = t => {
   const k = ease.studioWhip(clamp((t - L.sweep) / (L.hit - L.sweep)))   // 从起手走到重落
   it.style.transform = `translate(${10 + 60 * k}vw, 40vh)`
 }
+// 这个示例在函数返回前画完。只有能保证每一帧都同步画完的页面才加这一行。
+window.renderAt.oilSynchronous = true
 renderAt(0)
 </script>
 ```
 
 默认舞台尺寸（`--ratio`，单位为像素）为 16:9 1920×1080、9:16 1080×1920、3:4 1080×1440、4:3 1440×1080、4:5 1080×1350、1:1 1080×1080。
 字体用系统自带的，或放进工程并留好授权。
+如果用异步回调、定时器、画布或视频更新画面，就去掉上面的同步声明。见[出片耗时与同帧核对](render-performance.md)。
 
 ## 先写节奏，画面和声音都照它走
 
@@ -63,6 +66,6 @@ node kit/oil.mjs deliver "$PROJ" --ratio 16:9
 有口播时两条都加 `--vo "$PROJ/voice.wav"`。动作不顺就读[看片与修动效](debugging.md)。
 
 - [运镜、快门、合成、过场与实景](effects.md)
-- [演示操作时的光标、窗口、打字与画布](interaction.md)
+- [光标叼走、甩开、点一下东西，窗口、打字与画布](interaction.md)
 - [口播时序与原声](talking-head.md)
 - [Canvas 覆盖声明、底层命令与排障](troubleshooting.md)（写 Canvas 前先读）

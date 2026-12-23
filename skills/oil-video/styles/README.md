@@ -19,6 +19,6 @@ node kit/oil.mjs style use "$PROJ" --style "$STYLE"
 
 这些风格使用 MIT 许可。
 
-无边白板附带的字体按 SIL OFL 授权，来源和许可见[字体说明](freeform-canvas/fonts/README.md)。
+风格附带的字体都按 SIL OFL 授权，来源和许可写在那套风格的 `fonts/README.md` 里，如[无边白板](freeform-canvas/fonts/README.md)。
 
 底座与子包配套使用。catalog.html 按本目录里的风格生成，可离线打开。iOS、macOS、Notion、Windows 这些名字只说明画面像哪一类界面，本产品与这些公司无关，也不放它们的标志，桌面用的是原创图符。
