@@ -116,7 +116,7 @@ OilStyle.define({
         const s=spring(t-end,release==="go"?12:13,release==="go"?.9:.6);return release==="go"?lerp(far,1,s):far*(1-s)};
       D.touch(at,release==="hold"?1e6:end,t=>{const v=k(Math.min(t,end-1e-4));return [lerp(p[0],q[0],v),lerp(p[1],q[1],v)]});
       D.frames.push(t=>apply(k(t),t));
-      return {k,clock:{start:at,peak:end,settle:end+.6},sounds:[{at:at+.05,type:"soft-glide",db:-24},...(release==="hold"?[]:[{at:end+.1,type:release==="go"?"card-lift":"card-drop",db:-19}])]};
+      return {k,clock:{start:at,peak:end,settle:release==="hold"?end:end+.6},sounds:[{at:at+.05,type:"soft-glide",db:-24},...(release==="hold"?[]:[{at:end+.1,type:release==="go"?"card-lift":"card-drop",db:-19}])]};
     },
     // 招牌：手指从边上拽住这一页，画面黏着指头走，后面那层露出来。松手，要么弹回来，要么收走。
     pull({clamp,lerp,tug,settle},D,id,{at,edge="left",far=.42,release="stay",dur=.62,hold=.16,to}){

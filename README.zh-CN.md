@@ -12,7 +12,7 @@
 
 [![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![官网](https://img.shields.io/badge/官网-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
 
-给 Claude Code、Codex、Cursor 及任意兼容 `SKILL.md` 的 AI 助手用的开源动效视频 Skill。发一句需求、选一套风格，就能生成带配乐和动效的宣传片、产品演示和知识解说视频。免费版自带 **3 套风格**（MIT 许可可商用）；**Pro** 含全部 **6 套官方风格**（另加 **Notion 风格**、**复古 Windows 风格**、**彩色 3D** 及后续更新）与口播自动配画面、字幕。
+给 Claude Code、Codex、Cursor 及任意兼容 `SKILL.md` 的 AI 助手用的开源动效视频 Skill。发一句需求、选一套风格，就能生成带配乐和动效的宣传片、产品演示和知识解说视频。免费版自带 **3 套风格**（MIT 许可可商用）；**Pro** 含全部 **7 套官方风格**（另加 **Notion 风格**、**复古 Windows 风格**、**彩色 3D**、**Piko** 及后续更新）与口播自动配画面、字幕。
 
 **[免费风格](#免费版自带-3-套风格)** · **[快速开始](#快速开始)** · **[核心能力](#核心能力)** · **[免费版与 Pro](#免费版与-pro)** · **[官网](https://video.oiloil.org)**
 
@@ -24,10 +24,10 @@
 
 ### 1. 无边白板（`freeform-canvas`）
 
-真实的物件和照片贴在白色画布上，配数字、曲线和连线讲清关系，适合知识解说和产品演示。
+照片、纸条、录音、胶片、便签各用自己的样子贴在白色画布上，一边讲一边添，适合知识解说和产品演示。
 
 <p align="center">
-  <img src="./assets/readme/freeform-canvas.gif" width="100%" alt="无边白板预览：画布上贴出咖啡杯、小床和盆栽照片，用时间轴、衰减曲线、数字标注和红绿连线依次讲清咖啡代谢与养花问题。">
+  <img src="./assets/readme/freeform-canvas-zh.gif" width="100%" alt="无边白板预览：白色画布上依次贴出带标签的猫狗照片、撕纸条、AI 猜猫狗的滑块、一万张照片胶片、没见过的新柴犬贴纸和黄色便签，讲清 AI 怎么学会认猫狗。">
 </p>
 
 ### 2. macOS 风格（`macos-desktop`）
@@ -35,7 +35,7 @@
 电脑桌面视角，半透明窗口叠在壁纸上实时呈现界面变化，适合软件演示和职场故事。
 
 <p align="center">
-  <img src="./assets/readme/macos-desktop-zh.gif" width="100%" alt="电脑桌面上不断弹出修改意见，海报连改八版后，最后还是用回了第一版夜跑海报。">
+  <img src="./assets/readme/macos-desktop.gif" width="100%" alt="macOS 风格预览：桌面上的照片窗口里点击「增强」按钮，昏暗的城市夜景照片瞬间变为明亮清晰的 AI 夜景增强效果。">
 </p>
 
 ### 3. iOS 风格（`ios-mobile`）
@@ -67,9 +67,9 @@ npx skills add oil-oil/oil-video
 
 ### 2. 发一句话试一试
 
-- **知识解说（无边白板）：**
+- **AI 科普（无边白板）：**
   ```text
-  用 Oil Video 的无边白板风格，做一条 15 秒的知识解说，用时间轴和曲线讲清楚下午喝咖啡为什么会影响晚上睡觉。
+  用 Oil Video 的无边白板风格，做一条 15 秒的 AI 科普短片，用照片、纸条、胶片和便签讲清楚 AI 是怎么学会分辨猫和狗的。
   ```
 - **软件演示（macOS 风格）：**
   ```text
@@ -105,7 +105,7 @@ npx skills add oil-oil/oil-video
 | 自动进行视频评审：找出并修正小字、字幕停留太短和声音错位 | ✓ | ✓ |
 | 导入自己有权使用的参考视频提取配色和节奏，或自建专属风格 | ✓ | ✓ |
 | 商用许可（代码与导出视频） | ✓ | ✓（导出视频） |
-| 官方视频风格（在提示词里指定风格名即可使用） | **3 套**（无边白板、macOS 风格、iOS 风格） | **全部 6 套**（另加 Notion 风格、复古 Windows 风格、彩色 3D + 后续更新） |
+| 官方视频风格（在提示词里指定风格名即可使用） | **3 套**（无边白板、macOS 风格、iOS 风格） | **全部 7 套**（另加 Notion 风格、复古 Windows 风格、彩色 3D、**Piko**：白底大黑字，亮湖蓝刷亮重点，镜头侧着推近 + 后续更新） |
 | **口播自动配画面与字幕：** 导入剪好的口播视频或纯音频，按字同步配图、加字幕和人像同屏排版，支持按句局部重做 | | ✓ |
 
 > **口播说明（Pro）：** 使用前请先剪掉口误和多余气口（暂不自动粗剪）。所有音视频文件只在本机处理，听写文字仅交由你自己配置的 AI 模型使用；目前已在 macOS 中文口播场景验证。
@@ -118,7 +118,14 @@ npx skills add oil-oil/oil-video
 
 - 源码与原创壁纸：[MIT 许可](LICENSE)
 - 内置音效、配乐（CC0 1.0，无需署名）与图标声明：[第三方许可清单](skills/oil-video/kit/THIRD_PARTY_LICENSES.md)
-- 顶部横图含猫咪照片：[*Cat in Efremov, Russia1*](https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg) by Юрий Д.К.（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已裁切）
-- macOS 风格预览图含城市夜景照片：*Porto Alegre - Brazil Landscape-Night* by Felipe Valduga（[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)，已裁切调色）
+- 无边白板随包字体子集（SIL OFL 1.1——思源黑体、思源宋体、按要求改名后的 IBM Plex Mono 子集、Instrument Serif 斜体）：[字体说明](skills/oil-video/styles/freeform-canvas/fonts/README.md)
+- 顶部横图与 iOS 风格 `scenes.jpg` 猫咪照片：[*Cat in Efremov, Russia1*](https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg) by Юрий Д.К.（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已裁切）
+- iOS 风格 `scenes.jpg` 小狗照片：[*Dog in Wae Rebo village, Flores Island, Indonesia, 20250824 0720 2989*](https://commons.wikimedia.org/wiki/File:Dog_in_Wae_Rebo_village,_Flores_Island,_Indonesia,_20250824_0720_2989.jpg) by Jakub Hałun（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已裁切）
+- macOS 风格 `scenes.jpg` 照片：
+  - [*Porto Alegre - Brazil Landscape-Night*](https://commons.wikimedia.org/wiki/File:Porto_Alegre_-_Brazil_Landscape-Night.jpg) by Felipe Valduga（[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)，已裁切、调色，并抹掉一块广告屏）
+  - [*Latte art at Balzac's*](https://commons.wikimedia.org/wiki/File:Latte_art_at_Balzac%27s.jpg) by Linda N.（[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)，已裁切）
+  - [*Pre-roasted Coffee Beans (11516809276)*](https://commons.wikimedia.org/wiki/File:Pre-roasted_Coffee_Beans_(11516809276).jpg) by Paul Galow（[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)，已裁切）
+  - [*Madagascar’s southwestern coast along the Mozambique Channel*](https://images.nasa.gov/details/iss075e0085243) by NASA / Jessica Meir（`iss075e0085243`，NASA 公开素材，不代表 NASA 认可本产品）
+- 各风格完整样片照片清单（含 CC0 与公有领域素材）：[无边白板](skills/oil-video/styles/freeform-canvas/CREDITS.md) · [macOS 风格](skills/oil-video/styles/macos-desktop/CREDITS.md) · [iOS 风格](skills/oil-video/styles/ios-mobile/CREDITS.md)
 - 商标说明：macOS、iOS、Windows、Notion 仅用来说明画面对应的界面风格，Oil Video 与 Apple、Microsoft、Notion 无关。
 - 官网：[video.oiloil.org](https://video.oiloil.org)

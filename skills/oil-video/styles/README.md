@@ -5,7 +5,7 @@
 | 风格 ID | 名称 | 看见什么 | 状态 |
 | --- | --- | --- | --- |
 | [`freeform-canvas`](freeform-canvas/VIDEO_STYLE.md) | 无边白板 | 一块画布，边讲边往上添 | 已验证 |
-| [`ios-mobile`](ios-mobile/VIDEO_STYLE.md) | iOS 风格 | 拽到一半，松手才知道舍不舍得 | 候选 |
+| [`ios-mobile`](ios-mobile/VIDEO_STYLE.md) | iOS 风格 | 手指走到哪，答案露到哪 | 候选 |
 | [`macos-desktop`](macos-desktop/VIDEO_STYLE.md) | macOS 风格 | 坐在自己电脑前，看一件事被办成 | 已验证 |
 
 ## 使用

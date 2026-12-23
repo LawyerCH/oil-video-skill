@@ -12,7 +12,7 @@ English · [中文](README.zh-CN.md)
 
 [![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
 
-A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **6 official styles** (adding **Notion Style**, **Retro Windows Style**, and **Color 3D**, plus future updates) and voiceover visuals with subtitles.
+A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **7 official styles** (adding **Notion Style**, **Retro Windows Style**, **Color 3D**, and **Piko**, plus future updates) and voiceover visuals with subtitles.
 
 **[Styles](#included-free-styles)** · **[Quick Start](#quick-start)** · **[Core Capabilities](#core-capabilities)** · **[Free vs. Pro](#free-vs-pro)** · **[Website](https://video.oiloil.org)**
 
@@ -24,10 +24,10 @@ Name any style below in your prompt to apply its visual look and motion—or lea
 
 ### 1. Infinite Whiteboard (`freeform-canvas`)
 
-Real objects and photos placed on a clean white canvas, paired with numbers, curves, and callout lines. For explainers and product demos.
+Photos, torn notes, audio strips, filmstrips, and sticky notes placed on a clean white canvas in their own native forms, building up as the story unfolds. For explainers and product demos.
 
 <p align="center">
-  <img src="./assets/readme/freeform-canvas.gif" width="100%" alt="Infinite Whiteboard preview: a coffee cup, a bed, and a potted succulent photo placed on an open canvas with a timeline, decay curve, percentage callout, and curved annotation lines.">
+  <img src="./assets/readme/freeform-canvas-en.gif" width="100%" alt="Infinite Whiteboard preview: labeled cat and dog photos, a torn paper note, an AI guessing slider, a 10,000-photo filmstrip, a cutout of an unseen Shiba Inu, and a sticky note build across a white canvas to explain how AI learns cats and dogs.">
 </p>
 
 ### 2. macOS Style (`macos-desktop`)
@@ -35,7 +35,7 @@ Real objects and photos placed on a clean white canvas, paired with numbers, cur
 Desktop view with translucent windows over wallpaper, showing live cursor and UI changes. For software demos and workplace stories.
 
 <p align="center">
-  <img src="./assets/readme/macos-desktop-en.gif" width="100%" alt="Eight versions of a poster pile up on a desktop as notification messages keep asking for edits, before returning to the original night-run poster.">
+  <img src="./assets/readme/macos-desktop.gif" width="100%" alt="macOS Style preview: clicking Enhance inside a desktop Photos window transforms a dim city skyline into a bright, detailed night photo.">
 </p>
 
 ### 3. iOS Style (`ios-mobile`)
@@ -67,9 +67,9 @@ Clone this repository and copy the skill folders into your agent's skills direct
 
 ### 2. Try a prompt
 
-- **Explainer (Infinite Whiteboard):**
+- **AI Explainer (Infinite Whiteboard):**
   ```text
-  Use Oil Video with Infinite Whiteboard to make a 15-second explainer showing how afternoon caffeine affects sleep, with a timeline and decay curve.
+  Use Oil Video with Infinite Whiteboard to make a 15-second AI explainer showing how AI learns to tell cats and dogs apart, using photos, paper notes, a filmstrip, and a sticky note.
   ```
 - **Software demo (macOS Style):**
   ```text
@@ -105,7 +105,7 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
 | Automatic video review: catch and fix tiny text, rushed captions & mistimed sound | ✓ | ✓ |
 | Extract color & pacing from reference videos you have the rights to use, or build custom styles | ✓ | ✓ |
 | Commercial use (skill code & exported videos) | ✓ | ✓ (exported videos) |
-| Official styles (name a style in your prompt to apply it) | **3 styles** (Infinite Whiteboard, macOS Style, iOS Style) | **All 6 styles** (+Notion Style, Retro Windows Style, Color 3D & future updates) |
+| Official styles (name a style in your prompt to apply it) | **3 styles** (Infinite Whiteboard, macOS Style, iOS Style) | **All 7 styles** (+Notion Style, Retro Windows Style, Color 3D, and **Piko** — bold black type on pure white, bright lake-blue highlights brushed across key words, tilted camera pushing in — & future updates) |
 | **Voiceover visuals & subtitles:** import an edited video or audio track for word-synced visuals, subtitles & speaker layouts, with line-by-line re-renders | | ✓ |
 
 > **Voiceover note (Pro):** Edit out mistakes and long silences before importing (auto rough-cut is not included). Audio and video stay local; transcribed text goes only to your configured AI model. Currently verified on macOS with Chinese narration.
@@ -118,7 +118,14 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
 
 - Code & original wallpapers: [MIT License](LICENSE)
 - Built-in audio (CC0 1.0, no attribution required) & icon notices: [Third-Party Licenses](skills/oil-video/kit/THIRD_PARTY_LICENSES.md)
-- Header hero cat photo: [*Cat in Efremov, Russia1*](https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg) by Юрий Д.К. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cropped
-- macOS Style preview photo: *Porto Alegre - Brazil Landscape-Night* by Felipe Valduga ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), cropped and retouched
+- Bundled Infinite Whiteboard font subsets (SIL OFL 1.1 — Noto Sans SC, Noto Serif SC, renamed IBM Plex Mono subset, Instrument Serif Italic): [freeform-canvas/fonts/README.md](skills/oil-video/styles/freeform-canvas/fonts/README.md)
+- Header hero & iOS Style `scenes.jpg` cat photo: [*Cat in Efremov, Russia1*](https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg) by Юрий Д.К. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cropped
+- iOS Style `scenes.jpg` dog photo: [*Dog in Wae Rebo village, Flores Island, Indonesia, 20250824 0720 2989*](https://commons.wikimedia.org/wiki/File:Dog_in_Wae_Rebo_village,_Flores_Island,_Indonesia,_20250824_0720_2989.jpg) by Jakub Hałun ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cropped
+- macOS Style `scenes.jpg` photos:
+  - [*Porto Alegre - Brazil Landscape-Night*](https://commons.wikimedia.org/wiki/File:Porto_Alegre_-_Brazil_Landscape-Night.jpg) by Felipe Valduga ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), cropped, retouched, billboard removed
+  - [*Latte art at Balzac's*](https://commons.wikimedia.org/wiki/File:Latte_art_at_Balzac%27s.jpg) by Linda N. ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), cropped
+  - [*Pre-roasted Coffee Beans (11516809276)*](https://commons.wikimedia.org/wiki/File:Pre-roasted_Coffee_Beans_(11516809276).jpg) by Paul Galow ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), cropped
+  - [*Madagascar’s southwestern coast along the Mozambique Channel*](https://images.nasa.gov/details/iss075e0085243) by NASA / Jessica Meir (`iss075e0085243`, NASA public media; does not imply NASA endorsement)
+- Full per-style sample photo credits (including CC0 & public domain photos): [freeform-canvas](skills/oil-video/styles/freeform-canvas/CREDITS.md) · [macos-desktop](skills/oil-video/styles/macos-desktop/CREDITS.md) · [ios-mobile](skills/oil-video/styles/ios-mobile/CREDITS.md)
 - Trademark notice: macOS, iOS, Windows, and Notion are used purely to describe visual interface styles; Oil Video is not affiliated with Apple, Microsoft, or Notion.
 - Website: [video.oiloil.org](https://video.oiloil.org)

@@ -2,27 +2,27 @@
 
 ## 视觉意图
 
-整个画面就是一块屏幕，没有外壳，没有鼠标，只有手指。手指拽住一样东西，画面黏着指头走，拉到一半停住。松手之前，两种结局都算数；松手那一下，才知道他舍不舍得。
+整个画面就是一块屏幕，没有外壳，没有鼠标，只有手指。手指按住一样东西，画面黏着指头走；手走到哪里，那里就多露出一点东西。观众跟着这只手，自己看见答案。
 
-动手前先看 [scenes.jpg](scenes.jpg)，六件事六种拽法。学怎么想，别照抄内容。
+动手前先看 [scenes.jpg](scenes.jpg)，六件事六种拽法。里面多是舍不得的时刻，那只是其中一种。学怎么想，别照抄内容。
 
 ## 画面怎么想出来
 
 **先用一把尺子：把手指拿掉，直接切到结果，会不会少了点什么？** 少了，那点东西就是这条片子。不少，手指只是在翻页，换一套风格。
 
-**先找舍不得的那一刻。** 人不会对着设置页犹豫。会犹豫的是：这张要不要删，这句要不要发，这个电话要不要接，周日要不要过完。先想清楚他在两样什么东西中间，再想手怎么动。
+**先想手指能带出什么。** 沿着录音往后拖，拖到第六秒，那句话正好冒出来；手指划过一周的步数，划到周六，矮下去一截；一条消息往下拉，底下是十二句原话。手没到之前看不见，手一到就看见，这就是发现。
 
-**让两边同时看得见。** 拽到一半最好看，因为去和留在同一个画面里。照片斜着，底下已经露出“松手就删掉了”；聊天退到一半，后面那行已经写着草稿。后面那层没东西可看，就别拽。
+**再挑一种带法。** 拖着找：手沿着时间、日期或路线走，停在要紧的那一处。拉开看：上面是结论，底下是来历，拉到一半，两层同时看得见。按住比：按着是原来的，松开是改过的。拽住定：松手前还能反悔，松手就成了。题目里没有两难，用前三种，别硬编一个。
 
-**手势自己会说话。** 停住是犹豫，来回拽是反悔，一下划走是不在乎，反复下拉是着急，拉到头拉不动了，也是一个答案。同一件事换一种拽法，意思就变了。
+**真有舍不得的时候，才让手停在半路。** 这张照片删不删，这句话发不发。去和留放进同一个画面，停住是犹豫，来回拽是反悔，一下划走是不在乎。先弹回一次，再真的松手，心思就出来了。
 
-**一次只讲一件事。** 一幕里只留他正拽着的那一样，和松手后的另一种结局，别的都收掉。空着的地方不用补，空是留给这只手的。讲完一件，再换一屏讲下一件。
+**一次只讲一件事。** 一幕里只留手指正碰着的那一样，和它带出来的那一样，别的都收掉。空着的地方不用补，空是留给这只手的。讲完一件，再换一屏讲下一件。
 
 **放大要有发现。** 两根手指凑近，是因为那儿有一样只有他认得的东西。放大了还是一样，就别放大。
 
 ## 每件事换一种摆法
 
-一条消息往上推到虚线边；一张卡片往左拽，底下露出另一种结局；一条通知往下拉，原话一句句露出来；一条竖缝把屏幕分成去和留；一个来电名字，一根滑杆，别的都没有。横屏就当凑近看屏幕的一部分，不必把整页塞进来，也别每次都是左图右字。照片可以满屏，满屏时上面最多一句话。
+一段声音横过屏幕，手指停在其中一秒；七根柱子，手划到哪根哪根亮；一条通知往下拉，原话一句句露出来；一条消息往上推到虚线边；一张卡片往左拽，底下露出另一种结局；一个来电名字，一根滑杆，别的都没有。横屏就当凑近看屏幕的一部分，不必把整页塞进来，也别每次都是左图右字。照片可以满屏，满屏时上面最多一句话。
 
 ## 画得好看
 
@@ -34,35 +34,42 @@
 
 ## 动作与节奏
 
-手先到，东西才动；手按住哪一点，那一点就一直贴着手指。使劲时慢，越拉越沉，停住时有一点点抖。这一停给足零点三秒以上，是全片最要紧的一拍。弹回来要干脆，收走要顺势。先弹回一次，再真的松手，舍不得就出来了。声音只在松手那一下。
+手先到，东西才动；手按住哪一点，那一点就一直贴着手指。使劲时慢，越拉越沉，停住时有一点点抖。这一停给足零点三秒以上，让人看清手指带出了什么。拖着找的时候，字和图跟着手指同时变，别等松手。弹回来要干脆，收走要顺势。声音只在停住或松手那一下。
 
-最难写对的是这只手，带好了，拽什么、拽出什么由你写：
+最难写对的是这只手，带好了，拖什么、带出什么由你写：
 
 ```html
 <!doctype html><meta charset="utf-8"><body>
 <script src="/__kit__/oil-runtime.js"></script><script src="oil-style.js"></script><script>
-const S = OilKit.styled, D = S.device(document.body, {time:"7:00", tone:"dark"}), {W, H, u} = D   // 一整块屏幕，状态栏和手指都有了
-const add = html => (D.el.insertAdjacentHTML("beforeend", html), D.el.lastElementChild)
-const big = add(`<div style="position:absolute;left:0;right:0;top:26%;text-align:center;font-size:${230 * u}px;font-weight:760;letter-spacing:-.05em">7:00</div>`)
-const x0 = W * .14, x1 = W * .86, y = H * .74, r = 78 * u
-add(`<div style="position:absolute;left:${x0 - r}px;width:${x1 - x0 + 2 * r}px;top:${y - r}px;height:${2 * r}px;border-radius:${r}px;background:#ffffff26;text-align:center;line-height:${2 * r}px;font-size:${50 * u}px">关掉闹钟</div>`)
-const knob = add(`<div style="position:absolute;left:${x0 - r}px;top:${y - r}px;width:${2 * r}px;height:${2 * r}px;border-radius:50%;background:#fff"></div>`)
-const slide = k => knob.style.transform = `translateX(${k * (x1 - x0)}px)`
-S.tug(D, {at:.7, from:[x0, y], to:[x1, y], far:.62, hold:.5, release:"back", apply:slide})   // 拽到六成，停半秒，弹回去
-S.tug(D, {at:2.7, from:[x0, y], to:[x1, y], far:.7, hold:.25, release:"go", apply:(k, t) => { if (t > 2.7) slide(k); big.textContent = t > 3.75 ? "7:09" : "7:00" }})   // 这次真的关了，已经过去九分钟
-window.DURATION = 5
+const S = OilKit.styled, D = S.device(document.body, {time:"9:41"}), {W, H, V, u} = D   // 一整块屏幕，状态栏和手指都有了
+const add = css => (D.el.insertAdjacentHTML("beforeend", `<div style="position:absolute;${css}"></div>`), D.el.lastElementChild)
+const lines = [[0, "谁来送？", "#0f1115"], [2, "我来送", "#0a7cff"], [4, "几点到？", "#0f1115"], [6, "六点到", "#0a7cff"], [8, "好", "#0f1115"]]   // 第几秒起，谁说的什么，一人一个颜色
+const who = k => lines.findLast(l => k * 10 >= l[0]) ?? lines[0]
+const words = add(`left:0;right:0;top:${H * .24}px;text-align:center;font-size:${(V ? 190 : 220) * u}px;font-weight:780;letter-spacing:-.05em`)
+const clock = add(`left:0;right:0;top:${H * .24 - 90 * u}px;text-align:center;font-size:${54 * u}px;font-weight:600;color:#7b8190`)
+const x0 = W * .14, x1 = W * .86, y = H * .68, n = 40
+const bars = Array.from({length:n}, (_, i) => {   // 一段十秒的声音，每句话中间高两头低
+  const p = i / n * 10 % 2 / 2, h = (26 + 170 * Math.sin(Math.PI * p) * (.6 + .4 * Math.abs(Math.sin(i * 2.3)))) * u
+  return add(`left:${x0 + i / n * (x1 - x0)}px;top:${y - h / 2}px;width:${(x1 - x0) / n * .55}px;height:${h}px;border-radius:99px`)
+})
+S.tug(D, {at:.5, from:[x0, y], to:[x1, y], far:.68, dur:2.2, hold:1.5, release:"hold", apply(k) {   // 手指沿着声音拖，停在“六点到”
+  const now = who(k)
+  words.textContent = now[1]; words.style.color = now[2]; clock.textContent = `第 ${Math.floor(k * 10)} 秒`
+  bars.forEach((b, i) => b.style.background = who(i / n) === now ? now[2] : "#dfe3ec")   // 正在说的这一句亮起来
+}})
+window.DURATION = 4.2
 window.renderAt = t => D.render(t)
 renderAt(0)
 </script>
 ```
 
-`S.tug` 的 `release` 写 `back` 弹回，写 `go` 顺势成事。`D.touch(起, 止, t => [x,y])` 单独放一根手指。
+`S.tug` 的 `release` 写 `hold` 一直按着，写 `back` 松手弹回，写 `go` 松手顺势成事。`far` 是停在这段路的几成。`D.touch(起, 止, t => [x,y])` 单独放一根手指。
 
 还有一套现成的，用得上就用，不用也能做出好片子：`S.page` 自己排一页，`S.pull` 从边上拽住整页，`S.album` 和 `S.openPage` 是相册和点开，`S.pinch` 双指放大，`S.feed` 和 `S.flick` 是往上翻，`S.sheet`、`S.dragSheet`、`S.swipeRow` 是底下拉上来的纸，`S.notice` 掉下一条通知。赶时间时能直接填，填完要问一句像不像真手机。
 
 ## 做完这样看
 
-静音看一遍，看得出他在犹豫什么吗？停在拽到一半那一帧，去和留是不是都在画面里？松手的结果，有没有一点意外，或者一点心疼？六个画面缩成小图排在一起，像不像同一张？哪条不成立，回去换那只手的动作，不加字。
+静音看一遍，说得出手指带出了什么吗？停在手停住的那一帧，手指碰着的和它带出来的，是不是都看得清？要是拍的是犹豫，去和留是不是都在画面里？六个画面缩成小图排在一起，像不像同一张？哪条不成立，回去换那只手的动作，不加字。
 
 ## 红线
 
