@@ -1,0 +1,191 @@
+// A style pack may carry its own moves in motion.js. This file reads what the
+// pack really implements, holds the guide to it, and writes the project copy.
+import vm from "node:vm";
+import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {existsSync,readFileSync,writeFileSync} from "node:fs";
+import {basename,join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {absolute,inspect} from "./local-path.mjs";
+
+export const FILE="motion.js",CLIP="signature.mp4",COPY="oil-style.js";
+const NAME=/^[a-z][A-Za-z0-9]*$/;
+
+// Runs in the page, once, before any move is made.
+function install(K,meta){
+  const plain=x=>x!==null&&typeof x==="object"&&(Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);
+  if(!K)throw Error(meta.id+" 的动作要放在 oil-runtime.js 后面载入");
+  if(K.styled)throw Error("一个页面只能载入一套风格，已有 "+K.styled.id);
+  window.OilStyle={define(spec){
+    if(spec.id!==meta.id)throw Error("风格编号不一致 "+spec.id);
+    // Ordinary calls take on the style's manners. Anything written out by the page wins.
+    for(const [key,extra] of Object.entries(spec.defaults||{})){
+      const [path,at]=key.split("@"),[space,name]=path.split("."),raw=K[space]?.[name];
+      if(typeof raw!=="function")throw Error("底座里没有 "+path);
+      K[space]={...K[space],[name](...args){
+        const i=at!==undefined?Number(at):args.length&&plain(args.at(-1))?args.length-1:args.length;
+        args[i]={...extra,...args[i]};
+        return raw.apply(this,args);
+      }};
+    }
+    // The pack also decides what may move between shots.
+    const handoffs=meta.tokens?.motion?.handoffs;if(handoffs)K.cuts?.use(handoffs);
+    const S={id:meta.id,tokens:meta.tokens},count={},shared=spec.shared?.(K,S)||{};
+    for(const [name,make] of Object.entries({...spec.parts,...spec.moves}))S[name]=(...args)=>{
+      K.language?.hear(args); // so words the style supplies match the ones it was given
+      const out=make({K,S,...shared},...args),c=out?.clock;
+      // Each move knows when it lands, so the sound sheet can be read from it.
+      if(c&&out.sounds?.length)K.events?.register({id:meta.id+"-"+name+"-"+(count[name]=(count[name]||0)+1),kind:"style-move",subject:name,layer:"authored",
+        tStart:Math.max(0,c.start),tEnd:Math.max(c.start,c.settle??c.start),attributes:{sounds:out.sounds}});
+      return out;
+    };
+    S.signature=S[spec.signature];
+    K.styled=Object.freeze(S);
+  }};
+}
+
+// Names come from the code itself, so the guide has nothing else to match.
+export function readMotion(dir){
+  const file=join(dir,FILE);
+  if(!inspect(file)?.isFile())return null;
+  const source=readFileSync(file,"utf8");
+  let spec;
+  const box={OilStyle:{define(s){if(spec)throw Error("OilStyle.define 只能调用一次");spec=s}},Object,Math,JSON,Number,String,Array};
+  try{vm.runInNewContext(source,box,{filename:basename(dir)+"/"+FILE,timeout:2000})}
+  catch(e){throw Error(FILE+" 读不了："+e.message)}
+  if(!spec)throw Error(FILE+" 没有调用 OilStyle.define");
+  return {source,spec,moves:Object.keys(spec.moves||{}),parts:Object.keys(spec.parts||{})};
+}
+
+export function checkMotion(dir,pack,guide,siblings=[],official=false){
+  const errors=[];
+  let motion;
+  try{motion=readMotion(dir)}catch(e){return {errors:[e.message],motion:"broken"}}
+  // An official pack always brings its moves. One made by the user may stay prose.
+  if(!motion)return {errors:official?["官方风格必须自带动作，缺少 "+FILE]:errors,motion:"none"};
+  const {source,spec,moves,parts}=motion,all=[...moves,...parts];
+  if(spec.id!==pack.id)errors.push(`${FILE} 的 id 是 ${spec.id}，风格是 ${pack.id}`);
+  if(!moves.includes(spec.signature))errors.push(`招牌动作 ${spec.signature} 没有实现`);
+  const named=pack.motion?.primaryTransition?.value;
+  if(named!==spec.signature)errors.push(`style.tokens.json 的招牌动作写的是 ${named}，代码里是 ${spec.signature}`);
+  for(const n of all)if(!NAME.test(n)||["id","tokens","signature"].includes(n))errors.push("名字不能用 "+n);
+  for(const n of new Set(all.filter((x,i)=>all.indexOf(x)!==i)))errors.push("名字重复 "+n);
+  for(const [group,list] of Object.entries({moves:spec.moves,parts:spec.parts}))for(const [n,f] of Object.entries(list||{}))if(typeof f!=="function")errors.push(`${group}.${n} 不是函数`);
+  errors.push(...fontFaults(dir,spec.fonts));
+  const used=new Set([...guide.matchAll(/\bS\.([A-Za-z]\w*)/g)].map(m=>m[1]).filter(n=>!["id","tokens","signature"].includes(n)));
+  for(const n of used)if(!all.includes(n))errors.push(`VIDEO_STYLE.md 写了 S.${n}，代码里没有`);
+  for(const n of all)if(!used.has(n))errors.push(`代码里有 ${n}，VIDEO_STYLE.md 没有写 S.${n}`);
+  if(/Math\.random|Date\.now|performance\.now|setTimeout|setInterval|requestAnimationFrame|\bfetch\(|XMLHttpRequest|\bimport\b|https?:\/\/(?!www\.w3\.org)/.test(source.replace(/\/\/.*$/gm,"")))
+    errors.push(FILE+" 只能按 t 算画面，不能用随机数、时钟、网络或外部文件");
+  for(const id of siblings)if(id!==pack.id&&new RegExp("[\"'`/]"+id+"\\b").test(source))errors.push(FILE+" 引用了另一套风格 "+id);
+  const clip=join(dir,CLIP);
+  if(!inspect(clip)?.isFile())errors.push("缺少招牌动作样片 "+CLIP);
+  else try{
+    const sec=Number(execFileSync("ffprobe",["-v","error","-show_entries","format=duration","-of","csv=p=0",clip],{encoding:"utf8"}));
+    if(!(sec>=2.5&&sec<=12))errors.push(`${CLIP} 应为 3 到 12 秒，现在 ${sec.toFixed(1)} 秒`);
+  }catch{errors.push(CLIP+" 无法播放")}
+  return {errors,motion:{signature:spec.signature,moves,parts}};
+}
+
+// Fonts a style brings along. The bytes go into the page copy, so words measure the same on every machine from the first line.
+const FONT=/^fonts\/[\w-]+\.woff2$/;
+function fontFaults(dir,fonts=[]){
+  return fonts.flatMap(f=>!FONT.test(f.file??"")||!f.family?["字体要写 file:\"fonts/名字.woff2\" 和 family"]:inspect(join(dir,f.file))?.isFile()?[]:["缺少字体 "+f.file]);
+}
+function fontBytes(dir,fonts=[]){
+  if(!fonts.length)return "";
+  const bad=fontFaults(dir,fonts);if(bad.length)throw Error(bad.join("；"));
+  const rows=fonts.map(f=>`add(${JSON.stringify(f.family)},${JSON.stringify({weight:f.weight??"400",style:f.style??"normal"})},"${readFileSync(join(dir,f.file)).toString("base64")}");`);
+  return `// 下面全是字体数据，不用读。\n(()=>{const add=(name,how,data)=>document.fonts.add(new FontFace(name,Uint8Array.from(atob(data),c=>c.charCodeAt(0)),how));\n${rows.join("\n")}\n})();\n`;
+}
+
+function bundle(dir,pack){
+  const motion=readMotion(dir);
+  if(!motion)return null;
+  const head=`// ${pack.title??pack.id} 的动作与参数，由 node kit/oil.mjs style use 写入。不要手改，更新风格后重跑这条命令。\n`;
+  return head+`(${install})(window.OilKit,${JSON.stringify({id:pack.id,tokens:pack})});\n`+motion.source.trimEnd()+"\ndelete window.OilStyle;\n"+fontBytes(dir,motion.spec.fonts);
+}
+export function useStyle(project,dir,pack){
+  const root=absolute(project);
+  if(!inspect(root)?.isDirectory())throw Error("找不到工程目录 "+project);
+  const text=bundle(dir,pack);
+  if(!text)return {ok:true,style:pack.id,file:null,note:"这套风格还没有自带动作，按 VIDEO_STYLE.md 用底座动作制作。"};
+  const file=join(root,COPY),old=existsSync(file)?readFileSync(file,"utf8"):null;
+  if(old!==null&&!old.includes("style use"))throw Error(COPY+" 不是这条命令写的，先改名");
+  writeFileSync(file,text);
+  const {signature,moves,parts}=checkMotion(dir,pack,"").motion;
+  return {ok:true,style:pack.id,file,signature,moves,parts,
+    page:[`<script src="/__kit__/oil-runtime.js"></script>`,`<script src="${COPY}"></script>`,"const S=OilKit.styled"]};
+}
+// Sound times come from the moves themselves, never from a guess.
+// What each weight sounds like when nothing on screen has a voice of its own.
+const VOICES={tap:{sample:"ctrl-key"},mid:{sample:"enter-key"},hit:{sample:"wood-knock",pitchRate:.82},sweep:{type:"silk-shift"}};
+const DRAWN={sweep:"~",tap:".",mid:"o",hit:"!",tail:"'",word:"*",land:"#"};
+// With a rhythm on the page, its marks decide when anything sounds and how heavily. A move that
+// lands on a mark lends it its timbre. Whatever is off the marks stays silent: that is the rest.
+function scored(lines,sounds){
+  const {voices={},tone}=lines[0],all=lines.flatMap(l=>l.marks.map(m=>m.at)).sort((a,b)=>a-b),events=[],used=new Set(),tips=[];
+  for(const {name,marks,slot} of lines){
+    const words=marks.filter(m=>m.kind==="word").map(m=>m.at),land=marks.find(m=>m.kind==="land")?.at,first=words[0]??land,before=all.filter(t=>t<first-1e-6).at(-1);
+    let string=null;
+    marks.forEach((m,i)=>{
+      if(["word","land","tail"].includes(m.kind))return;
+      let near=-1;sounds.forEach((s,j)=>{if(!used.has(j)&&Math.abs(s.at-m.at)<=.07&&(near<0||Math.abs(s.at-m.at)<Math.abs(sounds[near].at-m.at)))near=j});
+      let own=near>=0?sounds[near]:null;if(own)used.add(near);
+      // A string of taps is one gesture: even, and all of one voice.
+      if(own&&m.kind==="tap"&&marks.filter(x=>x.kind==="tap").length>3){string??={...own};own={...string,at:m.at}}
+      // A key click is all tip. It can be light or middling, never the blow a line is built around.
+      if(own&&m.kind==="hit"&&/-key$/.test(own.sample??""))own={...(voices.hit??VOICES.hit),at:own.at};
+      const {db,at,...voice}=own??{...(voices[m.kind]??VOICES[m.kind]),at:m.at},run=marks.filter(x=>x.kind==="tap"),k=run.indexOf(m);
+      events.push({id:name+"-"+(i+1),at:+(own?at:m.at).toFixed(4),weight:m.kind,...voice,...(voice.sample?{align:"attack"}:{}),
+        ...(voice.type&&m.kind==="sweep"?{dur:+Math.max(.18,Math.min(.6,m.until-m.at)).toFixed(3)}:{}),
+        // Neighbouring taps differ a little, the way fingers do. Never twice the same key.
+        ...(m.kind==="tap"&&!own?{pitchRate:[1,1.07,.96,1.03,1.1][k%5],pan:[-.12,.1,-.04,.14][k%4]}:{})});
+    });
+    const tail=marks.filter(m=>m.kind==="tail").map(m=>m.at);
+    if(tail.length>1)events.push({id:name+"-tail",type:"group",weight:"tail",shape:"rise",at:tail,...(tone?{tone}:{})});
+    if(words.length>1)events.push({id:name,type:"group",weight:"word",variant:0,at:words,...(land?{land}:{}),...(before===undefined?{}:{rest:+Math.max(before+slot*.8,first-4*slot).toFixed(4)}),...(tone?{tone}:{})});
+    else if(first!==undefined)events.push({id:name,at:first,weight:"hit",...VOICES.hit,align:"attack"});
+    if(marks.filter(m=>m.kind==="hit").length>1)tips.push(`"${name}" 有不止一下重的，听起来就没有重点了`);
+  }
+  const same=new Map();for(const l of lines)same.set(l.score,(same.get(l.score)??0)+1);
+  for(const [score,n] of same)if(n>2)tips.push(`句式 ${score} 用了 ${n} 次，换一换长短`);
+  if(lines.length>1&&!lines.some(l=>l.score.includes("--")))tips.push("每句都接得太紧，至少留一处两格以上的空");
+  const off=sounds.length-used.size;if(off)tips.push(off+" 声不在节奏谱上，没有响。要它响就在谱上给它一格");
+  return {events:events.sort((a,b)=>(a.at[0]??a.at)-(b.at[0]??b.at)),tips,
+    // Nobody at a keyboard can hear this, so show the shape of each phrase.
+    shape:lines.filter(l=>l.marks.length).map(l=>l.marks[0].at.toFixed(2).padStart(6)+" 秒  "+l.score+"  "+l.name)};
+}
+export function soundSheet(project,args=[]){
+  const root=absolute(project),file=join(root,"cues.json");
+  // A sheet nobody has touched since it was made here follows the picture. Hand-made ones are never overwritten.
+  let music;
+  const mark=list=>createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0,16);
+  if(existsSync(file)){
+    let old={};try{old=JSON.parse(readFileSync(file,"utf8"))}catch{/* not ours */}
+    music=old.music;
+    // Naming the music is yours to do here. Everything else in the sheet follows the page.
+    const only=Object.keys(old).every(k=>["duration","music","events"].includes(k))&&music&&!old.events?.length;
+    if(!only&&(!old.fromMoves||old.fromMoves!==mark([old.duration,old.events])))throw Error("cues.json 里有你自己改过的内容，先改名再生成");
+  }
+  const {events,duration}=JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),root,"--smoke",...args],{encoding:"utf8",maxBuffer:32*1024**2}));
+  const lines=events.filter(e=>e.attributes?.rhythm).map(e=>e.attributes.rhythm);
+  const list=events.flatMap(e=>(e.attributes?.sounds||[]).map(s=>({at:+s.at.toFixed(3),db:s.db,[s.type?"type":"sample"]:s.type??s.sample,...(s.sample?{align:"attack"}:{})}))).sort((a,b)=>a.at-b.at);
+  if(lines.length){
+    const {events:rows,tips,shape}=scored(lines,list);
+    writeFileSync(file,JSON.stringify({fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),events:rows},null,2)+"\n");
+    return {ok:true,file,count:rows.length,rhythm:shape,tips};
+  }
+  // Two hits inside one breath read as a stutter. Keep the stronger.
+  const kept=[];for(const s of list){const last=kept.at(-1);if(last&&s.at-last.at<.09){if((s.db??0)>(last.db??0))kept[kept.length-1]=s}else kept.push(s)}
+  const rows=kept.map((s,i)=>({id:"move-"+(i+1),...s}));
+  writeFileSync(file,JSON.stringify({fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),events:rows},null,2)+"\n");
+  return {ok:true,file,count:kept.length};
+}
+// Delivery only reminds. A page without the style's moves can still be right.
+export function motionStatus(project,dir,pack){
+  const text=bundle(dir,pack);
+  if(!text)return "none";
+  const file=join(absolute(project),COPY);
+  return !existsSync(file)?"missing":readFileSync(file,"utf8")===text?"current":"stale";
+}

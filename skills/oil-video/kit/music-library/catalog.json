@@ -1,0 +1,305 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "funk-guitar-groove",
+      "title": "Guitar with beat 5",
+      "author": "JoMungus",
+      "sourceUrl": "https://freesound.org/people/JoMungus/sounds/544858/",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "file": "funk-guitar-groove.m4a",
+      "sha256": "460b5f5a2847cb89f3097a8bd8d743dbee802d7be5ea08a54388d18b238a1be2",
+      "mood": [
+        "funk",
+        "guitar",
+        "upbeat",
+        "commercial",
+        "groove",
+        "modern",
+        "voiceover",
+        "demo",
+        "editorial"
+      ],
+      "energy": "high",
+      "bpm": 150,
+      "durationSec": 52.94,
+      "sectionsHint": "0–7.5s 干爽切分放克电吉他引子；7.5–20s 轻快鼓组与弹性贝斯进拍；20–40s 和声铜管/合成器抬升主段；40–52.9s 干净收束；适合明快口播与商业发布片",
+      "reviewed": true,
+      "nativeRmsDb": -15.765,
+      "midHighPct": 11.06,
+      "key": {
+        "pitched": true,
+        "from": "chords",
+        "home": "F#",
+        "minor": false,
+        "notes": [
+          "F#",
+          "Ab",
+          "Bb",
+          "C#",
+          "Eb"
+        ],
+        "cents": 4,
+        "focus": 0.54,
+        "fit": 0.65
+      },
+      "beat": {
+        "bpm": 150,
+        "firstBeatSec": 0.301,
+        "lift": 4.3
+      },
+      "sourceSha256": "f9ce989c4fef09251b14c8a9fa1a12383155f1ebb597749e6e5691814e33b238",
+      "outSec": 52.938229166666666,
+      "edit": "整首转为 96 kbps AAC"
+    },
+    {
+      "id": "electro-funk-drive",
+      "title": "No Masters Loop.wav",
+      "author": "StygalAlexander",
+      "sourceUrl": "https://freesound.org/people/StygalAlexander/sounds/678005/",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "file": "electro-funk-drive.m4a",
+      "sha256": "e55e542cac24c4b8d6fe93a77d6d11c9f420f3a2d5ab83a1e0b8e141f5bd467e",
+      "mood": [
+        "funk",
+        "electro",
+        "upbeat",
+        "fast",
+        "kinetic",
+        "commercial",
+        "product",
+        "voiceover",
+        "demo"
+      ],
+      "energy": "high",
+      "bpm": 125,
+      "durationSec": 30.72,
+      "sectionsHint": "125 BPM 16 小节无缝高能电子放克律动（15.4s 带干净断拍重进），中高频清脆有推力，适合快节奏产品演示与紧凑口播",
+      "reviewed": true,
+      "nativeRmsDb": -11.809,
+      "midHighPct": 13.87,
+      "key": {
+        "pitched": true,
+        "from": "chords",
+        "home": "E",
+        "minor": true,
+        "notes": [
+          "G",
+          "A",
+          "B",
+          "D",
+          "E"
+        ],
+        "cents": 2,
+        "focus": 0.54,
+        "fit": 0.71
+      },
+      "beat": {
+        "bpm": 125,
+        "firstBeatSec": 0.481,
+        "lift": 4.4
+      },
+      "sourceSha256": "5b690ce3d0a1a6269657b3cf11539efec89a675132ae8b331501575be5d15b83",
+      "outSec": 30.72,
+      "edit": "整首转为 96 kbps AAC"
+    },
+    {
+      "id": "soul-lofi-drop",
+      "title": "Lofi Loop 70bpm",
+      "author": "Seth_Makes_Sounds",
+      "sourceUrl": "https://freesound.org/people/Seth_Makes_Sounds/sounds/659705/",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "file": "soul-lofi-drop.m4a",
+      "sha256": "941cf2f205b831088a4064e2ccf1cbf01b803d32415681d4ed2b3bfe5ad572ce",
+      "mood": [
+        "soul",
+        "warm",
+        "story",
+        "commercial",
+        "groove",
+        "drop",
+        "voiceover",
+        "demo"
+      ],
+      "energy": "low",
+      "bpm": 70,
+      "durationSec": 36.86,
+      "sectionsHint": "70 BPM 慢拍慵懒 Lo-Fi（偏慢节奏抒情/松弛讲解，不适合高能快切商业片或紧凑快节奏口播）",
+      "reviewed": true,
+      "nativeRmsDb": -15.951,
+      "midHighPct": 15.86,
+      "key": {
+        "pitched": true,
+        "from": "chords",
+        "home": "A",
+        "minor": false,
+        "notes": [
+          "A",
+          "B",
+          "C#",
+          "E",
+          "F#"
+        ],
+        "cents": -3,
+        "focus": 0.62,
+        "fit": 0.73
+      },
+      "beat": {
+        "bpm": 69.98,
+        "firstBeatSec": 0.851,
+        "lift": 4.3
+      },
+      "sourceSha256": "445ea0bb0736cd32e60850f292e69a839373a91bf647e307451f3a1f64ee6767",
+      "outSec": 36.857145833333334,
+      "edit": "整首转为 96 kbps AAC"
+    },
+    {
+      "id": "chicago-jazz-drums",
+      "title": "Jazz Drum Loop – Backbeat Chicago Style 120 bpm",
+      "author": "bassimat",
+      "sourceUrl": "https://freesound.org/people/bassimat/sounds/853457/",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "file": "chicago-jazz-drums.m4a",
+      "sha256": "aa9a9547f53b4386643ed8384f2b45a44e143dfebc6c15cce09e5ca01dd1bb73",
+      "mood": [
+        "jazz",
+        "drums",
+        "editorial",
+        "percussive",
+        "kinetic",
+        "fast"
+      ],
+      "energy": "high",
+      "bpm": 120,
+      "durationSec": 64,
+      "sectionsHint": "120 BPM 纯爵士鼓组无旋律和声，仅适合极短快剪打底或叠加旋律层，长片单铺易单调",
+      "reviewed": true,
+      "nativeRmsDb": -24.902,
+      "midHighPct": 10.8,
+      "key": {
+        "pitched": true,
+        "from": "bass",
+        "home": "C#",
+        "minor": true,
+        "notes": [
+          "E",
+          "F#",
+          "Ab",
+          "B",
+          "C#"
+        ],
+        "cents": -29,
+        "focus": 0.67
+      },
+      "beat": {
+        "bpm": 120,
+        "firstBeatSec": 0.491,
+        "lift": 6.9
+      },
+      "sourceSha256": "058684d3caa3ade279da93391a5e1455c59894490931a5a5e971ecb8e538d9b5",
+      "outSec": 64.0,
+      "edit": "整首转为 96 kbps AAC"
+    },
+    {
+      "id": "modern-tech-bounce",
+      "title": "113 bpm chill beat with keys by CVLTIV8R.wav",
+      "author": "CVLTIV8R",
+      "sourceUrl": "https://freesound.org/people/CVLTIV8R/sounds/799226/",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "file": "modern-tech-bounce.m4a",
+      "sha256": "750c224c1962bc8201372ee818cfff144e014ddd1804381795b53204770d092d",
+      "mood": [
+        "bounce",
+        "playful",
+        "vocal-chop",
+        "quirky",
+        "beat"
+      ],
+      "energy": "medium",
+      "bpm": 113,
+      "durationSec": 18.73,
+      "sectionsHint": "含每小节反复出现的俏皮弯音喊声（WHOOP!），仅适合轻松/街头风格，严禁用于冷静极简科技或精密工程片",
+      "reviewed": true,
+      "nativeRmsDb": -8.482,
+      "midHighPct": 3.94,
+      "key": {
+        "pitched": true,
+        "from": "chords",
+        "home": "F",
+        "minor": true,
+        "notes": [
+          "Ab",
+          "Bb",
+          "C",
+          "Eb",
+          "F"
+        ],
+        "cents": 0,
+        "focus": 0.35,
+        "fit": 0.55
+      },
+      "beat": {
+        "bpm": 113.06,
+        "firstBeatSec": 0.531,
+        "lift": 4.8
+      },
+      "sourceSha256": "6b4e551bc42603ee1b0c0173a00a4e28484963a3c5da0eebf6b3d9e0a1c4ef4e",
+      "outSec": 18.727875,
+      "edit": "整首转为 96 kbps AAC"
+    },
+    {
+      "id": "minimal-modern-beat",
+      "title": "hip hop beat 9.wav",
+      "author": "arnasarnas",
+      "sourceUrl": "https://freesound.org/people/arnasarnas/sounds/467521/",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "file": "minimal-modern-beat.m4a",
+      "sha256": "2983b99b49dec497263666ffd3d131a3b9a93d1ffa5373eb57b03b56e9226432",
+      "mood": [
+        "minimal",
+        "modern",
+        "beat",
+        "voiceover",
+        "clean",
+        "dark",
+        "demo"
+      ],
+      "energy": "medium",
+      "bpm": 126,
+      "durationSec": 30.48,
+      "sectionsHint": "0–30.5s 极简深低音与清脆军鼓，中频留白充裕，不抢旁白与 UI 点击声",
+      "reviewed": true,
+      "nativeRmsDb": -17.058,
+      "midHighPct": 2.11,
+      "key": {
+        "pitched": true,
+        "from": "bass",
+        "home": "A",
+        "minor": true,
+        "notes": [
+          "C",
+          "D",
+          "E",
+          "G",
+          "A"
+        ],
+        "cents": 30,
+        "focus": 0.82
+      },
+      "beat": {
+        "bpm": 126.01,
+        "firstBeatSec": 0.471,
+        "lift": 8.7
+      },
+      "sourceSha256": "432d4e4a5e035eb3ff02f342f8626ed60d866665e658b2c26cf613f40a6c085a",
+      "outSec": 30.476208333333332,
+      "edit": "整首转为 96 kbps AAC"
+    }
+  ]
+}

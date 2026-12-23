@@ -1,0 +1,55 @@
+.catalog.packs{max-width:1320px}
+.packs header{gap:16px;padding:22px var(--gutter);align-items:center}
+.packs .title small,.packs footer>span,.packs footer>i{display:none}
+.packs .title{flex:auto;white-space:nowrap;margin:0;padding-left:18px}
+.packs #heading{gap:18px;padding:0}
+.packs h1{font-size:17px;font-weight:550;line-height:26px;letter-spacing:.01em}
+.packs #controls{gap:clamp(16px,2.2vw,34px);flex:0 1 auto}
+.packs #controls button:not(.motion){position:relative;background:none;border:none;padding:7px 0;color:var(--muted);font-weight:450;font-size:14px}
+.packs #controls button:not(.motion):hover,.packs #controls button:not(.motion)[aria-pressed=true]{background:none;color:var(--ink);border:none}
+.packs #controls button[aria-pressed=true]::after{content:"";position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--accent)}
+.packs .card{padding:clamp(18px,1.65vw,26px);gap:16px;background:var(--paper)}
+.packs .card:hover{background:var(--paper)}
+.pack-preview{position:relative;display:grid;place-items:center;aspect-ratio:16/10;overflow:hidden;background:var(--stage);border-radius:2px}
+.pack-preview::after{content:"";position:absolute;inset:0;border:1px solid #15293f0d;pointer-events:none}
+.pack-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+.pack-preview strong{padding:8px 14px;font-size:20px;font-weight:600;background:var(--paper)}
+.packs .details,.packs .actions{display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:0;margin:0;border:0}
+.packs .details{gap:12px;flex:none}
+.card-copy{min-width:0}
+.packs .name{justify-content:flex-start;gap:10px;flex-wrap:nowrap}
+.packs h2{font-size:17px;line-height:1.45;font-weight:620;letter-spacing:-.01em}
+.packs .name small{color:var(--blue);font-family:inherit;font-weight:500;font-size:11px;white-space:nowrap}
+.packs .concept,.packs h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.packs .concept{font-size:13px;color:var(--muted);line-height:1.55;min-height:0;margin-top:4px}
+.packs .actions{gap:12px;flex:none;flex-wrap:nowrap}
+.packs .actions button{padding:5px 16px;font-size:13px;font-weight:500}
+.packs .actions .compare{order:-1;border:none;color:var(--muted);padding:5px 0;font-size:12px;background:none}
+.packs .actions .compare:hover{color:var(--blue);text-decoration:underline}
+@media(hover:hover){
+  .packs .card:not(:hover,:focus-within) .compare{opacity:0}
+}
+.packs footer{padding-block:20px;letter-spacing:0;white-space:normal;justify-content:space-between}
+.commands{font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.commands summary{cursor:pointer;text-align:right}
+.commands[open]{width:100%}
+.commands div{display:flex;align-items:center;gap:15px;flex-wrap:wrap;padding:10px 0;border-top:var(--rule);margin-top:8px}
+.commands code{font:12px/1.5 var(--mono);color:var(--muted);flex:1 1 320px}
+.packs main.single{max-width:660px;grid-template-columns:1fr;margin-inline:auto}
+@media(max-width:940px){
+  .packs header{position:static;padding:18px var(--gutter);gap:14px}
+  .packs #controls{flex:1 1 100%;justify-content:flex-start;gap:8px 20px}
+  .packs #controls button:not(.motion){font-size:13px}
+}
+@media(max-width:690px){
+  .packs main{grid-template-columns:1fr}
+  .packs .card{padding:16px;gap:12px}
+  .packs #controls{gap:6px 14px}
+  .packs #controls button:not(.motion){font-size:12px;padding:5px 0}
+  .packs #heading{gap:14px}
+  .packs .title{padding-left:14px}
+  .packs .actions button{padding-inline:12px}
+  .packs .name{gap:6px}
+  .packs h2{font-size:16px}
+  .commands div{gap:8px}
+}

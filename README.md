@@ -1,80 +1,119 @@
-# Oil Video
-
-[![Website](https://img.shields.io/badge/website-video.oiloil.org-00a8dd?style=flat-square)](https://video.oiloil.org) [![skills.sh](https://img.shields.io/badge/skills.sh-install-0b0e14?style=flat-square)](https://www.skills.sh/oil-oil/oil-video/oil-video) [![License: MIT](https://img.shields.io/badge/license-MIT-526071?style=flat-square)](LICENSE)
-
-**让 AI 用代码做超有设计感的动画效果。** 装上 Oil Video 后，直接用自然语言跟 Claude Code、Cursor、Codex、Antigravity 等 Agent 对话，就能做出 60fps 产品宣传片、交互演示与带克制拟音的成品视频。
-
-**[访问官网 video.oiloil.org →](https://video.oiloil.org)** · **[快速开始](#快速开始)** · **[效果展示](#效果展示)**
+English · [中文](README.zh-CN.md)
 
 <p align="center">
-  <a href="https://video.oiloil.org"><img src="./assets/readme/hero.webp" width="100%" alt="Oil Video · Piko：让 AI 用代码做超有设计感的动画效果"></a>
+  <img src="./assets/readme/readme-hero-en.png" width="100%" alt="Oil Video: Motion videos with real craft — a whiteboard explainer diagram showing text, a cat photo, an audio waveform, and a misty mountain video wired into a multimodal AI model.">
+</p>
+
+# Oil Video
+
+[![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
+
+A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** unlocks all **12 official styles** plus voiceover visuals and subtitles.
+
+**[Styles](#included-free-styles)** · **[Quick Start](#quick-start)** · **[Core Capabilities](#core-capabilities)** · **[Free vs. Pro](#free-vs-pro)** · **[Website](https://video.oiloil.org)**
+
+---
+
+## Included Free Styles
+
+Name any style below in your prompt to apply its visual look and motion—or leave the style open and let your agent decide. Free includes **3 styles** under MIT:
+
+### 1. Infinite Whiteboard (`freeform-canvas`)
+
+Real objects and photos placed on a clean white canvas, paired with numbers, curves, and callout lines. For explainers and product demos.
+
+<p align="center">
+  <img src="./assets/readme/freeform-canvas.gif" width="100%" alt="Infinite Whiteboard preview: a coffee cup, a bed, and a potted succulent photo placed on an open canvas with a timeline, decay curve, percentage callout, and curved annotation lines.">
+</p>
+
+### 2. Glass Desktop (`macos-desktop`)
+
+Desktop view with frosted-glass windows over wallpaper, showing live cursor and UI changes. For software demos and workplace stories.
+
+<p align="center">
+  <img src="./assets/readme/macos-desktop-en.gif" width="100%" alt="Eight versions of a poster pile up on a desktop as notification messages keep asking for edits, before returning to the original night-run poster.">
+</p>
+
+### 3. Obsidian Depth (`obsidian-depth`)
+
+Layered dark depth where blurred foreground items part as the camera pushes in to spotlight what matters most. For dramatic openers, focused reveals, and visual storytelling.
+
+<p align="center">
+  <img src="./assets/readme/obsidian-depth-en.gif" width="100%" alt="Obsidian Depth preview: layers of promo alerts, step counts, and unread notifications part in a dark 3D space as the camera pushes in to reveal a single glowing medical test result buried underneath.">
 </p>
 
 ---
 
-## 快速开始
+## Quick Start
 
-### 1. 安装 Skill
+### 1. Install
 
 ```bash
 npx skills add oil-oil/oil-video
 ```
 
-或者直接发给支持安装 Skill 的 Agent：
-
-```text
-请帮我安装 oil-video：运行 npx skills add oil-oil/oil-video
-```
+Installs the skill and all 3 free styles together.
 
 <details>
-<summary>按宿主安装（Claude Code / Cursor / Codex / Antigravity）</summary>
+<summary>Manual installation</summary>
 
-```bash
-npx skills add oil-oil/oil-video -a claude-code
-npx skills add oil-oil/oil-video -a cursor
-npx skills add oil-oil/oil-video -a codex
-```
-
-其他兼容 `SKILL.md` 的 Agent 可直接克隆本仓库放到对应的 Skills 目录。
+Clone this repository and copy the skill folders into your agent's skills directory.
 
 </details>
 
-### 2. 直接告诉 AI 你想拍什么
+### 2. Try a prompt
 
-- **做一条产品介绍片：**
+- **Explainer (Infinite Whiteboard):**
   ```text
-  用 oil-video 给我的产品做一条 15 秒横屏介绍动画，先出分镜给我确认，再导出 60fps 成片。
+  Use Oil Video with Infinite Whiteboard to make a 15-second explainer showing how afternoon caffeine affects sleep, with a timeline and decay curve.
   ```
-- **按品牌色做竖屏演示：**
+- **Software demo (Glass Desktop):**
   ```text
-  用 oil-video 做一条 9:16 竖屏功能演示，主色换成 #5431BA，把这几张产品截图放进镜头里做对比。
+  Use Oil Video with Glass Desktop to make a 15-second feature demo from these screenshots, keeping the real UI intact.
   ```
-- **跟着配音节奏对拍：**
+- **Focused reveal (Obsidian Depth):**
   ```text
-  用 oil-video 按这段配音和字幕节奏，做一条干脆利落的 Piko 风格演示短片。
+  Use Oil Video with Obsidian Depth to make a 12-second opener pushing past a crowd of noisy notifications to spotlight one critical alert.
   ```
+
+### Requirements
+
+Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus **Ruby** only for validating custom styles). Verified on macOS; Linux and Windows are not yet verified on real hardware. See [Environment & Dependencies](skills/oil-video/README.md#兼容性与依赖).
 
 ---
 
-## 效果展示
+## Core Capabilities
 
-<p align="center">
-  <a href="https://video.oiloil.org"><img src="./assets/readme/piko-demo.gif" width="100%" alt="Piko 动效高光演示"></a><br>
-  <sub>动效精华预览 · <a href="https://video.oiloil.org">前往 video.oiloil.org 观看完整 39 秒 60 fps 有声实时体验 →</a></sub>
-</p>
+1. **Natural motion & easing.** Elements ease smoothly with realistic acceleration instead of popping in or moving robotically.
+2. **Seamless single-element transitions.** An element from one shot carries directly into the next—no black gaps or jarring cuts.
+3. **Voiceover-synced camera & visuals (Pro).** Camera zooms, visuals, and subtitles sync word by word to your narration, with line-by-line re-renders.
+4. **Automated video review.** Automatically catches and fixes tiny text, rushed captions, and mistimed audio before delivery—also works on existing videos.
 
-<p align="center">
-  <a href="https://video.oiloil.org"><img src="./assets/readme/piko-frames.webp" width="100%" alt="Piko 实渲四宫格"></a>
-</p>
-
-- **先看分镜再开拍**：正式生成前先给你看每拍画面、节奏与素材清单，确认满意再动手。
-- **真实素材入画**：优先接入你的品牌图标、真实产品界面截图与分层图，告别廉价占位图。
-- **风格统一、自由换色**：默认 **Piko** 风格（亮白无影棚、1px 工程虚线、3D 微距运镜与干脆动效），全片支持按品牌色一键换色，适配 16:9 横屏、9:16 / 3:4 竖屏与 1:1 方形。
-- **自带拟音，成片直出**：自动配齐克制干脆的交互拟音并导出 60fps 成品视频，无需二次剪辑。
+Includes commercially usable sound effects and music (CC0 1.0, no attribution required) and original wallpapers. You can also extract color and pacing from reference videos you have the rights to use, or build custom styles.
 
 ---
 
-## 运行前提与开源许可
+## Free vs. Pro
 
-- 本机需具备 **Node.js 22+**、**Chrome / Chromium** 与 **FFmpeg**（全程由 AI 自动调用完成预览与导出，无需手动敲渲染命令）。
-- 代码采用 [MIT License](LICENSE) 开源；音效与内置示例来源见 [SOURCES.md](SOURCES.md)。
+| Included | Free (MIT) | Pro |
+| --- | :---: | :---: |
+| Promos, product demos & explainers + commercially usable sound effects, music & wallpapers | ✓ | ✓ |
+| Automated video review: catch and fix tiny text, rushed captions & mistimed sound | ✓ | ✓ |
+| Extract color & pacing from reference videos you have the rights to use, or build custom styles | ✓ | ✓ |
+| Commercial use (skill code & exported videos) | ✓ | ✓ (exported videos) |
+| Official styles (name a style in your prompt to apply it) | **3 styles** | **All 12 styles** (+9 Pro styles & future updates) |
+| **Voiceover visuals & subtitles:** import an edited video or audio track for word-synced visuals, subtitles & speaker layouts, with line-by-line re-renders | | ✓ |
+
+> **Voiceover note (Pro):** Edit out mistakes and long silences before importing (auto rough-cut is not included). Audio and video stay local; transcribed text goes only to your configured AI model. Currently verified on macOS with Chinese narration.
+
+**Pro pricing:** **¥99 one-time** (no subscription), **coming soon** at **[video.oiloil.org](https://video.oiloil.org)**.
+
+---
+
+## License & Credits
+
+- Code & original wallpapers: [MIT License](LICENSE)
+- Built-in audio (CC0 1.0, no attribution required) & icon notices: [Third-Party Licenses](skills/oil-video/kit/THIRD_PARTY_LICENSES.md)
+- Header hero cat photo: [*Cat in Efremov, Russia1*](https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg) by Юрий Д.К. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cropped
+- Glass Desktop preview photo: *Porto Alegre - Brazil Landscape-Night* by Felipe Valduga ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), cropped and retouched
+- Website: [video.oiloil.org](https://video.oiloil.org)

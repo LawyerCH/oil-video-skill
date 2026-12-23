@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "id": "obsidian-depth",
+  "name": "obsidian-depth",
+  "title": "暗黑纵深",
+  "version": "2.2.0",
+  "kind": "style-spec",
+  "status": "verified",
+  "isDefault": false,
+  "category": "workflow-demo",
+  "gallery": {
+    "group": "发布会与视觉",
+    "name": "暗黑纵深",
+    "nameEn": "Obsidian Depth",
+    "phrase": "近的让开，后面那层才露出来",
+    "aliases": []
+  },
+  "preview": "preview.jpg",
+  "tags": [
+    "暗黑纵深",
+    "窗中窗",
+    "真透视",
+    "一路往里走",
+    "前后视差"
+  ],
+  "source": {
+    "kind": "authored",
+    "author": "Oil Video Studio"
+  },
+  "scope": [
+    "authoredGraphics",
+    "editorialCamera",
+    "addedAudio"
+  ],
+  "summary": "黑里只亮一处，中间隔着好几层。近的挡住远的，镜头一动近的先让开，后面那层才露出来。空间从题目里长出来：隔着人、隔着窗、一排远去、一样东西拆成几层，走廊只是其中一种。",
+  "palette": {
+    "canvas": {
+      "value": "#07090B",
+      "strength": "confirmed",
+      "when": "dark-room"
+    },
+    "surface": {
+      "value": "#171D23",
+      "strength": "confirmed",
+      "when": "dark-room-floor"
+    },
+    "canvasLight": {
+      "value": "#FFFFFF",
+      "strength": "confirmed",
+      "when": "light-room"
+    },
+    "ink": {
+      "value": "#F7F9FA",
+      "strength": "confirmed",
+      "when": "dark-room"
+    },
+    "inkOnLight": {
+      "value": "#0B0E11",
+      "strength": "confirmed",
+      "when": "light-room"
+    },
+    "accent": {
+      "value": "#FACC15",
+      "strength": "confirmed",
+      "when": "key-word-or-window"
+    }
+  },
+  "typography": {
+    "display": {
+      "value": "\"PingFang SC\", \"SF Pro Display\", sans-serif",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "titleWeight": {
+      "value": 800,
+      "strength": "confirmed",
+      "when": "always"
+    }
+  },
+  "surface": {
+    "canvasTexture": {
+      "value": "corridor-seams-in-perspective",
+      "strength": "confirmed",
+      "when": "always"
+    }
+  },
+  "spatial": {
+    "stagingModel": {
+      "value": "nested-rooms-in-one-corridor",
+      "strength": "confirmed",
+      "when": "always"
+    }
+  },
+  "cursor": {
+    "style": {
+      "value": "none-by-default",
+      "strength": "suggested",
+      "when": "always"
+    }
+  },
+  "motion": {
+    "primaryTransition": {
+      "value": "dive",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "shotLengthSecRange": {
+      "value": [
+        2,
+        4
+      ],
+      "strength": "suggested",
+      "when": "always"
+    },
+    "handoffs": {
+      "value": {
+        "ground": "page",
+        "fit": {
+          "pullback": "direct",
+          "flyby": "direct",
+          "dial": "avoid",
+          "sling": "avoid",
+          "slice": "avoid",
+          "slam": "avoid",
+          "yank": "avoid",
+          "implode": "avoid"
+        }
+      },
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "forbiddenTransitions": {
+      "value": [
+        "irisReveal",
+        "focalRelay"
+      ],
+      "strength": "confirmed",
+      "when": "always"
+    }
+  },
+  "audio": {
+    "defaultMode": {
+      "value": "foley-only",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "allowNoMusic": {
+      "value": true,
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "surfaceClass": {
+      "value": "soft-ui",
+      "strength": "confirmed",
+      "when": "foley"
+    },
+    "duckDb": {
+      "value": -9,
+      "strength": "confirmed",
+      "when": "voiceover"
+    },
+    "groupTone": {
+      "value": "glass",
+      "strength": "suggested",
+      "when": "always"
+    },
+    "foleyPalette": {
+      "value": [
+        "silk-shift",
+        "bass-impact"
+      ],
+      "strength": "confirmed",
+      "when": "foley"
+    }
+  },
+  "components": [
+    "照片里本来就有的前中后，把人剪出来，字站到他身后",
+    "近处又大又虚，远处小而清楚",
+    "对焦从近拉到远，不切也换了话题",
+    "S.space：给每样东西一个远近，视差和虚实自己对",
+    "现成的走廊：穿窗、一路经过、退回门口，可用可不用"
+  ],
+  "antiPatterns": [
+    "每条片都是同一条走廊、同一扇窗",
+    "平面图加阴影冒充远近",
+    "高级的空间里放简笔图标",
+    "黑里蒙灰，暖光染墙",
+    "不切黑、不叠化",
+    "走到最里面没有新发现"
+  ],
+  "unknowns": [
+    "加入真人口播时，按画幅复核人像、字幕与产品窗的遮挡关系"
+  ],
+  "ideation": {
+    "intent": "黑的地方真黑，亮的只有一处，中间隔着好几层。近的挡住远的，远的勾着人往里看。镜头一动，近的飞快让开，后面那一层才露出来，像电影里慢慢推进去的那一下。",
+    "audience": "先问什么挡着什么，再决定镜头站在哪里。让最里面那一点先亮着，走近才看懂。照片、真实界面和大字撑画面，每件事换一种空间，对焦也能换话题。",
+    "avoid": "避免每次都走同一条走廊，避免简笔图标，避免蒙灰，避免走到底没有新发现。"
+  },
+  "previewSha256": "a9ea58c3444456b97f9ab4e104673f63154983918c59d9aa420e602c7b7cbfee"
+}

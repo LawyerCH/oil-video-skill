@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { absolute, inspect } from "./_internal/local-path.mjs";
+import { classify } from "./_internal/policy.mjs";
+import { resolveStyle } from "./_internal/style-paths.mjs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
+
+process.env.OIL_KIT_ROOT=import.meta.dirname;
+const routes=new Map(["style-spec","audio-kit","preview","assets","dom-render","dom-check","audit","build-explorer","build-review","capture-asset","media-prep","analyze-ref","style-pack","cmp","stock","timing-from-srt","look"].map(name=>[name,name]));
+routes.set("export","deliver");routes.set("style","style-spec");routes.set("audio","audio-kit");routes.set("render","dom-render");routes.set("try","look");
+// Sound follows the page itself and needs no style.
+if(process.argv[2]==="cues")process.argv.splice(2,1,"style","cues");
+const sub=routes.get(process.argv[2]);
+// Every command accepts --style as a name or a path. Resolve it once, here.
+try{
+  process.argv.forEach((a,i)=>{
+    if(i<3)return;
+    if(a.startsWith("--style=")&&a.length>8)process.argv[i]="--style="+resolveStyle(a.slice(8));
+    else if(process.argv[i-1]==="--style"&&a&&!a.startsWith("-"))process.argv[i]=resolveStyle(a);
+  });
+}catch(e){console.log(JSON.stringify({ok:false,stage:"style",error:e.message}));process.exit(1)}
+if(sub==="style-pack"&&["-h","--help"].includes(process.argv[3])){
+  console.log("node kit/oil.mjs style init | validate | validate-all | learn-video (see style --help)");process.exit(0);
+}
+if(sub){
+  const child=spawnSync(process.execPath,[join(import.meta.dirname,"_internal",sub+".mjs"),...process.argv.slice(3)],{stdio:"inherit"});
+  if(child.error)console.error(child.error.message);
+  process.exit(child.status??1);
+}
+const usage = [
+  "试一段    node kit/oil.mjs try <PROJ> --range 2..5",
+  "          渲出能播放的小样，列出动得不对的时刻。不写 --range 就是带声音的整条粗片",
+  "排声音    node kit/oil.mjs cues <PROJ>",
+  "          照页面里的节奏谱写好 cues.json，印出全片节奏的样子",
+  "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--vo <WAV> | --premix <audio>]",
+  "          成片、审片页和署名。再出一次时，上一版自动收进 versions/",
+  "",
+  "画幅 16:9 / 9:16 / 3:4 / 4:3 / 4:5 / 1:1，默认 16:9。原声路径相对当前工作目录。",
+  "风格、素材、声音和逐项检查等其余命令见 references/troubleshooting.md。"
+].join("\n");
+const hints = {
+  arguments:"核对命令、项目目录及画幅，运行 node kit/oil.mjs --help。",
+  assets:"核对 assets.manifest.json 的本地文件、摘要和授权状态，修正后重新核验。",
+  version:"上一版没能收进 versions/，核对目录权限。",
+  style:"核对 --style 目录及其中的 style.tokens.json，检查风格包校验结果。",
+  lint:"根据静态检查提示修改 index.html 或脚本。",
+  smoke:"检查入口脚本、window.DURATION 与 renderAt(t)，确认 Chrome 可用。",
+  "dom-check":"按时间码核对文字、裁切和操作位置，查看 out/dom-audit.json。",
+  audio:"核对 cues.json 的时刻、音源和 --vo 文件，确认 ffmpeg 可读。",
+  "audio-mux":"核对混音时长、输出帧数与 ffmpeg 的封装日志。",
+  "vo-mux":"核对原声长度、采样率及视频帧数。",
+  audit:"按 out/qa-summary.md 和 out/audit.json 的问题码逐镜复查。",
+  "draft-audit":"核对 out/draft-audit.json 的警告与时间码，修正后重跑草检。",
+  credits:"保留导出文件，核对素材清单与 out/audio-used.json，修复后用 node kit/oil.mjs assets credits 补署名。"
+};
+let stage = "arguments", command, root, completed = false, undo;
+const args = process.argv.slice(2);
+const retry = ["node","kit/oil.mjs",...args];
+
+function run(script, argv) {
+  const r = spawnSync(process.execPath,[join(import.meta.dirname,"_internal",script),...argv],
+    {encoding:"utf8",maxBuffer:32*1024*1024});
+  if (r.error) throw r.error;
+  let data;
+  try { data = JSON.parse(r.stdout.trim() || r.stderr.trim()); }
+  catch { throw Error((r.stderr || r.stdout || r.signal || "无 JSON 回执").slice(0,1500)); }
+  if (r.status!==0 || !data.ok) {
+    stage = data.stage || stage;
+    const issue = data.issue;
+    const problem = issue ? [issue.code??issue.rule,issue.file,issue.selector,issue.detail,
+      Number.isFinite(issue.t)?issue.t+"s":null,issue.fix].filter(Boolean).join(" · ") : data.error;
+    const issues = [problem,...(data.errors??[]),...(data.warnings??[]),...(data.unverified??[])]
+      .filter(Boolean).map(x=>typeof x==="string"?x:JSON.stringify(x));
+    throw Object.assign(Error(issues.join(" · ") || "子命令失败"),{detail:data});
+  }
+  return data;
+}
+
+function main() {
+  const {values, positionals} = parseArgs({args,allowPositionals:true,options:{
+    help:{type:"boolean",short:"h"},...Object.fromEntries(["ratio","vo","premix","style"]
+      .map(name=>[name,{type:"string",multiple:true}]))
+  }});
+  if (values.help || !positionals.length) return console.log(usage);
+  const [action,dir] = positionals;
+  command = action;
+  if (command==="check") throw Error("没有这一步了。分镜不用送审，直接 node kit/oil.mjs try <PROJ> 试关键的几秒");
+  if (!["draft","deliver"].includes(command) || !dir || positionals.length!==2) throw Error(usage);
+  for (const [name,v] of Object.entries(values)) if (v.length!==1 || !v[0].trim()) throw Error("参数无效或重复 --"+name);
+  const ratio = values.ratio?.[0]??"16:9";
+  if (!["16:9","9:16","3:4","4:3","4:5","1:1"].includes(ratio)) throw Error("不支持的 --ratio "+ratio);
+  root = absolute(dir);
+  if (!inspect(root)?.isDirectory()) throw Error("项目目录不存在");
+  const argv = [root,"--ratio",ratio];
+  if (command==="draft") argv.push("--draft-check");
+  // The page already says which style it uses.
+  if (!values.style) {
+    const id = existsSync(join(root,"oil-style.js")) && /\(window\.OilKit,\{"id":"([a-z0-9-]+)"/.exec(readFileSync(join(root,"oil-style.js"),"utf8"))?.[1];
+    if (id) try { values.style=[resolveStyle(id)] } catch { /* a style that is no longer installed cannot be compared */ }
+  }
+  if (values.style) {
+    stage = "style";
+    const style = absolute(values.style[0]);
+    if (!inspect(join(style,"style.tokens.json"))?.isFile()) throw Error("缺少 style.tokens.json");
+    argv.push("--style",style);
+  }
+  if (values.vo) {
+    stage = "audio";
+    const vo = absolute(values.vo[0]);
+    if (!inspect(vo)?.isFile()) throw Error("找不到原声文件");
+    argv.push("--vo",vo);
+  }
+  if(values.premix)argv.push("--premix",absolute(values.premix[0]));
+  // The last delivery is kept. It moves aside for the new one and comes back if that fails.
+  stage = "version";
+  if (command==="deliver") {
+    const old = ["out/final.mp4","review.html","CREDITS.md"].filter(p=>inspect(join(root,p)));
+    if (old.length) {
+      let n = 1; while (existsSync(join(root,"versions","v"+n))) n++;
+      const shelf = join(root,"versions","v"+n);
+      mkdirSync(shelf,{recursive:true});
+      const moved = old.map(p=>[join(root,p),join(shelf,p.replace("out/",""))]);
+      for (const [from,to] of moved) renameSync(from,to);
+      undo = () => { for (const [from,to] of moved) if (!existsSync(from)) renameSync(to,from); try { rmdirSync(shelf) } catch { /* something new was kept there */ } };
+    }
+  }
+  stage = "export";
+  const result = run("deliver.mjs",argv);
+  completed = true;
+  result.outputs.qa = join(root,"out/qa-summary.md");
+  if (command==="deliver") {
+    stage = "credits";
+    const receipt = run("assets.mjs",["credits",root]);
+    result.outputs.credits = join(root,receipt.out);
+  }
+  const {mode,look,audioStatus,outputs,advisories,warnings,auditExemptions} = result;
+  console.log(JSON.stringify({ok:result.ok,incomplete:result.incomplete,mode,look,audioStatus,exportId:result.exportId,sha256:result.sha256,assets:result.assets,assetCoverage:result.assetCoverage,plan:result.plan,outputs,
+    auditExemptions,blocking:result.blocking,advisory:result.advisory,advisories,warnings},null,2));
+}
+
+try { main(); }
+catch (e) {
+  if (!completed) undo?.();
+  const d = e.detail??{};
+  const skip = completed ? "署名未完成"
+    : ["arguments","assets","version","lint","smoke","dom-check","audio","style"].includes(stage)
+    ? "未导出视频，未执行成片审计" : ["audit","draft-audit"].includes(stage)
+    ? "没有出片，改好再跑一次" : "未完成全部检查";
+  const hint = hints[stage] || "检查该阶段日志和首个报错时刻，修好再跑一次。";
+  const error = e.message.slice(0,1200);
+  const code = d.issue?.code ?? d.issue?.rule ?? d.warnings?.[0]?.split(":")[0] ?? e.code ?? stage;
+  const qa = root && d.mode ? join(root,"out/qa-summary.md") : undefined;
+  const pending = skip+(command==="deliver"&&!completed?"，未生成署名":"");
+  console.error("["+stage+"] "+error+"\n"+hint+" "+pending+"。");
+  const status=d.blocking?.length||d.incomplete?.length?d:classify({issues:[{
+    code:/arguments|assets|audio|style|version/.test(stage)?"missing-input":"incomplete-audit",
+    detail:error,fix:hint}],incomplete:[stage]});
+  console.log(JSON.stringify({...d,...status,stage,code,error,hint,qa,pending,retry:completed?
+    ["node","kit/oil.mjs","assets","credits",root]:retry}));
+  process.exitCode = 1;
+}

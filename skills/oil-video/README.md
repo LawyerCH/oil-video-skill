@@ -1,0 +1,47 @@
+# Oil Video
+
+做视频时的工具箱。画面和做法由你自己定，做完用它看片、听声音、查错，任何 mp4 都能查。
+
+想用网页做动画时，也可以用自带的引擎，它提供确定性 60fps 渲染、画布运镜与分轨混音。光标可连续穿过路点，画面和拟音可共用接触时刻。接连出现的几样东西声明为一组，音效会跟着配乐的调走，最后落稳。
+
+不选风格就能用。也可以装上或自建风格，或从获授权的参考视频提取节奏、色板与镜头证据。
+
+## 交付与兼容入口
+
+在任意目录调用安装包的 `kit/oil.mjs`。旧 `style-spec.mjs`、`audio-kit.mjs`、`dom-render.mjs` 分别迁移到 `node kit/oil.mjs style`、`audio`、`render`，其余常用脚本去掉扩展名作为子命令。浏览器引用 `/__kit__/oil-runtime.js`。运行环境仍需 Chrome、FFmpeg 和 ffprobe。
+
+`blocking` 和必需核验缺失决定退出码。静态讲解、停顿、节奏与风格建议见 `advisory`，无需改动即可导出。草稿显式标识，24 fps 可正式交付。如何登记留白、核验主体变化和处理旧报告见[排障](references/troubleshooting.md)。
+
+口播模式不自动抬高弱拟音，短音效上限 −24 dBFS，可不配拟音。
+
+草片与正式版以画面时长为准，`--vo` 要求非静音口播。包络无法定位时按 `voice-unverified` 回听。再次交付时，上一版自动收进 `versions/`。外部预混单独传 `--premix`。发行许可见 [MIT 正文](LICENSE) 与[第三方清单](kit/THIRD_PARTY_LICENSES.md)。
+
+## 安装
+
+整个包是一个目录，原样放进宿主的 Skill 目录即可，不用拆开。带风格的版本把它们放在 `styles/`，用浏览器打开里面的 `catalog.html` 可以看图挑选。
+
+更新时整包替换。自建风格放在 `~/.oil-video/styles/`，不在包内，更新不会碰到。
+
+## 兼容性与依赖
+
+- **运行环境**：Node.js 22+、本机 Chrome / Chromium、`ffmpeg`、`ffprobe`、Ruby 标准库 YAML（用于拓展包 `SKILL.md` frontmatter 校验）。
+- 已在 macOS 验证本地渲染和 Chrome 回归。Linux 与 Windows 待实机验证。
+- **内置免联网资产**：21 条 CC0 1.0 真实物理 Foley 实录、6 首实听精选 CC0 商业乐曲；网页抓拍与免 Key 开源素材检索（Wikimedia / NASA / Archive / Freesound CC0）按需联网。
+
+## 配置
+
+- `--style` 写风格名或目录，查找顺序见[风格协议](references/style-spec.md)。
+- **可选外部素材密钥**：若需接入 Pexels / Pixabay 高清图库与视频库，设置环境变量 `PEXELS_API_KEY` 或 `PIXABAY_API_KEY`；不配置亦可免 Key 使用内置实录、曲库、高清网页抓拍与开源公版通道。
+
+## 使用
+
+从 [SKILL.md](SKILL.md) 开始。检查成片用 `look`。用自带引擎做动画时，`try` 试一段或出粗片，`cues` 排声音，`deliver` 出成片。
+
+每个画幅各用一个项目目录。专项调试见[底层命令](references/troubleshooting.md)。风格包与参考片学习见[风格协议](references/style-spec.md)和[学习流程](references/replication.md)。
+
+开发回归只在源码仓库根运行 `node tests/run-all.mjs`。单独核对某个安装目录时运行 `node tests/test-kit.mjs`，并将 `OIL_VIDEO_SKILL_DIR` 设为待测安装目录。发行包不包含测试脚本或开发夹具。
+
+## 适用边界与数据权限
+
+- **适用范围**：产品发布片、口播补充镜头、原理科普、外部视频无源码学习复刻与跨题材风格复用；不用于静态图文海报、传统 PPT 演示稿或普通网页业务开发。
+- **本地读写与隐私边界**：全部项目渲染、素材缓存、审片页与日志仅写入用户指定的独立项目目录 `<PROJ>`，不修改原始参考视频、原声素材或无关代码仓库；`layer: "product"` 真实产品截图与录屏保持原貌不被风格包篡改；公开发布前请核对生成的 `CREDITS.md` 及外部实拍素材授权范围。

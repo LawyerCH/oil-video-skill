@@ -1,0 +1,701 @@
+#!/usr/bin/env node
+import {configure,ready,cadence} from "./render-context.mjs";
+import {transaction} from "./transaction.mjs";
+import {dependency} from "./static.mjs";
+import {inputSignature} from "./integrity.mjs";
+import {randomUUID} from "node:crypto";
+import assets from "./local-assets.cjs";
+import {serveAsset} from "./static.mjs";
+// Oil Video 2.6 — Deterministic HTML/CSS/SVG/Canvas/WebGL Renderer
+// Supports:
+//   --still <t> | --sheet | --export | --draft | --serve | --help
+//   [--workers <n>] [--range a..b --slow 4] [--audio mix.wav] [--ratio 16:9|9:16|3:4|4:3|4:5|1:1]
+//   [--width W --height H --fps 60 --crf 17] [--entry index.html] [--out path] [--profile] [--png-pipe] [--port 4173]
+import manifestKit from "./manifest.cjs";
+import { launchMutedChrome } from "./chrome-muted.mjs";
+import { createServer } from "node:http";
+import { readFile, writeFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { resolve, dirname, extname, join, sep } from "node:path";
+import { spawn, execFileSync } from "node:child_process";
+import { parseArgs } from "node:util";
+import { cpus, tmpdir } from "node:os";
+
+const RATIOS = {
+  "16:9": [1920, 1080],
+  "9:16": [1080, 1920],
+  "3:4": [1080, 1440],
+  "4:3": [1440, 1080],
+  "4:5": [1080, 1350],
+  "1:1": [1080, 1080],
+};
+
+const { values: opts, positionals: [dir] } = parseArgs({
+  allowPositionals: true,
+  options: {
+    help: { type: "boolean", short: "h" },
+    inspect:{type:"string"},
+    smoke:{type:"boolean"},
+    still: { type: "string" },
+    sheet: { type: "boolean" },
+    export: { type: "boolean" },
+    draft: { type: "boolean" },
+    serve: { type: "boolean" },
+    port: { type: "string", default: "4173" },
+    workers: { type: "string" },
+    "range-frames":{type:"string"}, "global-frame-offset":{type:"string"},
+    range: { type: "string" },
+    slow: { type: "string", default: "1" },
+    audio: { type: "string" },
+    ratio: { type: "string" },
+    width: { type: "string" },
+    height: { type: "string" },
+    fps: { type: "string" },
+    crf: { type: "string" },
+    entry: { type: "string", default: "index.html" },
+    out: { type: "string" },
+    profile: { type: "boolean" },
+    dsf: { type: "string" },
+    "jpeg-pipe": { type: "boolean" },
+    "png-pipe": { type: "boolean" },
+  },
+});
+
+if (opts.help) {
+  console.log(
+    "Usage: node kit/oil.mjs render <dir> (--still <sec> | --sheet | --export | --draft | --serve) [options]\n\n" +
+    "Options:\n" +
+    "  --still <sec>      Render single frame at timestamp\n" +
+    "  --sheet            Render 4x4 contact sheet grid.jpg\n" +
+    "  --export           Export full-resolution MP4 (default 60fps)\n" +
+    "  --draft            Export fast 0.5x/15fps draft MP4\n" +
+    "  --serve            Start local interactive timeline preview server\n" +
+    "  --ratio <r>        16:9 | 9:16 | 3:4 | 4:3 | 4:5 | 1:1\n" +
+    "  --width/--height   Custom even pixel dimensions\n" +
+    "  --fps <n>          Frame rate, e.g. 30000/1001 (default: 60 export, 15 draft)\n" +
+    "  --crf <n>          libx264 CRF quality (default: 17 export, 24 draft; use 20 for grainy canvas)\n" +
+    "  --workers <n>      Parallel browser workers (1..8)\n" +
+    "  --inspect <json>   Internal preview request (see node kit/oil.mjs preview --help)\n" +
+    "  --smoke           Probe scene boundaries and runtime errors without encoding\n" +
+    "  --range-frames start:end   Export [start,end) frames, --global-frame-offset n adds to globalFrame\n" +
+    "  --range <a..b>     Partial export range in seconds\n" +
+    "  --slow <factor>    Slow-motion multiplier (e.g. 4)\n" +
+    "  --audio <path>     Audio track to mux (WAV/AAC)\n" +
+    "  --entry <file>     Entry HTML (default: index.html)\n" +
+    "  --out <path>       Output file path\n" +
+    "  --dsf <1|2>        Chromium scale (default 1 export, 0.5 draft), preserves output size\n" +
+    "  --jpeg-pipe        Faster JPEG frames, pale tints may shift by 2/255\n" +
+    "  --png-pipe         Lossless PNG frames (export default)\n" +
+    "  --profile          Include slowest frame timings in output JSON\n" +
+    "  --port <n>         Preview server port (default: 4173)\n" +
+    "  -h, --help         Show this help",
+  );
+  process.exit(0);
+}
+
+if (opts.dsf !== undefined && !["1", "2"].includes(opts.dsf)) throw Error("Expected --dsf 1 or 2");
+if (opts["jpeg-pipe"] && opts["png-pipe"]) throw Error("Choose one frame pipe");
+if (!dir || (!opts.inspect && !opts.smoke && opts.still == null && !opts.sheet && !opts.export && !opts.draft && !opts.serve)) {
+  console.error("Usage: node kit/oil.mjs render <dir> (--still <sec> | --sheet | --export | --draft | --serve) [--ratio 16:9|9:16|3:4|4:3|4:5|1:1] [--crf 17] [--workers 4] [--range a..b --slow 4] [--audio mix.wav] [--entry index.html] [--out path]");
+  process.exit(1);
+}
+
+if (opts.ratio && !RATIOS[opts.ratio]) {
+  console.error(`Unknown --ratio "${opts.ratio}". Expected one of: ${Object.keys(RATIOS).join(", ")}`);
+  process.exit(1);
+}
+const [defW, defH] = opts.ratio ? RATIOS[opts.ratio] : [1920, 1080];
+const W = Number(opts.width || defW);
+const H = Number(opts.height || defH);
+const isDraft = !!opts.draft;
+if(![W,H].every(n=>Number.isSafeInteger(n)&&n>0))throw Error("Invalid dimensions");
+const rate=opts.fps??(isDraft?"15":"60");
+const {fpsNum,fpsDen,fps:FPS}=cadence(rate);
+const offset=Number(opts["global-frame-offset"]??0),range=opts["range-frames"];
+if(!Number.isSafeInteger(offset)||offset<0)throw Error("Invalid global frame offset");
+if(range!=null&&(opts.range||!/^\d+:\d+$/.test(range)||Number(opts.slow)!==1))throw Error("Invalid --range-frames");
+const [first,last]=range?range.split(":").map(Number):[0,null];
+function meta(t,duration,i){
+  const total=Math.max(1,Math.round(duration*FPS));
+  const index=i??Math.round(t*FPS)-(range?first:0);
+  return {globalFrame:offset+(i==null?Math.round(t*FPS):Math.round((opts.range?Number(opts.range.split("..")[0])*FPS:first))+i),
+    frameIndex:index,totalFrames:range?last-first:total,fps:FPS,fpsNum,fpsDen,width:W,height:H,duration};
+}
+const CRF = opts.crf != null ? Number(opts.crf) : (isDraft ? 24 : 17);
+const SLOW = Number(opts.slow);
+if (!Number.isFinite(FPS) || FPS <= 0 || !Number.isFinite(SLOW) || SLOW <= 0) {
+  console.error("Invalid --fps or --slow value (must be > 0)");
+  process.exit(1);
+}
+if (!Number.isFinite(CRF) || CRF < 0 || CRF > 51) {
+  console.error(`Invalid --crf "${opts.crf}" (must be between 0 and 51)`);
+  process.exit(1);
+}
+const root = assets.local(dir,".","dir");
+const inputs=new Set();
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+  ".wav": "audio/wav",
+  ".mp4": "video/mp4",
+};
+
+async function buildPreviewHtml(entry, w, h, fps) {
+  const [css,logo]=await Promise.all(["engineering.css","brand.png"].map((name,i)=>
+    readFile(new URL("../templates/"+name,import.meta.url),i?"base64":"utf8")));
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oil Video · 实时预览</title>
+<style>
+  ${css}
+  .rails{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column}
+  header,.bar,.scrub{display:flex;align-items:center;gap:12px;padding:16px var(--gutter);flex-wrap:wrap}
+  header{padding-block:22px;gap:18px}
+  header strong{border-left:var(--rule);padding-left:18px;font-size:16px;font-weight:550}
+  .readout{font:13px/1.5 var(--mono);color:var(--muted);margin-left:auto}
+  .stage-wrap{min-height:90px;flex:1;display:grid;place-items:center;padding:16px;overflow:hidden;background:var(--stage)}
+  .frame-box{position:relative;overflow:hidden;background:white;outline:1px solid var(--line)}
+  iframe{border:0;display:block;transform-origin:0 0}
+  .scrub{padding-bottom:0}
+  .bar{gap:8px}
+  #reloadBtn{margin-left:auto}
+  input[type=range]{width:100%;margin:0}
+  @media(max-width:740px){header,.bar,.scrub{gap:6px 10px;padding:12px}.readout{margin-left:0;font-size:11px}.bar button{padding:5px 8px;font-size:12px}.scrub{padding-bottom:0}}
+</style>
+</head>
+<body class="rails">
+  <header class="junction">
+    <div class="brand"><img src="data:image/png;base64,${logo}" alt="">Oil Video</div>
+    <strong>实时预览</strong>
+    <span class="readout" id="readout">t=0.000s · f=0 · ${w}×${h}</span>
+  </header>
+  <div class="stage-wrap junction" id="wrap">
+    <div class="frame-box" id="box">
+      <iframe id="fr" src="/${encodeURIComponent(entry)}" width="${w}" height="${h}"></iframe>
+    </div>
+  </div>
+  <div class="scrub">
+    <input aria-label="时间线" id="slider" type="range" min="0" max="16" step="0.001" value="0" />
+  </div>
+  <div class="bar">
+    <button id="playBtn" class="primary" title="空格键播放或暂停">播放</button>
+    <button id="prevBtn" title="左方向键">← 1 帧</button>
+    <button id="nextBtn" title="右方向键">1 帧 →</button>
+    <button class="spd" data-s="0.25">0.25×</button>
+    <button class="spd" data-s="0.5">0.5×</button>
+    <button class="spd on" data-s="1">1×</button>
+    <button id="reloadBtn">刷新 R</button>
+  </div>
+<script>
+  const W=${w}, H=${h}, FPS=${fps};
+  const fr=document.getElementById("fr"), box=document.getElementById("box"), wrap=document.getElementById("wrap");
+  const slider=document.getElementById("slider"), readout=document.getElementById("readout"), playBtn=document.getElementById("playBtn");
+  let dur=16, curT=0, playing=false, speed=1, lastTs=0;
+  function fit(){
+    const r=wrap.getBoundingClientRect();
+    const s=Math.min((r.width-32)/W, (r.height-32)/H, 1);
+    box.style.width=Math.round(W*s)+"px"; box.style.height=Math.round(H*s)+"px";
+    fr.style.transform="scale("+s+")";
+  }
+  window.addEventListener("resize", fit); fit();
+  function seek(t){
+    curT=Math.max(0, Math.min(dur, t));
+    slider.value=curT.toFixed(4);
+    const f=Math.round(curT*FPS);
+    readout.textContent="t="+curT.toFixed(3)+"s · f="+f+" / "+Math.round(dur*FPS)+" · "+W+"×"+H;
+    const cw=fr.contentWindow;
+    if(cw && typeof cw.renderAt==="function"){ cw.__OIL_T__=curT; cw.renderAt(curT,{globalFrame:f+${offset},frameIndex:f,totalFrames:Math.round(dur*FPS),fps:FPS,fpsNum:${fpsNum},fpsDen:${fpsDen},width:W,height:H,duration:dur}); }
+  }
+  fr.addEventListener("load", async ()=>{
+    const cw=fr.contentWindow;
+    if(cw.document && cw.document.fonts) await cw.document.fonts.ready;
+    if(typeof cw.__OIL_READY__==="function") await cw.__OIL_READY__();
+    dur=Number(cw.DURATION||16);
+    slider.max=String(dur);
+    seek(curT);
+  });
+  function tick(ts){
+    if(playing){
+      if(!lastTs) lastTs=ts;
+      const dt=(ts-lastTs)/1000; lastTs=ts;
+      let nt=curT+dt*speed;
+      if(nt>=dur) nt=0;
+      seek(nt);
+    } else lastTs=0;
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  playBtn.onclick=()=>{ playing=!playing; playBtn.textContent=playing?"暂停":"播放"; playBtn.classList.toggle("on", playing); };
+  function step(t){ playing=false; playBtn.textContent="播放"; playBtn.classList.remove("on"); seek(t); }
+  slider.oninput=()=>step(Number(slider.value));
+  document.querySelectorAll(".spd").forEach(b=>b.onclick=()=>{ speed=Number(b.dataset.s); document.querySelectorAll(".spd").forEach(x=>x.classList.toggle("on",x===b)); });
+  document.getElementById("prevBtn").onclick=()=>{ step(curT-1/FPS); };
+  document.getElementById("nextBtn").onclick=()=>{ step(curT+1/FPS); };
+  document.getElementById("reloadBtn").onclick=()=>fr.contentWindow.location.reload();
+  window.addEventListener("keydown", e=>{
+    if(e.code==="Space"){ e.preventDefault(); playBtn.click(); }
+    else if(e.code==="ArrowLeft"){ e.preventDefault(); step(curT-(e.shiftKey?10:1)/FPS); }
+    else if(e.code==="ArrowRight"){ e.preventDefault(); step(curT+(e.shiftKey?10:1)/FPS); }
+    else if(e.key==="r"||e.key==="R"){ fr.contentWindow.location.reload(); }
+  });
+</script>
+</body>
+</html>`;
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    if (pathname === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    if (pathname === "/__preview__") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.end(await buildPreviewHtml(opts.entry, W, H, FPS));
+      return;
+    }
+    serveAsset(req,res,{root,entry:opts.entry,pathname,MIME,inputs});
+    } catch {
+    res.writeHead(404);
+    res.end("not found");
+  }
+});
+
+if (opts.serve) {
+  const listenPort = Number(opts.port) || 4173;
+  await new Promise((r) => server.listen(listenPort, "127.0.0.1", r));
+  const actualPort = server.address().port;
+  console.log(JSON.stringify({
+    mode: "serve",
+    previewUrl: `http://127.0.0.1:${actualPort}/__preview__`,
+    rawUrl: `http://127.0.0.1:${actualPort}/${opts.entry}`,
+    width: W,
+    height: H,
+    fps: FPS,
+  }));
+  process.on("SIGINT", () => { server.close(); process.exit(0); });
+  process.on("SIGTERM", () => { server.close(); process.exit(0); });
+  await new Promise(() => {});
+}
+
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const port = server.address().port;
+const pageUrl = `http://127.0.0.1:${port}/${opts.entry}`;
+
+const errors = [];
+const t0 = performance.now();
+
+async function openPreparedBrowser({ dsf = 1, probeWebgl = false } = {}) {
+  const b = await launchMutedChrome(errors,{mediaChecks:true});
+  try {
+    await configure(b,W,H,dsf,FPS*SLOW);
+    await b.call("Page.navigate", { url: pageUrl });
+    for (let i = 0; i < 200; i++) {
+      const ready = await b.evaluate("document.readyState === 'complete'").catch(() => false);
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 35));
+    }
+    await b.evaluate(ready);
+    const duration = Number(await b.evaluate("Number(window.DURATION ?? 16)"));
+    if(!Number.isFinite(duration)||duration<=0)throw Error("Invalid project duration");
+    const hasRenderAt = await b.evaluate("typeof window.renderAt === 'function'");
+    if (!hasRenderAt) {
+      // The page usually stopped earlier. Say where, not just what is missing.
+      const first=errors[0]&&String(errors[0]);
+      throw new Error("Page must define window.renderAt(t)"+(first?"。页面脚本在这之前就停了："+first+(/already been declared/.test(first)?"\n同一个名字声明了两次，或者用了浏览器自己的名字（top、name、status、parent、self…），换个名字":""):""));
+    }
+
+    let webglRenderer = null;
+    if (probeWebgl) {
+      webglRenderer = await b.evaluate(`(() => {
+        try {
+          if (!document.querySelector('canvas')) return null;
+          const c = document.createElement('canvas');
+          const gl = c.getContext('webgl2') || c.getContext('webgl');
+          if (!gl) return null;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return name;
+        } catch { return null; }
+      })()`).catch(() => null);
+    }
+
+    async function snapAt(t, format = "jpeg", quality = 96, index) {
+      await b.evaluate(`(async () => {
+        await window.__oilFrame(${t},${JSON.stringify(meta(t,duration,index))});
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      if(format==="measure") return;
+      const { data } = await b.call("Page.captureScreenshot", {
+        format,
+        // Lossless either way. Speed mode only trades PNG size, and the pipe is local.
+        ...(format === "jpeg" ? { quality } : { optimizeForSpeed: true }),
+        fromSurface: true,
+      });
+      return Buffer.from(data, "base64");
+    }
+
+    return { browser: b, duration, webglRenderer, snapAt };
+  } catch (err) {
+    await b.close();
+    throw err;
+  }
+}
+
+async function renderRangeToFile({
+  prepared,
+  frameStart,
+  frameEnd,
+  startT,
+  endT,
+  usePngPipe,
+  outW,
+  outH,
+  audioPath,
+  audioStartT,
+  targetPath,
+  onProgress,
+  collectProfile,
+}) {
+  const ffArgs = [
+    "-y", "-v", "error",
+    "-f", "image2pipe", "-vcodec", usePngPipe ? "png" : "mjpeg", "-r", fpsNum+"/"+fpsDen, "-i", "pipe:0",
+  ];
+  if (audioPath) {
+    if (audioStartT > 0) ffArgs.push("-ss", audioStartT.toFixed(4));
+    ffArgs.push("-i", audioPath);
+  }
+  const vfScale = `scale=${outW}:${outH}:flags=lanczos+accurate_rnd+full_chroma_int:in_range=full:out_color_matrix=bt709:out_range=tv,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p`;
+  ffArgs.push(
+    "-vf", vfScale,
+    "-c:v", "libx264", "-preset", isDraft ? "ultrafast" : "medium", "-crf", String(CRF),
+    "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709",
+    "-pix_fmt", "yuv420p",
+    "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+    "-movflags", "+faststart",
+  );
+  if (audioPath) {
+    ffArgs.push("-af","aresample=48000,apad,atrim=end_sample="+Math.ceil((frameEnd-frameStart)*48000/FPS));
+    ffArgs.push("-c:a", "aac", "-b:a", isDraft ? "128k" : "160k", "-ar", "48000", "-ac", "2");
+  } else {
+    ffArgs.push("-an");
+  }
+  ffArgs.push(targetPath);
+
+  const ff = spawn("ffmpeg", ffArgs, { stdio: ["pipe", "inherit", "inherit"] });
+  let ffFailed = false;
+  ff.stdin.on("error", () => { ffFailed = true; });
+  const ffDone = new Promise((res, rej) => {
+    ff.once("error", (e) => { ffFailed = true; rej(e); });
+    ff.once("close", (code) => {
+      if (code === 0) res();
+      else { ffFailed = true; rej(new Error("ffmpeg exit " + code)); }
+    });
+  });
+
+  const frameTimes = [];
+  // Handle premature encoder exit even when a screenshot is in flight.
+  ffDone.catch(()=>{});
+  try {
+  for (let i = frameStart; i < frameEnd; i++) {
+    if (ffFailed) break;
+    const t = range?(first+i)*fpsDen/fpsNum:startT + i / (FPS * SLOW);
+    const ft0 = performance.now();
+    const buf = await prepared.snapAt(Math.min(endT - 0.0001, t), usePngPipe ? "png" : "jpeg", isDraft ? 82 : 96,i);
+    if (collectProfile) frameTimes.push({ t: Number(t.toFixed(3)), ms: Number((performance.now() - ft0).toFixed(1)) });
+    if (!ff.stdin.write(buf)) {
+      await new Promise((res) => {
+        const done = () => {
+          ff.stdin.off("drain", done);
+          ff.stdin.off("close", done);
+          ff.stdin.off("error", done);
+          res();
+        };
+        ff.stdin.once("drain", done);
+        ff.stdin.once("close", done);
+        ff.stdin.once("error", done);
+        ffDone.then(done, done);
+      });
+    }
+    if (onProgress) onProgress();
+  }
+  } catch(error) {
+    ff.stdin.destroy();
+    ff.kill();
+    await ffDone.catch(()=>{});
+    throw error;
+  }
+  ff.stdin.end();
+  await ffDone;
+  return frameTimes;
+}
+
+const tx=transaction();
+const openBrowsers = [];
+try {
+  const dsf=Number(opts.dsf??(isDraft?.5:1));
+  const primary = await openPreparedBrowser({ dsf, probeWebgl: !!(opts.export || isDraft) });
+  openBrowsers.push(primary.browser);
+  const { duration, webglRenderer, snapAt } = primary;
+  if(range&&(!(first<last)||last>Math.round(duration*FPS)||!Number.isSafeInteger(last+offset)))throw Error("Frame range outside timeline");
+  const webglWarning = webglRenderer && /swiftshader/i.test(webglRenderer)
+    ? `WebGL fell back to CPU SwiftShader (${webglRenderer}); 3D export may be slow`
+    : null;
+  if (webglWarning) console.error(`[dom-render warning] ${webglWarning}`);
+
+  if(opts.inspect){
+    const request=JSON.parse(opts.inspect);
+    const {inspect}=await import("./inspect.cjs");
+    const info=await manifestKit.manifest(root,openBrowsers,{duration,fps:FPS});
+    const result=await inspect({request,primary,info,W,H,FPS,root});
+    if(request.mode==="track")result.notes=await primary.browser.evaluate("window.__oilNotes||[]");
+    if(errors.length) throw Error(errors.join("\n"));
+    console.log(JSON.stringify(result));
+  } else if (opts.smoke) {
+    const [start,end]=range?[first/FPS,Math.min(duration,last/FPS)]:(opts.range??("0.."+duration)).split("..").map(Number);
+    if(!(start>=0 && start<end && end<=duration+1e-6)) throw Error("Invalid smoke range");
+    const extra=await primary.browser.evaluate(`(() => {
+      const FPS=${FPS},result=[...(window.__OIL_PROBES__||[])];
+      for(const el of document.querySelectorAll("[data-start][data-end]")){
+        const a=+el.dataset.start,b=+el.dataset.end;
+        result.push(a,(a+b)/2,b-1/FPS);
+      }
+      return result;
+    })()`);
+    const times=new Set([start,(start+end)/2,Math.max(start,end-1/FPS),...extra]);
+    for(let i=1;i<Math.min(24,Math.ceil(end-start));i++) times.add(start+i*(end-start)/Math.min(24,Math.ceil(end-start)));
+    const probes=[...new Set([...times].filter(t=>t>=start && t<end)
+      .map(t=>range?Math.min(last-1,Math.max(first,Math.round(t*FPS)))*fpsDen/fpsNum:t))].sort((a,b)=>a-b);
+    for(const t of probes){
+      try{
+        await primary.browser.evaluate(`(async()=>{await window.__oilFrame(${t},${JSON.stringify(meta(t,duration))});})()`);
+        if(errors.length) throw Error(errors[0]);
+      } catch(err){ throw Error("renderAt t="+t+" "+err.message); }
+    }
+    await primary.browser.flushNetwork();
+    if(errors.length)throw Error(errors.join("\n"));
+    const doc=await manifestKit.manifest(root,openBrowsers,{duration});
+    console.log(JSON.stringify({mode:"smoke",duration,probes,fpsNum,fpsDen,events:doc?.events??[]}));
+  } else if (opts.still != null) {
+    const sec = Number(opts.still);
+    const outPath = resolve(opts.out || join(root, `still-${sec.toFixed(2)}.png`));
+    await mkdir(dirname(outPath), { recursive: true });
+    const isPng = outPath.toLowerCase().endsWith(".png");
+    const buf = await snapAt(sec, isPng ? "png" : "jpeg", 96);
+    await writeFile(outPath, buf);
+    console.log(JSON.stringify({ mode: "still", t: sec, width: W, height: H, out: outPath, errors, ms: Math.round(performance.now() - t0) }));
+  } else if (opts.sheet) {
+    const outPath = resolve(opts.out || join(root, "grid.jpg"));
+    await mkdir(dirname(outPath), { recursive: true });
+    const tmp = await mkdtemp(join(dirname(outPath), ".oil-sheet-"));
+    try {
+      const count = 16;
+      for (let i = 0; i < count; i++) {
+        const t = (i / count) * duration + (duration / count) * 0.45;
+        const buf = await snapAt(Math.min(duration - 0.001, t), "jpeg", 94);
+        await writeFile(join(tmp, `f_${String(i).padStart(2, "0")}.jpg`), buf);
+      }
+      const tileW = W >= H ? 640 : 360;
+      const tileH = Math.max(2, Math.round((tileW * H) / W / 2) * 2);
+      execFileSync("ffmpeg", [
+        "-y", "-v", "error",
+        "-i", join(tmp, "f_%02d.jpg"),
+        "-vf", `scale=${tileW}:${tileH},tile=4x4:padding=4:margin=4:color=0x141418`,
+        "-q:v", "2",
+        outPath,
+      ]);
+      console.log(JSON.stringify({ mode: "sheet", duration, width: W, height: H, frames: count, out: outPath, errors, ms: Math.round(performance.now() - t0) }));
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  } else if (opts.export || isDraft) {
+    if (W % 2 !== 0 || H % 2 !== 0) {
+      throw new Error(`Export width (${W}) and height (${H}) must both be even numbers for yuv420p encoding`);
+    }
+    const destination = resolve(opts.out || join(root, isDraft ? "draft.mp4" : "final.mp4"));
+    if(!/\.mp4$/i.test(destination))throw Error("Expected an MP4 video destination");
+    assets.local(dirname(destination),".","mkdir");
+    const outPath=tx.temp(destination);
+    let startT = first/FPS, endT = range?last/FPS:duration;
+    if (opts.range) {
+      const parts = opts.range.split("..").map(Number);
+      if (parts.length !== 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1]) || parts[1] <= parts[0]) {
+        throw new Error(`Invalid --range "${opts.range}" (expected start..end with end > start)`);
+      }
+      startT = Math.max(0, parts[0]);
+      endT = Math.min(duration, parts[1]);
+      if (startT >= endT) {
+        throw new Error(`--range "${opts.range}" falls outside page duration (${duration}s)`);
+      }
+    }
+    const segDur = endT-startT;
+    const totalFrames = range?last-first:Math.max(1, Math.round(segDur * FPS * SLOW));
+    const usePngPipe = !opts["jpeg-pipe"] && !isDraft;
+    const outW = isDraft ? Math.max(2, Math.round(W / 4) * 2) : W;
+    const outH = isDraft ? Math.max(2, Math.round(H / 4) * 2) : H;
+    const audioAbs = opts.audio && SLOW === 1 ? resolve(opts.audio) : null;
+
+    const autoWorkers = totalFrames >= 120 ? Math.min(4, Math.max(1, Math.floor(cpus().length / 2))) : 1;
+    const reqWorkers = opts.workers != null ? Number(opts.workers) : autoWorkers;
+    const numWorkers = Math.max(1, Math.min(8, Number.isFinite(reqWorkers) ? Math.floor(reqWorkers) : 1, Math.floor(totalFrames / 30) || 1));
+
+    let doneFrames = 0;
+    const bumpProgress = () => {
+      doneFrames++;
+      if (doneFrames % 120 === 0 || doneFrames === totalFrames) {
+        process.stderr.write(`${doneFrames}/${totalFrames}\n`);
+      }
+    };
+
+    let allFrameTimes = [];
+    if (numWorkers === 1) {
+      allFrameTimes = await renderRangeToFile({
+        prepared: primary,
+        frameStart: 0,
+        frameEnd: totalFrames,
+        startT,
+        endT,
+        usePngPipe,
+        outW,
+        outH,
+        audioPath: audioAbs,
+        audioStartT: startT,
+        targetPath: outPath,
+        onProgress: bumpProgress,
+        collectProfile: !!opts.profile,
+      });
+    } else {
+      const segTmp = await mkdtemp(join(dirname(outPath), ".oil-shards-"));
+      try {
+        const extraPromises = [];
+        for (let k = 1; k < numWorkers; k++) {
+          extraPromises.push(openPreparedBrowser({ dsf, probeWebgl: false }));
+        }
+        const started=await Promise.allSettled(extraPromises);
+        const extras=started.filter(x=>x.status==="fulfilled").map(x=>x.value);
+        for(const e of extras)openBrowsers.push(e.browser);
+        const failed=started.find(x=>x.status==="rejected");
+        if(failed)throw failed.reason;
+        const workers = [primary, ...extras];
+        if(workers.some(w=>w.duration!==duration))throw Error("Inconsistent DURATION across browser workers");
+
+        const segPaths = [];
+        const tasks = workers.map((prep, k) => {
+          const fStart = Math.floor((k * totalFrames) / numWorkers);
+          const fEnd = Math.floor(((k + 1) * totalFrames) / numWorkers);
+          const segPath = join(segTmp, `seg_${String(k).padStart(2, "0")}.mp4`);
+          segPaths.push(segPath);
+          return renderRangeToFile({
+            prepared: prep,
+            frameStart: fStart,
+            frameEnd: fEnd,
+            startT,
+            endT,
+            usePngPipe,
+            outW,
+            outH,
+            audioPath: null,
+            audioStartT: 0,
+            targetPath: segPath,
+            onProgress: bumpProgress,
+            collectProfile: !!opts.profile,
+          });
+        });
+        const shards=await Promise.allSettled(tasks);
+        const broken=shards.find(x=>x.status==="rejected");
+        if(broken)throw broken.reason;
+        const results=shards.map(x=>x.value);
+        if (opts.profile) allFrameTimes = results.flat();
+
+        const listFile = join(segTmp, "concat.txt");
+        // Use integer frame boundaries. MP4 segment durations are rounded
+        // to milliseconds and would otherwise accumulate a PTS offset.
+        await writeFile(listFile,segPaths.map((p,k)=>{
+          const n=Math.floor((k+1)*totalFrames/numWorkers)-Math.floor(k*totalFrames/numWorkers);
+          return "file "+"'"+p.replaceAll("'","'\\''")+"'"+"\nduration "+(n*fpsDen/fpsNum).toFixed(9);
+        }).join("\n")+"\n");
+        const muxArgs = ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listFile];
+        if (audioAbs) {
+          if (startT > 0) muxArgs.push("-ss", startT.toFixed(4));
+          muxArgs.push("-i", audioAbs);
+        }
+        muxArgs.push("-c:v", "copy", "-movflags", "+faststart");
+        if (audioAbs) {
+          muxArgs.push("-af","aresample=48000,apad,atrim=end_sample="+Math.ceil(totalFrames*48000/FPS));
+          muxArgs.push("-c:a", "aac", "-b:a", isDraft ? "128k" : "160k", "-ar", "48000", "-ac", "2");
+        } else {
+          muxArgs.push("-an");
+        }
+        muxArgs.push(outPath);
+        execFileSync("ffmpeg", muxArgs);
+      } finally {
+        await rm(segTmp, { recursive: true, force: true });
+      }
+    }
+
+    await Promise.all(openBrowsers.map(browser=>browser.flushNetwork()));
+    if(errors.length)throw Error(errors.join("\n"));
+    const decoded=Number(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=nb_frames","-of","csv=p=0",outPath]));
+    if(decoded!==totalFrames)throw Error("Incomplete render "+decoded+"/"+totalFrames);
+    const dependencies=[...inputs].sort().map(name=>{
+      const sha256=assets.hash(dependency(root,name));
+      if(sha256!==inputs.digests.get(name))throw Error("Dependency changed during render: "+name);
+      return {name,sha256,media:inputs.media?.has(name)??false};
+    });
+    const signature=inputSignature(root,opts.entry,[...inputs]);
+    const manifest=await manifestKit.manifest(root,openBrowsers,{dependencies,signature,entry:opts.entry,dsf,stageWidth:W,stageHeight:H,start:startT,end:endT,slow:SLOW,fps:FPS,width:outW,height:outH,output:destination,exportId:randomUUID(),sha256:assets.hash(outPath),frames:totalFrames,fpsNum,fpsDen,globalFrameStart:offset+Math.round(startT*FPS)});
+    assets.local(root,"out","mkdir");
+    const sidecar=assets.local(root,"out/events.json","output"),sideTmp=tx.temp(sidecar);
+    manifestKit.save(sideTmp,manifest);
+    tx.publish(sideTmp,sidecar);
+    tx.publish(outPath,destination);
+    tx.commit();
+    const slowest = opts.profile
+      ? [...allFrameTimes].sort((a, b) => b.ms - a.ms).slice(0, 5)
+      : undefined;
+    console.log(JSON.stringify({
+      mode: isDraft ? "draft" : "export",
+      out: destination,entry:opts.entry,dependencies,signature,sha256:manifest.timeMap.sha256,stageWidth:W,stageHeight:H,
+      exportId: manifest?.timeMap.exportId,
+      width: outW,
+      height: outH,
+      viewport: `${W}x${H}`,
+      dsf,
+      workers: numWorkers,
+      fps: FPS,
+      crf: CRF,
+      slow: SLOW,
+      pipe: usePngPipe ? "png" : "jpeg",
+      frames: totalFrames,fpsNum,fpsDen,globalFrameStart:offset+Math.round(startT*FPS),
+      durationSec: Number((totalFrames / FPS).toFixed(3)),
+      hasAudio: !!audioAbs,
+      errors,
+      elapsedSec: Number(((performance.now() - t0) / 1000).toFixed(2)),
+      ...(webglRenderer ? { webglRenderer } : {}),
+      ...(webglWarning ? { webglWarning } : {}),
+      ...(slowest ? { slowestFrames: slowest } : {}),
+    }));
+  }
+  if(!opts.export&&!isDraft)await primary.browser.flushNetwork();
+  if (errors.length > 0) { process.exitCode = 1; if(opts.inspect)console.error([...new Set(errors)].join("\n")); }
+} finally {
+  tx.close();
+  await Promise.all(openBrowsers.map((b) => b.close().catch(() => {})));
+  server.close();
+}

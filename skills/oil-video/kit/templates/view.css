@@ -1,0 +1,147 @@
+body{width:min(94%,1480px);margin:auto;overflow-wrap:anywhere;border-inline:var(--rule);min-height:100vh}
+.catalog{max-width:1280px}
+header{position:sticky;top:0;background:var(--paper);z-index:3;padding:22px var(--gutter) 20px}
+.bar,.name,.actions,.solo,.tags,.badges,.palette,.cap,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#heading{gap:10px}
+.title{border-left:1px dashed var(--line);padding-left:20px;margin:0 auto 0 10px;min-width:0;flex:1 1 150px}
+h1{font-size:19px;line-height:1.4;font-weight:600}
+small,.badges span,.solo button,footer{font:12px/1.5 var(--mono);color:var(--muted)}
+.title small{display:block;font-size:11px;letter-spacing:.11em;text-transform:uppercase}
+.catalog #heading{flex-wrap:nowrap}
+.catalog header{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.catalog #controls{gap:4px}
+.catalog #controls button:not(.motion){border-color:transparent}
+.catalog #controls button:not(.motion)[aria-pressed=true]{background:var(--wash);color:var(--blue);border-color:var(--accent)}
+.catalog #controls button:hover{color:var(--blue)}
+.index strong{font-variant-numeric:tabular-nums}
+.card:hover{background:var(--stage)}
+.card.audible{background:var(--wash)}
+.motion{margin-left:15px}
+.motion::before{content:"Ⅱ";margin-right:7px;font:bold 12px var(--mono)}
+.paused .motion::before{content:"▶"}
+.explorer #controls{margin-top:20px;padding-top:18px;border-top:1px dashed var(--line)}
+.play{min-width:105px}
+input{flex:1;min-width:120px;margin:0 10px}
+.time{font-variant-numeric:tabular-nums}
+.solo{margin-left:10px;color:var(--muted);font-size:12px}
+.solo button{padding:7px 10px}
+.explorer #controls button[aria-pressed=true]{color:var(--blue);background:var(--wash);border-color:var(--accent)}
+.explorer #heading a,.shotlist{border-color:transparent;color:var(--muted)}
+.explorer #heading a:hover,.shotlist:hover{color:var(--blue)}
+.specs{color:var(--muted);font-size:12px}
+.specs summary{cursor:pointer;width:fit-content}
+.specs[open] .palette{margin:10px 0}
+.title small{display:none}
+main{display:grid;grid-template-columns:repeat(var(--count,3),minmax(0,1fr));border:1px dashed var(--line);border-width:1px 0 0;margin-inline:-1px;border-left:var(--rule)}
+.card{
+  position:relative;display:flex;flex-direction:column;min-width:0;
+  border:1px dashed var(--line);border-width:0 1px 1px 0;padding:0 clamp(15px,1.45vw,26px) 18px
+}
+/* Registration marks share the grid intersections, including filtered rows. */
+.card::before,.card::after,.cap::before,.cap::after{
+  content:"";position:absolute;width:5px;height:5px;z-index:1;pointer-events:none;
+  background:var(--accent)
+}
+.card::before,.cap::before{left:-3px}
+.card::after,.cap::after{right:-3px}
+.card::before,.card::after{top:-3px}
+.cap::before,.cap::after{bottom:-3px}
+.cap{justify-content:space-between;min-height:42px;padding:8px 0}
+.index{white-space:pre;letter-spacing:.04em}
+.index strong{font-size:14px;color:var(--ink)}
+.tags{font-size:12px;color:var(--muted)}
+.tags span+span::before{content:"/";margin-right:8px;color:var(--line)}
+.tags b,.audible .index strong{color:var(--blue)}
+.audible{background:var(--wash)}
+.audible .index::after{content:"独听";margin-left:8px;color:var(--blue)}
+.stage{position:relative;overflow:hidden;background:var(--stage);outline:1px solid #10192512;outline-offset:-1px}
+.stage{max-height:58vh;width:100%;align-self:center}
+.viewport{position:absolute;inset:0;width:100%;height:100%}
+.viewport>*{display:block;object-fit:contain;width:100%;height:100%;border:none}
+video{cursor:pointer}
+.badges{position:absolute;top:10px;left:10px;right:10px;pointer-events:none;gap:5px}
+.badges>span,.badges>button{background:#181a1fbd;color:white;border:none;padding:5px 9px;font-size:12px}
+.badges button{pointer-events:auto}
+.badges button:hover{background:#202227}
+.actual,.actual[hidden]+button{margin-left:auto}
+.stage:not(.zoom) .zoom-index{display:none}
+@media(hover:none){.stage:not(.zoom) .badges{top:auto;bottom:8px}}
+@media(hover:hover){
+  .stage:not(.zoom,:hover,:focus-within) .expand{opacity:0}
+}
+.zooming{overflow:hidden}
+.zooming header{z-index:6;padding:12px}
+.zooming #heading,.zooming:has(#controls[hidden]) header{display:none}
+.zooming #controls{margin:0;padding:0;border:0}
+.explorer main:has(.card:only-child){max-width:850px;margin:auto}
+.stage.zoom{position:fixed;height:100%;inset:0;z-index:5;aspect-ratio:auto!important;max-height:none}
+.zoom .viewport{top:120px;height:calc(100% - 120px);overflow:auto;display:flex}
+.zoom .badges{top:76px}
+.native .viewport>*{flex:none;width:var(--w);height:var(--h);margin:auto}
+.details{display:flex;flex:1;flex-direction:column;padding-top:13px;gap:8px}
+.name,.actions{justify-content:space-between}
+h2{font-size:19px;line-height:1.4;letter-spacing:-.02em;font-weight:600}
+.palette{gap:2px}
+.swatch{width:18px;height:13px;border:1px solid #0001}
+.concept{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.6;color:var(--muted);font-size:13px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 16px;font-size:13px;padding:2px 0 5px}
+dl:empty{display:none}
+dt{color:var(--muted)}
+.actions{gap:6px}
+.card .actions .primary{background:var(--paper);color:var(--ink);border-color:var(--line)}
+.card .actions .primary:hover{background:var(--wash);color:var(--blue);border-color:var(--accent)}
+.card .actions button{padding:5px 13px;font-size:13px}
+.actions .choose+button{border-color:transparent;color:var(--muted);padding-inline:4px}
+footer{padding:19px var(--gutter) 25px;gap:18px;font-size:11px;letter-spacing:.07em;white-space:pre}
+footer i{flex:1;height:10px;background:repeating-linear-gradient(90deg,#93a6bd 0 1px,transparent 1px 50px),repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 10px) bottom/100% 5px no-repeat}
+output,aside{position:fixed;bottom:0;z-index:8}
+output{left:50%;transform:translateX(-50%);bottom:26px;color:white;background:var(--ink);padding:12px 20px;max-width:90vw;pointer-events:none}
+aside{left:0;width:100%;background:var(--paper);z-index:4;border-top:1px dashed var(--line);height:34vh;display:flex;flex-direction:column}
+aside .bar{justify-content:space-between;padding:10px 4vw;border-bottom:1px dashed var(--line)}
+.script{padding:15px 4vw 40px;overflow:auto;white-space:pre-wrap;font-size:15px;line-height:1.8}
+.script h3{margin:8px 0}
+.script>div{font-family:var(--mono)}
+.reading main{padding-bottom:38vh}
+.reading .stage{max-height:40vh}
+dialog{background:var(--paper);border:1px dashed var(--line);width:min(440px,94vw);padding:24px}
+dialog::backdrop{background:#14171b80}
+textarea{width:100%;resize:vertical;min-height:120px;border:1px solid var(--line);padding:12px;margin:14px 0}
+.fallback{position:fixed;top:0;left:-200vw}
+@media(max-width:1120px){
+  main{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .explorer main:has(.card:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .catalog #controls{flex:1 1 100%}
+  .motion{margin-left:auto}
+}
+@media(max-width:940px){
+  .explorer main:has(.card:nth-child(3):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .zoom .badges{top:124px}
+  .zoom .viewport{top:164px;height:calc(100% - 164px)}
+}
+/* Reserve the same caption height when all three candidates share a narrow row. */
+@media(min-width:941px) and (max-width:1210px){
+  .explorer .cap{min-height:66px;gap:3px}
+  .explorer .tags{flex-basis:100%}
+}
+@media(max-width:690px){
+  main,.explorer main:has(.card:nth-child(3):last-child){grid-template-columns:1fr}
+  header{padding:16px 12px;gap:12px}
+  .title{margin:0;padding-left:12px;flex-basis:135px}
+  .title small{font-size:10px}
+  h1{font-size:16px}
+  #controls{gap:4px}
+  button,.solo button{padding:7px 9px}
+  .catalog #controls button:not(.motion){padding-inline:5px;font-size:12px}
+  .catalog .motion{position:absolute;right:12px;top:19px;font-size:12px;padding:5px 8px}
+  .catalog .title{flex:1 1 85px;padding-left:8px}
+  .catalog #heading{padding-right:90px;gap:7px}.catalog .brand{font-size:19px}.catalog .title small{font-size:9px}.catalog h1{font-size:14px}
+  .catalog .title small{letter-spacing:.04em}
+  .explorer #heading a{margin-left:auto}
+  .explorer #controls{margin-top:10px;padding-top:10px}
+  .solo{margin:0;gap:4px}
+  .time{font-size:10px}
+  input{margin:0;min-width:70px}
+  .zoom .badges{top:145px}
+  .zoom .viewport{top:180px;height:calc(100% - 180px)}
+  footer{font-size:10px;gap:8px;letter-spacing:0}
+}

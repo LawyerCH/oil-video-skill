@@ -1,0 +1,24 @@
+# Oil Video 风格拓展包总览（3 套）
+
+配合底座 [Oil Video](../SKILL.md) 使用。可打开[离线预览](catalog.html)看图选风格，或点击下表的 ID 阅读视觉意图。默认风格为 `freeform-canvas`。候选包使用前请按题材和画幅试拍。
+
+| 风格 ID | 名称 | 看见什么 | 状态 |
+| --- | --- | --- | --- |
+| [`freeform-canvas`](freeform-canvas/VIDEO_STYLE.md) | 无边白板 | 一块画布，边讲边往上添 | 已验证 |
+| [`macos-desktop`](macos-desktop/VIDEO_STYLE.md) | 玻璃桌面 | 坐在自己电脑前，看一件事被办成 | 已验证 |
+| [`obsidian-depth`](obsidian-depth/VIDEO_STYLE.md) | 暗黑纵深 | 近的让开，后面那层才露出来 | 已验证 |
+
+## 使用
+
+按[风格协议](../references/style-spec.md)在 Oil Video 安装目录执行下列命令。先看这套的 `signature.mp4` 和 `VIDEO_STYLE.md`，再想画面。做完按底座的办法出片，再用 `look` 检查。
+
+```sh
+STYLE="freeform-canvas"
+node kit/oil.mjs style use "$PROJ" --style "$STYLE"
+```
+
+这些风格使用 MIT 许可。
+
+无边白板附带的字体按 SIL OFL 授权，来源和许可见[字体说明](freeform-canvas/fonts/README.md)。
+
+底座与子包配套使用。catalog.html 按本目录里的风格生成，可离线打开。桌面默认使用原创棱标与中性图符，风格名称用于指称界面布局。
