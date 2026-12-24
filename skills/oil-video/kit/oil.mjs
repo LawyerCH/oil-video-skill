@@ -7,9 +7,13 @@ import { parseArgs } from "node:util";
 import { absolute, inspect } from "./_internal/local-path.mjs";
 import { classify } from "./_internal/policy.mjs";
 import { mergedStyle, resolveStyle } from "./_internal/style-paths.mjs";
+import { ask, tell } from "./_internal/update-check.mjs";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
 
 process.env.OIL_KIT_ROOT=import.meta.dirname;
+// A newer Pro is looked for on the side, and mentioned after a film was checked or delivered.
+ask();
+if(/^(look|deliver)$/.test(process.argv[2]))process.on("exit",code=>{if(!code)tell()});
 const routes=new Map(["style-spec","audio-kit","preview","assets","dom-render","dom-check","audit","build-explorer","build-review","capture-asset","media-prep","analyze-ref","style-pack","cmp","stock","cutout","timing-from-srt","look"].map(name=>[name,name]));
 routes.set("export","deliver");routes.set("style","style-spec");routes.set("audio","audio-kit");routes.set("render","dom-render");routes.set("try","look");
 routes.set("chapters","chapters");routes.set("board","build-board");

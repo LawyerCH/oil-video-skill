@@ -1,19 +1,33 @@
 // Zero-dependency Headless Chrome CDP launcher with forced --mute-audio
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+
+const windowsHelp = '请安装 Google Chrome 或 Microsoft Edge。若已安装，可在同一 PowerShell 窗口设置 $env:CHROME_PATH = "C:\\浏览器目录\\chrome.exe" 后重试，Edge 请填 msedge.exe 的完整路径。';
+
+export function browserPath(platform = process.platform, env = process.env, exists = existsSync) {
+  if (env.CHROME_PATH) return env.CHROME_PATH;
+  if (platform === "darwin") return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  if (platform !== "win32") return "google-chrome";
+  const roots = new Set([env.ProgramW6432, env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA]);
+  for (const app of ["Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"]) {
+    for (const root of roots) {
+      if (!root || !win32.isAbsolute(root)) continue;
+      const file = win32.join(root, app);
+      if (exists(file)) return file;
+    }
+  }
+  throw new Error("未找到浏览器。" + windowsHelp);
+}
 
 export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
   const networkErrors=[];
   const cdpTimeout = Number(process.env.OIL_VIDEO_CDP_TIMEOUT_MS || 30000);
+  const exe = browserPath();
   const dir = await mkdtemp(join(tmpdir(), "oil-v2-cdp-"));
-  const exe =
-    process.env.CHROME_PATH ||
-    (process.platform === "darwin"
-      ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-      : "google-chrome");
 
   const child = spawn(
     exe,
@@ -30,7 +44,7 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
       "--user-data-dir=" + dir,
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: "ignore", windowsHide: true },
   );
 
   let socket;
@@ -103,7 +117,9 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
         url = list.find((t) => t.type === "page")?.webSocketDebuggerUrl;
       } catch {}
     }
-    if (!url) throw new Error("Chrome unavailable. Set CHROME_PATH.");
+    if (!url) throw new Error(process.platform === "win32"
+      ? `无法启动浏览器 ${exe}。${windowsHelp}`
+      : "Chrome unavailable. Set CHROME_PATH.");
 
     socket = new WebSocket(url);
     await new Promise((resolve, reject) => {

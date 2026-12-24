@@ -22,6 +22,11 @@
 
 更新时整包替换。自建风格放在 `~/.oil-video/styles/`，不在包内，更新不会碰到。
 
+- **Pro 版**：运行 `npx github:oil-oil/oil-cli update oil-video-pro`。你直接改过包里的文件时，旧的整份会先备份到 `~/.oil-video/backups/`。
+- **免费版**：用当初安装它的办法再装一次。
+
+Pro 版会自己留意新版：平时跑命令时在后台查一次版本号，一天最多一次，不耽误做片。查片或出片成功后提一句，同一版只提一次，你说更新才更新。查询只下载 `video.oiloil.org` 上公开的版本列表，不带任何用户、工程和本机版本的信息。没网或查不到就跳过。不想要时设置环境变量 `OIL_NO_UPDATE_CHECK=1`。
+
 ## 兼容性与依赖
 
 - **运行环境**：Node.js 22+、本机 Chrome / Chromium、`ffmpeg`、`ffprobe`、Ruby 标准库 YAML（用于拓展包 `SKILL.md` frontmatter 校验）。
