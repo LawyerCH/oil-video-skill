@@ -7,7 +7,7 @@ metadata:
   oil_video_extension: true
   style_id: "ios-mobile"
   base_skill: oil-video-v2
-  min_base_version: "9.4.1"
+  min_base_version: "9.5.0"
 ---
 
 # iOS 风格

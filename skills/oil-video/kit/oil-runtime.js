@@ -778,7 +778,7 @@
 (function(root){
   "use strict";
   // Weight is how heavy a mark sounds against the heavy one, in dB heard. Measured on films that flow well.
-  const MARKS={"~":"sweep",".":"tap",":":"tap","o":"mid","!":"hit","'":"tail","*":"word","#":"land","-":"rest"};
+  const MARKS={"~":"sweep",".":"tap",":":"tap","o":"mid","!":"hit","'":"tail","*":"word","#":"land","_":"hush","-":"rest"};
   function create({bpm=96,from=0,slots=2}={}){
     if(!(bpm>=40&&bpm<=220)||!Number.isFinite(from)||![1,2,3,4].includes(slots))throw RangeError("rhythm: bpm is 40-220, slots is 1-4");
     const lines=[],R={bpm,slot:60/bpm/slots,end:from,lines,line};
@@ -787,7 +787,7 @@
     function line(name,score,{at,hit,slot=R.slot}={}){
       const list=[...String(score).replace(/[\s|]/g,"")],bad=list.find(c=>!MARKS[c]);
       if(!name||lines.some(l=>l.name===name))throw Error("rhythm: every line needs its own name, got "+name);
-      if(!list.length||bad)throw Error('rhythm "'+name+'": '+(bad?"unknown mark "+bad:"empty line")+". Use ~ sweep, . light, : two light, o medium, ! heavy, ' tail, * word, # landing, - rest");
+      if(!list.length||bad)throw Error('rhythm "'+name+'": '+(bad?"unknown mark "+bad:"empty line")+". Use ~ sweep, . light, : two light, o medium, ! heavy, ' tail, * word, # landing, _ dead silence, - rest");
       const heavy=list.findIndex(c=>c==="!"||c==="#");
       if(hit!==undefined&&heavy<0)throw Error('rhythm "'+name+'": hit needs a ! or # in the line');
       const start=hit!==undefined?hit-heavy*slot:at??R.end,marks=[],round=t=>Math.round(t*1e4)/1e4;
@@ -798,10 +798,12 @@
         // A tail springs out of the blow it follows, and is over before the next slot.
         else if(c==="'"){const close=list[i-1]==="!"||list[i-1]==="o",first=close?t-slot*.8:t,gap=Math.min(.075,slot/5);for(let k=0;k<(close?3:1);k++)put(first+k*gap)}
         else if(c==="~")marks.push({kind,at:round(t),until:round(start+(list.findIndex((d,j)=>j>i&&d!=="-"&&d!=="~")+1||i+2)*slot-slot)});
+        // Everything stops: music, tails, all of it. The next mark arrives out of nothing.
+        else if(c==="_"){if(list[i-1]!=="_"){let j=i;while(list[j]==="_")j++;marks.push({kind,at:round(t),until:round(start+j*slot)})}}
         else if(c!=="-")put(t);
       });
       const of=k=>marks.filter(m=>m.kind===k).map(m=>m.at),end=round(start+list.length*slot),last=marks.at(-1)?.at??start;
-      const out={name,score:list.join(""),slot,start:round(start),end,marks,sweep:of("sweep")[0],taps:of("tap"),mids:of("mid"),hits:of("hit"),hit:of("hit")[0]??of("land")[0],tail:of("tail"),words:of("word"),land:of("land")[0],
+      const out={name,score:list.join(""),slot,start:round(start),end,marks,sweep:of("sweep")[0],taps:of("tap"),mids:of("mid"),hits:of("hit"),hit:of("hit")[0]??of("land")[0],tail:of("tail"),words:of("word"),land:of("land")[0],hush:marks.find(m=>m.kind==="hush"),
         // Where the picture should hold still.
         rest:[round(Math.min(end,last+slot)),end],
         tapped:t=>of("tap").filter(x=>t>=x-1e-6).length,shown:t=>of("word").filter(x=>t>=x-1e-6).length};
@@ -3114,7 +3116,8 @@
   }
   // One more of a frozen copy. A canvas keeps its picture.
   const twin=copy=>{const c=copy.cloneNode(true),from=copy.querySelectorAll("canvas");c.querySelectorAll("canvas").forEach((v,j)=>v.getContext("2d")?.drawImage(from[j],0,0));return c};
-  const measured=()=>typeof document==="undefined"||document.fonts?.status!=="loading",SWAY=40;
+  // A size is worth remembering once the fonts are in and its own pictures have arrived.
+  const measured=n=>typeof document==="undefined"||document.fonts?.status!=="loading"&&(!n||[...(n.matches("img")?[n]:n.querySelectorAll("img"))].every(i=>i.complete&&i.naturalWidth)),SWAY=40;
   // space says where things are, so every style shares the same four verbs:
   // layer: the element travelling copies are drawn in. box(node,q): its {x,y,w,h} there. hand([x,y],q): that point as the pointer sees it.
   // at(q,by): where the pointer is. say(beat,by): send it somewhere. each(fn): run every frame. u: one design pixel.
@@ -3155,7 +3158,7 @@
         const D=dur??clamp(.42+d/u()/2700+.16*m,.5,1.2),lead=B.x>A.x+1?1:0,wait=lerp(.1,.18,m),dir=[(B.x-A.x)/(d||1),(B.y-A.y)/(d||1)];
         const k=q=>flow(seg(q,t+wait,D-wait)),path=q=>{const e=k(q),tug=bump(q,t,wait*2)*Math.min(22*u(),d*.05);return [lerp(A.x,B.x,e)+dir[0]*tug,lerp(A.y,B.y,e)+dir[1]*tug-Math.sin(Math.PI*e)*Math.min(46*u(),d*.06)]};
         const scale=q=>lerp(1,B.w/A.w,bend?0:k(q)),grip=bite?[lead?1-bite[0]:bite[0],bite[1]]:bend?[lead?1-Math.min(.06,30*u()/h.w):Math.min(.06,30*u()/h.w),.62]:[lead?.7:.3,Math.min(.4,60*u()/h.h)];
-        const g={h,A,B,d,m,bend,D,lead,path,scale,grip,k,land:t+D,ratio:h.w/(el.offsetWidth||1)};if(measured()&&h.w)memo=g;return g};
+        const g={h,A,B,d,m,bend,D,lead,path,scale,grip,k,land:t+D,ratio:h.w/(el.offsetWidth||1)};if(measured(el)&&h.w)memo=g;return g};
       const held=q=>{const g=G(),r=clamp(q,t,g.land),p=g.path(r),s=g.scale(r);
         // Held by its lower edge, the grip turns with the end it bites, so tip and strip never part.
         if(bite&&g.bend){const c=curve(g,r),[a,b]=g.lead?[c[N-2],c[N-1]]:[c[0],c[1]],w=Math.atan2(b[1]-a[1],b[0]-a[0]),o=g.lead?b:a,X=(g.lead?-1:1)*bite[0]*g.h.w,Y=(bite[1]-.5)*g.h.h;return [o[0]+X*Math.cos(w)-Y*Math.sin(w),o[1]+X*Math.sin(w)+Y*Math.cos(w)]}
@@ -3215,7 +3218,7 @@
     }
     // Take it by a corner, wind up, let go. It spins away. What lay under it stays.
     function toss(el,{t=0,dir=-1,by,mood}={}){
-      need(el,"toss");let memo,art;const G=()=>{if(memo)return memo;const b=box(el,t),g={b,m:weigh(b),ratio:b.w/(el.offsetWidth||1)};if(measured()&&b.w)memo=g;return g},wind=.17;
+      need(el,"toss");let memo,art;const G=()=>{if(memo)return memo;const b=box(el,t),g={b,m:weigh(b),ratio:b.w/(el.offsetWidth||1)};if(measured(el)&&b.w)memo=g;return g},wind=.17;
       const pose=(g,q)=>{const a=seg(q,t,wind)**2.2,s=Math.max(0,q-t-wind),k=clamp(g.b.w/1300,.35*u(),u()),v=lerp(1.15,.9,g.m);return {x:dir*(a*520*k+s*3900*u()*v),y:-a*90*k-s*520*u()+s*s*900*u(),r:dir*(a*9+s*lerp(120,46,g.m)),s}};
       const held=q=>{const g=G(),p=pose(g,clamp(q,t,t+wind));return [g.b.x+g.b.w*(dir<0?.86:.14)+p.x,g.b.y+Math.min(g.b.h*.2,140*u())+p.y]};
       each(q=>{const g=G(),on=q>t&&q<t+1;shows(el,q<=t);if(!on){if(art)shows(art.wrap,false);return}
@@ -3226,7 +3229,7 @@
     }
     // Press something and it gives: it sinks at the spot you touch, springs back, and its neighbours feel it in turn.
     function poke(el,{t=0,rx=.5,ry=.5,near,by,mood,do:how,over}={}){
-      need(el,"poke");let memo;const G=()=>{if(memo)return memo;const b=box(el,t);if(measured()&&b.w)memo=b;return b};
+      need(el,"poke");let memo;const G=()=>{if(memo)return memo;const b=box(el,t);if(measured(el)&&b.w)memo=b;return b};
       each(q=>{const b=G(),s=q-t,m=weigh(b),k=s<-.06||s>1?0:s<0?flow((s+.06)/.06):Math.exp(-8.5*s)*Math.cos(24*s),on=Math.abs(k)>.002;
         el.style.scale=on?(1-lerp(.075,.022,m)*k).toFixed(4):"";el.style.rotate=on?`${((rx-.5)*lerp(7,2,m)*k).toFixed(3)}deg`:"";push(G,crowd(near,el),b,t,q,lerp(.35,.8,m))});
       say({who:()=>named("点一下",el),t,press:true,to:q=>{const b=G();return hand([b.x+b.w*rx,b.y+b.h*ry],q)},until:t+.16,mood,do:how??"press",over},by);
@@ -3242,10 +3245,34 @@
         nudge(n,key,(x+Math.abs(y))*110*power,y*30*power)}});
       return {list};
     }
+    // A heap goes into one thing, piece by piece: each leans away, then is pulled in along a curve and is gone. The old picture
+    // has become part of the new one, so nothing needs to fade. rx, ry is where on it they enter.
+    function swallow(list,into,{t=0,gap=.17,dur=.52,rx=.5,ry=.5}={}){
+      list=[].concat(list);list.forEach(n=>need(n,"swallow"));need(into,"swallow 的第二个参数");
+      const at=list.map((_,i)=>t+i*gap),lands=at.map(a=>a+dur),memo=new Map(),B=n=>{if(memo.has(n))return memo.get(n);const b=box(n,t);if(measured(n)&&b.w)memo.set(n,b);return b};
+      each(q=>{
+        const d=B(into),X=d.x+d.w*rx,Y=d.y+d.h*ry;
+        list.forEach((n,i)=>{
+          if(q<=at[i]){if(n.__oilIn){n.style.translate=n.style.rotate=n.style.scale="";n.__oilIn=false}return}
+          const b=B(n),cx=b.x+b.w/2,cy=b.y+b.h/2,dx=X-cx,dy=Y-cy,l=Math.hypot(dx,dy)||1,s=(q-at[i])/dur,back=bump(q,at[i],dur*.45)*Math.min(26*u(),l*.05),k=seg(s,.16,.84)**2.3,bow=Math.sin(Math.PI*k)*Math.min(170*u(),l*.2)*(i%2?1:-1),r=n.offsetWidth?b.w/n.offsetWidth:1;
+          n.style.translate=`${((dx*k-dx/l*back-dy/l*bow)/r).toFixed(2)}px ${((dy*k-dy/l*back+dx/l*bow)/r).toFixed(2)}px`;n.style.rotate=`${((i%2?1:-1)*38*k*k).toFixed(2)}deg`;n.style.scale=s>=1?"0":(1-.95*k**1.5).toFixed(4);n.__oilIn=true});
+        const g=lands.reduce((a,v)=>a+(q>v-.03?Math.exp(-(q-v+.03)*13)*Math.sin((q-v+.03)*30):0),0);into.style.scale=Math.abs(g)>.002?(1+.032*clamp(g,-1.4,1.4)).toFixed(4):""});
+      return {el:into,start:t,lands,land:lands.at(-1),sounds:lands.map(v=>({at:v,sample:"page-turn",db:-22}))};
+    }
+    // Pull focus: this stays sharp, whatever else has a picture or a surface goes soft behind it. Bare words are never blurred.
+    function focus(el,{t=0,until=1e9,blur=9}={}){
+      const keep=[].concat(el);keep.forEach(n=>need(n,"focus"));
+      const soft=n=>n instanceof HTMLElement&&!n.dataset.oilCursor&&!n.dataset.oilSoft&&!/^(SCRIPT|STYLE)$/.test(n.tagName)&&!keep.some(k=>n===k||n.contains(k)||k.contains(n))&&(n.matches("img,video,canvas")||n.querySelector("img,video,canvas,svg")||getComputedStyle(n).backgroundColor!=="rgba(0, 0, 0, 0)"||getComputedStyle(n).backgroundImage!=="none");
+      each(q=>{const k=flow(seg(q,t,.55))*(1-flow(seg(q,until,.4)));for(const n of layer.children){
+        if(k<=.002){if(n.__oilBlur){n.style.filter=n.__oilWas;delete n.dataset.blurOk;n.__oilBlur=false}continue}
+        if(!n.__oilBlur){if(!soft(n))continue;n.__oilWas=n.style.filter;n.__oilBlur=true;n.dataset.blurOk="backdrop"}
+        n.style.filter=`${n.__oilWas} blur(${(blur*k*u()).toFixed(2)}px) saturate(${(1-.18*k).toFixed(3)}) brightness(${(1+.05*k).toFixed(3)})`}});
+      return {el,start:t,until};
+    }
     // Each touch brings its own sound, so the sound sheet finds it whichever style made it.
     const heard=(name,make)=>(el,o={})=>{const out=make(el,o),n=root.__oilTouches=(root.__oilTouches??0)+1,at=o.t??0;root.OilKit?.events?.register({id:`touch-${name}-${n}`,kind:"touch",subject:name,layer:"authored",tStart:Math.max(0,at),tEnd:Math.max(0,at),attributes:{sounds:out.sounds}});return out};
     const own=space.own?.({box,need,sheet,pin,crowd,push,shows,weigh,freeze,twin,measured,flow,bump,seg,say,each,hand,u})??{};
-    return {tow:heard("tow",own.tow??tow),toss:heard("toss",own.toss??toss),poke:heard("poke",own.poke??poke),graze};
+    return {tow:heard("tow",own.tow??tow),toss:heard("toss",own.toss??toss),poke:heard("poke",own.poke??poke),graze,focus,swallow:(list,into,o)=>heard("swallow",l=>swallow(l,into,o))(list,o)};
   }
   // Boxes by layout alone, untouched by whatever camera is on top. For styles whose things sit in one plane.
   const named=(what,n)=>{const s=(n?.textContent?.trim()||n?.querySelector?.("img,video")?.getAttribute("src")?.split("/").pop()||n?.getAttribute?.("src")?.split("/").pop()||n?.id||"").replace(/\s+/g," ").slice(0,14);return what+(s?`「${s}」`:"")};

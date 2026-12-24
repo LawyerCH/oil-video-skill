@@ -27,12 +27,18 @@ node kit/oil.mjs stock search --kind image --query "mechanical keyboard" --limit
 打开候选图照着编号挑。用一两个常见的英文词，图库忙时它自己会放慢再试。换两次词还没有合适的就别找了，换一样东西，或者自己拼。
 
 ```sh
+node kit/oil.mjs stock take "$PROJ" --sheet 候选.jpg --no 3 --as keyboard   # 下载、抠好、登记署名，得到 assets/keyboard.png。整张都要写 --whole
+```
+
+自己手上的照片和视频，用 `cutout` 抠：
+
+```sh
 node kit/oil.mjs cutout 键盘.jpg --out 键盘.png                    # 自动认出主体，发丝也留得住
 node kit/oil.mjs cutout 猫.mp4 --out 猫.webm --from 2 --to 6       # 视频逐帧抠，出透明底，声音不带
 node kit/oil.mjs media-prep fetch-logo figma.com --out figma.svg   # 官网页头上的 logo
 ```
 
-抠完打开看一眼。认错了东西，用 `--pick 62,40` 点名它的中心。`cutOff` 说原片没拍全，那一侧就是平的，藏到画面边上或换一张。想要贴纸那样一圈白边，加 `--rim 1.4`。原图照上面的办法登记，署名跟着原图走。
+抠完打开看一眼。认错了东西，用 `--pick 62,40` 点名它的中心。`cutOff` 说原片没拍全，那一侧就是平的，藏到画面边上或换一张。想要贴纸那样一圈白边，加 `--rim 1.4`。自己抠的要连原图一起登记，署名跟着原图走。
 
 **放。** 照片和 logo 用 `<img>`，透明视频照上面第 4 条的 `<video>` 写法，换成 `.webm`。要像本来就在画面里：大小合常理，光的方向和旁边一致，站在台面上的，脚下补一小片贴地的软影；浮在白底上的不用影子。
 

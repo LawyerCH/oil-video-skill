@@ -129,16 +129,24 @@ export function useStyle(project,dirs,packs){
 }
 // Sound times come from the moves themselves, never from a guess.
 // What each weight sounds like when nothing on screen has a voice of its own.
-const VOICES={tap:{sample:"ctrl-key"},mid:{sample:"enter-key"},hit:{sample:"wood-knock",pitchRate:.82},sweep:{type:"silk-shift"}};
+const VOICES={tap:{sample:"ctrl-key"},mid:{sample:"enter-key"},hit:{sample:"tape-switch"},sweep:{type:"silk-shift"}};
 const DRAWN={sweep:"~",tap:".",mid:"o",hit:"!",tail:"'",word:"*",land:"#"};
+// Out of dead silence the first thing heard is small, hard and bright, whatever the thing itself sounds like.
+const CRISP=VOICES.hit;
+// A run that is heading somewhere climbs a scale, so the ear knows something is about to happen.
+const CLIMB=[1,9/8,5/4,3/2,5/3,2];
 // With a rhythm on the page, its marks decide when anything sounds and how heavily. A move that
 // lands on a mark lends it its timbre. Whatever is off the marks stays silent: that is the rest.
 function scored(lines,sounds){
-  const {voices={},tone}=lines[0],all=lines.flatMap(l=>l.marks.map(m=>m.at)).sort((a,b)=>a-b),events=[],used=new Set(),tips=[];
+  const {voices={},tone}=lines[0],all=lines.flatMap(l=>l.marks.map(m=>m.at)).sort((a,b)=>a-b),events=[],hush=[],used=new Set(),tips=[];
   for(const {name,marks,slot} of lines){
     const words=marks.filter(m=>m.kind==="word").map(m=>m.at),land=marks.find(m=>m.kind==="land")?.at,first=words[0]??land,before=all.filter(t=>t<first-1e-6).at(-1);
     let string=null;
+    // Three or more in a row on the way to something heavy, or to silence, climb. Taps that lead nowhere stay level.
+    const climb=[];marks.forEach((m,i)=>{if(m.kind!=="tap"||marks[i-1]?.kind==="tap")return;let j=i;while(marks[j]?.kind==="tap")j++;if(j-i>2&&["hit","hush","land"].includes(marks[j]?.kind))climb.push(marks.slice(i,j))});
+    const step=m=>{const run=climb.find(r=>r.includes(m));return run&&CLIMB[Math.round(run.indexOf(m)/(run.length-1)*Math.min(CLIMB.length-1,run.length-1))]};
     marks.forEach((m,i)=>{
+      if(m.kind==="hush"){hush.push([m.at,m.until]);return}
       if(["word","land","tail"].includes(m.kind))return;
       let near=-1;sounds.forEach((s,j)=>{if(!used.has(j)&&Math.abs(s.at-m.at)<=.07&&(near<0||Math.abs(s.at-m.at)<Math.abs(sounds[near].at-m.at)))near=j});
       let own=near>=0?sounds[near]:null;if(own)used.add(near);
@@ -146,12 +154,15 @@ function scored(lines,sounds){
       if(own&&m.kind==="tap"&&marks.filter(x=>x.kind==="tap").length>3){string??={...own};own={...string,at:m.at}}
       // A key click is all tip. It can be light or middling, never the blow a line is built around.
       if(own&&m.kind==="hit"&&/-key$/.test(own.sample??""))own={...(voices.hit??VOICES.hit),at:own.at};
+      if(m.kind==="hit"&&marks[i-1]?.kind==="hush")own={...CRISP,at:own?.at??m.at};
       const {db,at,...voice}=own??{...(voices[m.kind]??VOICES[m.kind]),at:m.at},run=marks.filter(x=>x.kind==="tap"),k=run.indexOf(m);
       events.push({id:name+"-"+(i+1),at:+(own?at:m.at).toFixed(4),weight:m.kind,...voice,...(voice.sample?{align:"attack"}:{}),
         ...(voice.type&&m.kind==="sweep"?{dur:+Math.max(.18,Math.min(.6,m.until-m.at)).toFixed(3)}:{}),
         // Neighbouring taps differ a little, the way fingers do. Never twice the same key.
-        ...(m.kind==="tap"&&!own?{pitchRate:[1,1.07,.96,1.03,1.1][k%5],pan:[-.12,.1,-.04,.14][k%4]}:{})});
+        ...(m.kind==="tap"&&!own?{pitchRate:[1,1.07,.96,1.03,1.1][k%5],pan:[-.12,.1,-.04,.14][k%4]}:{}),...(step(m)&&voice.sample?{pitchRate:step(m)}:{})});
     });
+    // The notes under the taps do the climbing, in the key of the music.
+    climb.forEach((run,i)=>{const at=run.map(m=>m.at).filter((t,k,a)=>!k||t-a[k-1]>=.09);if(at.length>2)events.push({id:name+"-climb"+(i||""),type:"group",weight:"tail",shape:"rise",at,...(tone?{tone}:{})})});
     const tail=marks.filter(m=>m.kind==="tail").map(m=>m.at);
     if(tail.length>1)events.push({id:name+"-tail",type:"group",weight:"tail",shape:"rise",at:tail,...(tone?{tone}:{})});
     if(words.length>1)events.push({id:name,type:"group",weight:"word",variant:0,at:words,...(land?{land}:{}),...(before===undefined?{}:{rest:+Math.max(before+slot*.8,first-4*slot).toFixed(4)}),...(tone?{tone}:{})});
@@ -162,7 +173,7 @@ function scored(lines,sounds){
   for(const [score,n] of same)if(n>2)tips.push(`句式 ${score} 用了 ${n} 次，换一换长短`);
   if(lines.length>1&&!lines.some(l=>l.score.includes("--")))tips.push("每句都接得太紧，至少留一处两格以上的空");
   const off=sounds.length-used.size;if(off)tips.push(off+" 声不在节奏谱上，没有响。要它响就在谱上给它一格");
-  return {events:events.sort((a,b)=>(a.at[0]??a.at)-(b.at[0]??b.at)),tips,
+  return {events:events.sort((a,b)=>(a.at[0]??a.at)-(b.at[0]??b.at)),hush,tips,
     // Nobody at a keyboard can hear this, so show the shape of each phrase.
     shape:lines.filter(l=>l.marks.length).map(l=>l.marks[0].at.toFixed(2).padStart(6)+" 秒  "+l.score+"  "+l.name)};
 }
@@ -182,8 +193,8 @@ export function soundSheet(project,args=[]){
   const lines=events.filter(e=>e.attributes?.rhythm).map(e=>e.attributes.rhythm);
   const list=events.flatMap(e=>(e.attributes?.sounds||[]).map(s=>({at:+s.at.toFixed(3),db:s.db,[s.type?"type":"sample"]:s.type??s.sample,...(s.sample?{align:"attack"}:{})}))).sort((a,b)=>a.at-b.at);
   if(lines.length){
-    const {events:rows,tips,shape}=scored(lines,list);
-    writeFileSync(file,JSON.stringify({fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),events:rows},null,2)+"\n");
+    const {events:rows,hush,tips,shape}=scored(lines,list);
+    writeFileSync(file,JSON.stringify({fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),...(hush.length?{hush}:{}),events:rows},null,2)+"\n");
     return {ok:true,file,count:rows.length,rhythm:shape,tips};
   }
   // Two hits inside one breath read as a stutter. Keep the stronger.

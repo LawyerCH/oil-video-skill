@@ -13,7 +13,9 @@ import {launchMutedChrome} from './chrome-muted.mjs';
 const usage=`node kit/oil.mjs stock providers
 node kit/oil.mjs stock search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|pexels|pixabay|commons|nasa|archive|freesound] [--sheet 候选.jpg]
 node kit/oil.mjs stock fetch PROJ --id ID --url URL --kind image|video|music|sfx --license LICENSE --author NAME --title TITLE --source URL [--license-url URL] [--normalize-video]
+node kit/oil.mjs stock take PROJ --sheet 候选.jpg --no 3 --as camera
 node kit/oil.mjs stock batch PROJ --kind image --query TEXT --count N [--prefix wall] [--provider auto]
+take downloads number 3 of that sheet, cuts the subject out to assets/camera.png and credits both files. --pick 62,40 names the subject, --whole keeps the photo uncut.
 --sheet saves one numbered picture of all candidates. A busy library is retried slowly, about 20 s at most.
 Existing local PROJ. JSON stdout, diagnostics stderr. Limits 1..100. HTTP(S) downloads up to 512 MiB.
 CC0, Public Domain, CC BY [version], Pexels License, Pixabay Content License.
@@ -258,13 +260,36 @@ async function acquire(dir,o,seen){
   return JSON.parse(result).item;
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 }
+// From a number on the sheet to something that can be put on screen, credited, in one go.
+async function take(dir,o){
+ if(!o.sheet||!o.as||!/^[a-zA-Z0-9][\w-]{0,60}$/.test(o.as))throw Error('要写 --sheet 候选.jpg --no 编号 --as 英文名');
+ let rows;try{rows=JSON.parse(fs.readFileSync(o.sheet+'.json','utf8'))}catch{throw Error('找不到 '+o.sheet+'.json，先用 stock search --sheet '+o.sheet+' 搜一次')}
+ const x=rows.find(r=>r.no===Number(o.no));
+ if(!x)throw Error('候选图上没有 '+o.no+' 号');
+ if(x.kind!=='image')throw Error('take 只拿照片，视频用 fetch 再 cutout');
+ const root=local(dir,'.','dir'),kit=f=>fileURLToPath(new URL(f,import.meta.url)),out='assets/'+o.as+'.png';
+ fs.mkdirSync(path.join(root,'assets'),{recursive:true});local(root,out,'output');if(fs.existsSync(path.join(root,out)))throw Error(out+' 已经有了，换个 --as');
+ const item=await acquire(dir,{...x,id:o.as+'-photo',url:x.downloadUrl,source:x.sourceUrl,'license-url':x.licenseUrl});
+ const photo=item.localPath,done={ok:true,photo,license:x.license,author:x.author};
+ if(o.whole)return {...done,file:photo};
+ let cut;try{cut=JSON.parse(execFileSync(process.execPath,[kit('./cutout.mjs'),path.join(root,photo),'--out',path.join(root,out),...(o.pick?['--pick',o.pick]:[])],{encoding:'utf8',stdio:'pipe'}))}
+ catch(e){let why=e.message;try{why=JSON.parse(e.stdout).error}catch{}return {...done,file:photo,cut:false,note:'照片拿到了，没抠成：'+why}}
+ execFileSync(process.execPath,[kit('./assets.mjs'),'add',root,'--file',out,'--verify','verified','--id',o.as,'--kind','image','--role','image','--source',x.sourceUrl,'--license='+x.license,'--license-url='+x.licenseUrl,'--author='+x.author,'--title='+x.title,'--edits=background removed from '+item.id],{encoding:'utf8',stdio:'pipe'});
+ return {...done,file:out,width:cut.width,height:cut.height,...(cut.cutOff?{cutOff:cut.cutOff}:{}),...(cut.things?{things:cut.things}:{}),next:'打开看一眼。抠错了东西就换个 --as，用 --pick 点名它的中心'};
+}
+// Open libraries match every word, so a careful description finds nothing where one plain noun finds plenty.
+export function shorter(q=''){
+ const plain=q.replace(/\b(isolated|on|with|a|the|plain|white|transparent|background|png|cutout|photo|picture|image|hd|studio shot|close ?up)\b/gi,' ').trim().split(/\s+/).filter(Boolean);
+ return [...new Set([q,plain.join(' '),plain.at(-1)??''])].filter(Boolean);
+}
 async function main(){
  const {values:o,positionals:[cmd,dir,...extra]}=parseArgs({allowPositionals:true,options:{
-  ...Object.fromEntries('kind query provider limit id url license author title source license-url count prefix sheet'.split(' ').map(k=>[k,{type:'string'}])),
-  help:{type:'boolean',short:'h'},'normalize-video':{type:'boolean'}
+  ...Object.fromEntries('kind query provider limit id url license author title source license-url count prefix sheet no as pick'.split(' ').map(k=>[k,{type:'string'}])),
+  help:{type:'boolean',short:'h'},'normalize-video':{type:'boolean'},whole:{type:'boolean'}
  }});
  if(o.help)return usage;
  if(cmd==='providers')return providers;
+ if(cmd==='take'&&dir&&!extra.length)return take(dir,o);
  if(!kinds.includes(o.kind)||extra.length)throw Error(usage);
  if(cmd==='fetch'&&dir)return {ok:true,item:await acquire(dir,o)};
  const batch=cmd==='batch',n=Number(batch?o.count:o.limit??8),prefix=o.prefix??'wall';
@@ -272,7 +297,9 @@ async function main(){
  if(batch)local(dir,'.','dir');
  const items=[],seen=new Set(),thumbs=[];
  if(o.sheet&&(batch||!['image','video'].includes(o.kind)))throw Error('--sheet 只用在 search 图片或视频');
- for await(const {thumb,...x} of candidates(o,batch?Math.min(100,n*3):n)){
+ for(const q of batch||!['image','video'].includes(o.kind)?[o.query]:shorter(o.query)){
+ if(q!==o.query)console.error('「'+o.query+'」没有，改搜「'+q+'」');
+ for await(const {thumb,...x} of candidates({...o,query:q},batch?Math.min(100,n*3):n)){
   if(!batch){items.push(o.sheet?{no:items.length+1,...x}:x);thumbs.push({thumb})}
   else try{
    const item=await acquire(dir,{...x,id:prefix+'-'+String(items.length+1).padStart(3,'0'),url:x.downloadUrl,source:x.sourceUrl,'license-url':x.licenseUrl},seen);
@@ -280,7 +307,9 @@ async function main(){
   }catch(e){console.error(x.id,e.message);if(e.code==='EEXIST'||e.message.includes('duplicate asset'))throw e}
   if(items.length===n)break;
  }
- if(o.sheet&&items.length){await sheet(thumbs,o.sheet);console.error('候选图 '+o.sheet)}
+ if(items.length)break;
+ }
+ if(o.sheet&&items.length){await sheet(thumbs,o.sheet);fs.writeFileSync(o.sheet+'.json',JSON.stringify(items,null,1));console.error('候选图 '+o.sheet)}
  if(!batch&&!items.length)console.error('没有合适的。换个更常见的英文词再试一次，还没有就换一样东西');
  if(batch&&items.length<n)process.exitCode=1;
  return batch?{ok:items.length===n,items,requested:n}:items;

@@ -57,6 +57,7 @@ if (opts.help) {
     "  --vo never boosts action Foley. Ceiling -24 dBFS. Use events:[] for no Foley.\n" +
     "  Studio Foley: silk-shift (transition), soft-glide, pointer-click, card-lift, card-drop, ui-pop, pen-stroke (matte nib on paper), brush-sweep (felt highlighter). --min-duration <seconds> extends the mix for VO.\n" +
     "  cues: events[].id locks variation. align: start (default, leadSec positive = earlier) or attack (catalog peak at event.at, replaces leadSec).\n" +
+    "  hush: [[from,to]]  dead silence for music, ambience and sound effects, voice excepted. The music loses its boom below 150 Hz (music.lowCut:false keeps it)\n" +
     "  events[].duckMusicDb / duckDur, music.autoImpactDuck at duckAt ?? at, ambience sample loop/duration/fadeIn/fadeOut (seconds)\n" +
     "  groove: preset crisp-tech|dry-cinema|warm-pulse|ambient-pad (drumless)|none (off), bpm, db, startAt, endAt, silences [[from,to]]\n" +
     "  groove.harmony: clean-tech|warm-maj9|minimal-fifth|cinematic-minor|editorial-pulse|none (legacy backing only)\n" +
@@ -776,6 +777,13 @@ if(spec.music){
   const l=new Float32Array(nSamples),r=new Float32Array(nSamples);
   musicCoverage=src.mix({...music,fadeOut:0},l,r,true);
   if(music.sections!==undefined)musicSectionsApplied=applyMusicSections(music.sections,l,r,musicCoverage);
+  // After dead silence a sub-heavy beat comes back as a thud, louder than anything it was meant to set off.
+  // Films with a hush keep the tune and drop the boom. music.lowCut:false leaves the track as it is.
+  if(spec.hush?.length&&music.lowCut!==false)for(const x of [l,r])for(const q of [.5412,1.3066]){
+    const w=2*Math.PI*150/SR,c=Math.cos(w),al=Math.sin(w)/(2*q),n=1+al,b0=(1+c)/2/n,b1=-(1+c)/n,a1=-2*c/n,a2=(1-al)/n;
+    let x1=0,x2=0,y1=0,y2=0;
+    for(let i=0;i<nSamples;i++){const v=x[i],y=b0*v+b1*x1+b0*x2-a1*y1-a2*y2;x2=x1;x1=v;y2=y1;y1=y;x[i]=y}
+  }
   const clip=src.clips.at(-1);
   clip.fadeOut=fade;
   clip.edits=clip.edits.replace(/ +0 s$/, " "+fade+" s (cosine)");
@@ -1019,6 +1027,14 @@ try {
   const existingUsage=await readFile(localAssets.local(dirname(outAbs),'audio-used.json','output'),'utf8')
     .then(s=>JSON.parse(s).generator==="oil-audio-kit").catch(e=>{if(e.code==='ENOENT')return null;return false});
   if((src.clips.length||hasGroove||groups)&&existingUsage===false)throw Error("Refusing to overwrite unknown audio-used.json");
+  // Dead silence. Music, ambience and the tails of everything before it are gone within a few hundredths of a
+  // second, and what lands at the end of it lands out of nothing. A voice is never cut.
+  const hushes=spec.hush??[];
+  if(!Array.isArray(hushes)||hushes.some(h=>!Array.isArray(h)||h.length!==2||!h.every(Number.isFinite)||!(h[1]>h[0]&&h[0]>=0&&h[1]<=dur+.01)))throw Error("hush is a list of [from,to] seconds inside the film");
+  for(const [from,to] of hushes){
+    const a=Math.round(from*SR),out=Math.round(.03*SR),b=Math.min(nSamples,Math.round((to-.004)*SR)),back=Math.round(.004*SR);
+    for(let i=a;i<Math.min(nSamples,b+back);i++){const k=i<a+out?.5+.5*Math.cos(Math.PI*(i-a)/out):i<b?0:(i-b)/back;for(const x of [bedL,bedR,ambL,ambR,sfxL,sfxR])x[i]*=k}
+  }
   if(opts["sfx-stem"]){
     const stem=resolve(opts["sfx-stem"]);
     if(stem===outAbs) throw Error("Use distinct stem and mix paths");
@@ -1122,7 +1138,7 @@ try {
       // Dynamic loudnorm fallback can ride up during deliberate rests. For
       // isolated scores use a single measured gain and oversampled peak guard.
       // A rest before a landing is deliberate too, so those mixes take the same single gain.
-      const scoreOnly = !opts.vo && (weighted || groups?.some(g=>g.rest) || hasGroove && !spec.music && !spec.events?.length);
+      const scoreOnly = !opts.vo && (weighted || hushes.length || groups?.some(g=>g.rest) || hasGroove && !spec.music && !spec.events?.length);
       // A second loudness correction would undo catalog RMS matching when
       // auditioning isolated tracks. Explicit LUFS and actual mixes take priority.
       const catalogOnly=spec.music?.track && spec.music.normalize!==false &&

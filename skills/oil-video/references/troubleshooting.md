@@ -77,7 +77,7 @@ window.__oilCanvasCoverage = t => visibleLabelsAt(t).map(item => ({
 - `music.autoImpactDuck` 随撞击的 `at` 让位。用事件的 `duckAt` 单独指定让位时刻。
 - `events[].sample`（真实物理录音，默认首选）：支持本地路径或内置 21 条 CC0 1.0 目录 ID：
   - 动作/触点与动能（18 条）：`needle-skip`、`needle-down`、`tape-switch`、`paper-rip`、`camera-shutter`、`wood-knock`、`enter-key`、`page-turn`、`glass-clink`、`water-splash`、`ctrl-key`、`air-swish`、`metal-scrape`、`water-drop`、`resonant-swell`、`film-advance`、`door-thud`、`bass-impact`；
-  - 重音默认用干净、短的：界面落定用 `card-drop` 或 `ui-pop`，有实物碰上用 `wood-knock`。`bass-impact` 和 `door-thud` 又低又闷，画面上真有很重的东西砸下来才用，一条片子最多一次；
+  - 重音默认用干净、短的：界面落定用 `card-drop` 或 `ui-pop`，有实物碰上用 `tape-switch`，要木头声才写 `wood-knock`。`bass-impact` 和 `door-thud` 又低又闷，画面上真有很重的东西砸下来才用，一条片子最多一次；
   - 环境纹理底噪（3 条，`role: "ambience"`）：`room-tone`、`light-rain`、`cassette-hiss`（支持 `loop: true`、`duration`、`fadeIn`、`fadeOut`，循环接缝 ≤20ms 交叉淡变）。
   - 实录可设 `inSec`、`outSec`、`db`、`pan`、`pitchRate` 和 `role`。秒数按原录音计。包里只留了常用的一段，取别处会报错并给出原录音地址。`leadSec` 默认 `0`，正值用于提前起播。
 - `events[].type`（合成拟音）

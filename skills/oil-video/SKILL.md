@@ -4,14 +4,21 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg 与 ffprobe。认屏上的字和自动抠图另需 macOS 与 swiftc，没有时前者跳过、后者改用手动。
 metadata:
-  version: "9.4.1"
+  version: "9.5.0"
 ---
 
 # Oil Video
 
 **先按你自己认为最好的办法，把整片做出来。** 画面、工具、流程都由你定，本机有什么就用什么，做成什么样都行。这里不教你怎么做，只在你做完以后帮你检查。
 
-**世上真有的东西，先找真素材，找不到再画。** 实物的照片、视频抠成透明底，讲产品就用官网的 logo，直接放到画面上。真的纹理和光影一眼就认得出，画出来的图形比不过。一张画面挑一两样当主角，放大，四周留空，配角用字或小图带过。[怎么找、怎么抠、怎么放](references/media-sourcing.md)。
+**动手前先给每一屏挑主角：镜头前只能摆一样摸得到的东西，摆什么最能讲这件事？** 讲软件、讲 AI 也一样，想谁在用、手边放着什么。然后搜一次照片，按编号拿一张，抠图和署名它都做好：
+
+```bash
+node kit/oil.mjs stock search --kind image --query "vintage camera" --limit 12 --sheet 候选.jpg
+node kit/oil.mjs stock take 工程目录 --sheet 候选.jpg --no 1 --as camera    # 得到 assets/camera.png
+```
+
+主角放大，旁边两三样小的都跟它有关系，字只写它说不出的，界面只留正在点的那一处。讲产品再加官网的 logo。换两次词还没有合适的，就自己画，接着往下做。[怎么找、怎么抠、怎么放](references/media-sourcing.md)。
 
 做出带声音的整片后，在本 Skill 目录运行，成片和工程写完整路径，任何 mp4 都行，十几秒出结果：
 
