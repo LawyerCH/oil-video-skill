@@ -116,7 +116,7 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
 
 > **Voiceover note (Pro):** Edit out mistakes and long silences before importing (auto rough-cut is not included). Audio and video stay local; transcribed text goes only to your configured AI model. Currently verified on macOS with Chinese narration.
 
-**Pro pricing:** **¥99 one-time** (no subscription), **coming soon** at **[video.oiloil.org](https://video.oiloil.org)**.
+**Pro pricing:** **¥99 one-time** (no subscription). **[Buy Pro →](https://video.oiloil.org/en/buy)** After payment, run `npx github:oil-oil/oil-cli install oil-video-pro` and follow the prompt to verify and install, or download the package from the website.
 
 ---
 

@@ -116,7 +116,7 @@ npx skills add oil-oil/oil-video
 
 > **口播说明（Pro）：** 使用前请先剪掉口误和多余气口（暂不自动粗剪）。所有音视频文件只在本机处理，听写文字仅交由你自己配置的 AI 模型使用；目前已在 macOS 中文口播场景验证。
 
-**Pro 价格：** **¥99 一次买断**（无续费），**即将开放购买**，详见 **[video.oiloil.org](https://video.oiloil.org)**。
+**Pro 价格：** **¥99 一次买断**（无续费），**[现在就能购买 →](https://video.oiloil.org/buy)**。付款后运行 `npx github:oil-oil/oil-cli install oil-video-pro`，按提示验证后即可安装；也可以在官网直接下载安装包。
 
 ---
 
