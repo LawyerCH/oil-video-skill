@@ -28,6 +28,10 @@ function url(s){
 function clean(s){
  return String(s??'').replace(/(?:https?:\/\/|[A-Za-z]:[\\/]|\/|~\/)[^\s]*/gi,'').replace(/[\r\n<>\[\]`*_]/g,' ').trim();
 }
+// The page asks for assets/a.png on every system. Windows writes assets\\a.png, also in lists made earlier.
+export const slash=(p,sep=path.sep)=>sep==='\\'?String(p).replaceAll('\\','/'):p;
+export const registered=(i,name,sep)=>slash(i.localPath,sep)===slash(name,sep);
+const outside=rel=>slash(rel).startsWith('../')||path.isAbsolute(rel);
 function run(){
  const {values:o,positionals:[cmd,dir,...extra]}=parseArgs({allowPositionals:true,options:{
   ...Object.fromEntries('id kind file role layer license author title source license-url in out edits verify'.split(' ').map(k=>[k,{type:'string'}])),
@@ -49,7 +53,7 @@ function run(){
   let p;
   if(path.isAbsolute(o.file)){
    p=local(path.dirname(o.file),path.basename(o.file));
-   if(path.relative(root,p).startsWith('../')){
+   if(outside(path.relative(root,p))){
     const folder=path.join(root,'assets');
     if(!fs.existsSync(folder))fs.mkdirSync(folder);
     local(root,'assets','dir');
@@ -60,7 +64,7 @@ function run(){
     p=dest;
    }
   }else p=local(root,o.file);
-  const item={id,kind,role,layer:o.layer,localPath:path.relative(root,p),sha256:hash(p),sourceUrl:url(o.source),author,title,license,
+  const item={id,kind,role,layer:o.layer,localPath:slash(path.relative(root,p)),sha256:hash(p),sourceUrl:url(o.source),author,title,license,
    licenseUrl:url(o['license-url']),acquiredAt:new Date().toISOString(),inSec,outSec,edits,usedInFinal:!o.unused,verifyStatus};
   items.push(item);
   const tmp=file+'.'+process.pid;
@@ -117,7 +121,7 @@ export function coverage(root,{vo,premix,dependencies=[]}={}){
    if(hash(local(root,i.localPath))!==i.sha256)errors.push("hash-mismatch "+i.localPath);
  }
  function record(name,kind,sha256,external=false){
-   const match=data.items.find(i=>i.usedInFinal!==false&&i.kind===kind&&i.sha256===sha256&&(external||i.localPath===name));
+   const match=data.items.find(i=>i.usedInFinal!==false&&i.kind===kind&&i.sha256===sha256&&(external||registered(i,name)));
    used.push({name,kind,sha256,registered:!!match});
    if(present&&!match)errors.push("unregistered "+kind+" "+name);
  }
@@ -131,7 +135,7 @@ export function coverage(root,{vo,premix,dependencies=[]}={}){
  for(const [role,input] of [["vo",vo],["premix",premix]])if(input){
    const p=local(path.dirname(path.resolve(input)),path.basename(input));
    const rel=path.relative(root,p);
-   record(rel.startsWith("../")?"--"+role:rel,"audio",hash(p),rel.startsWith("../"));
+   record(outside(rel)?"--"+role:slash(rel),"audio",hash(p),outside(rel));
  }
  for(const {name,sha256,media} of dependencies){
    if(name.startsWith("/__kit__/"))continue;

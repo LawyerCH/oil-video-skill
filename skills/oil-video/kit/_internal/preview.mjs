@@ -99,7 +99,7 @@ function rehearsal(){
   if(!source)throw Error("No usable script cues");
   duration=Math.max(duration,...cues.map(c=>c.end));
   const audio=["voice.wav","out/mix.wav"].map(x=>join(project,x)).find(existsSync);
-  const url=audio?relative(dirname(output),audio).split("/").map(encodeURIComponent).join("/"):null;
+  const url=audio?relative(dirname(output),audio).split(/[\\/]/).map(encodeURIComponent).join("/"):null;
   mkdirSync(dirname(output),{recursive:true});
   const engineering=readFileSync(new URL("../templates/engineering.css",import.meta.url),"utf8");
   const logo=readFileSync(new URL("../templates/brand.png",import.meta.url),"base64");

@@ -8,11 +8,13 @@ import { setTimeout as wait } from "node:timers/promises";
 
 const windowsHelp = '请安装 Google Chrome 或 Microsoft Edge。若已安装，可在同一 PowerShell 窗口设置 $env:CHROME_PATH = "C:\\浏览器目录\\chrome.exe" 后重试，Edge 请填 msedge.exe 的完整路径。';
 
-export function browserPath(platform = process.platform, env = process.env, exists = existsSync) {
-  if (env.CHROME_PATH) return env.CHROME_PATH;
+export function browserPath(platform = process.platform, env = process.env, exists = existsSync, own = true) {
+  if (own && env.CHROME_PATH) return env.CHROME_PATH;
   if (platform === "darwin") return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   if (platform !== "win32") return "google-chrome";
-  const roots = new Set([env.ProgramW6432, env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA]);
+  // Names of variables have no case on Windows, and some tools hand them over in capitals.
+  const named = Object.fromEntries(Object.entries(env).map(([k, v]) => [k.toLowerCase(), v]));
+  const roots = new Set(["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].map((k) => named[k.toLowerCase()]));
   for (const app of ["Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"]) {
     for (const root of roots) {
       if (!root || !win32.isAbsolute(root)) continue;

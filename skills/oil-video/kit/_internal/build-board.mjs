@@ -57,13 +57,13 @@ export function opener(page,platform=process.platform,env=process.env,exists=exi
   if(platform==="darwin")return {cmd:"open",args:[page]};
   if(platform!=="win32")return {cmd:"xdg-open",args:[page]};
   const url=pathToFileURL(page).href;
-  try{return {cmd:browserPath(platform,{...env,CHROME_PATH:""},exists),args:[url],stays:true}}catch{return {cmd:"rundll32",args:["url.dll,FileProtocolHandler",url]}}
+  try{return {cmd:browserPath(platform,env,exists,false),args:[url],stays:true}}catch{return {cmd:"rundll32",args:["url.dll,FileProtocolHandler",url],unsure:true}}
 }
 function show(page){
-  const why=blocked();if(why)return why;const {cmd,args,stays}=opener(page),failed="浏览器没有打开";
+  const why=blocked();if(why)return why;const {cmd,args,stays,unsure}=opener(page),failed="浏览器没有打开";
   // 浏览器会一直开着，不能等它结束
   if(stays){const c=external.spawn(cmd,args,{limit:0,detached:true,stdio:"ignore"});c.on("error",()=>{});c.unref();return c.pid?"":failed}
-  const r=external.spawnSync(cmd,args,{stdio:"ignore",timeout:10000});return r.error||r.status!==0?failed:"";
+  const r=external.spawnSync(cmd,args,{stdio:"ignore",timeout:10000});return r.error||r.status!==0?failed:unsure?"没找到 Chrome 或 Edge，交给系统打开了，可能只弹出一个选应用的框":"";
 }
 const OPENED="<!-- opened -->";
 
@@ -119,7 +119,7 @@ export function buildBoard(project,out="board.html",{open="first",library=[]}={}
     if(playable)chunks(file,b=>hash.update(b));else hash.update(bytes);
     const sum=hash.digest("hex");if(seen.has(sum))continue;seen.set(sum,1);
     let id=basename(file,extname(file));while(items.some(i=>i.id===id))id+="-2";
-    const note=told.get(file),folder=relative(join(root,"assets"),dirname(file)),group=folder&&!folder.startsWith("..")?folder.split("/")[0]:"",item={id,name:said.names?.[id]??(note?.title&&note.title.length<=14?note.title:id),file:relative(root,file).split("\\").join("/")};
+    const note=told.get(file),folder=relative(join(root,"assets"),dirname(file)),group=folder&&!folder.startsWith("..")?folder.split(/[\\/]/)[0]:"",item={id,name:said.names?.[id]??(note?.title&&note.title.length<=14?note.title:id),file:relative(root,file).split("\\").join("/")};
     try{
     if(SOUND.test(file)){const p=probe(file);Object.assign(item,{kind:"sound",sec:p.sec,peaks:peaks(file)})}
     else if(svg){const t=bytes.toString("utf8"),box=t.match(/viewBox=["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/),w=+(box?.[1]??t.match(/\bwidth=["']([\d.]+)/)?.[1]??100),h=+(box?.[2]??t.match(/\bheight=["']([\d.]+)/)?.[1]??100);Object.assign(item,{kind:"logo",w,h,src:"data:image/svg+xml;base64,"+bytes.toString("base64")})}
