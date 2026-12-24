@@ -55,6 +55,7 @@ export function hearFilm(mix,duration,energy,fps){
 const plain=s=>s.replace(/\d/g,"0").replace(/[^\p{L}\p{N}]/gu,""),load=s=>{const wide=(s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g)??[]).length,words=(s.match(/[A-Za-z]+|\d+/g)??[]).length;return wide+words*1.5};
 // What a viewer has to read, how small it is on a phone, and how long it stays.
 export async function readFilm(info,energy,image){
+  if(process.platform==="win32")return {note:(await runVisionOcr([])).reason};
   const short=Math.min(info.width,info.height),scale=Math.min(1,1080/short),step=Math.max(.7,info.duration/36),tmp=mkdtempSync(join(tmpdir(),"oil-read-"));
   try{
     await run("ffmpeg",["-v","error","-ss",(step/2).toFixed(3),"-i",info.file,"-vf",`fps=${(1/step).toFixed(6)}:round=near,scale=iw*${scale}:-2`,"-q:v","2",join(tmp,"%03d.jpg")],big);

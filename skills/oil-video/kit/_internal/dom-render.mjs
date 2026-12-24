@@ -3,6 +3,7 @@ import {configure,ready,cadence} from "./render-context.mjs";
 import {buildProfile,profileText} from "./render-profile.mjs";
 import {samplePeaks} from "./render-samples.mjs";
 import {planParts} from "./render-parts.mjs";
+import {installProof} from "./render-proof.mjs";
 import {cursorPoint} from "./look-seams.mjs";
 import {hostLayer,checkHost,withHost} from "./render-host.mjs";
 import {installSizes,resolutionWarnings} from "./render-resolution.mjs";
@@ -63,7 +64,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
     profile: { type: "boolean" },
     "double-raf": { type: "boolean" },
     "cursor-edges": { type: "boolean" },
-    reuse:{type:"boolean"},changed:{type:"string"},
+    reuse:{type:"boolean"},changed:{type:"string"},fresh:{type:"boolean"},
     host:{type:"string"},"host-box":{type:"string"},"host-mask":{type:"string"},
     "4k":{type:"boolean"},
     dsf: { type: "string" },
@@ -79,11 +80,11 @@ if (opts.help) {
     "  --still <sec>      Render single frame at timestamp\n" +
     "  --sheet            Render 4x4 contact sheet grid.jpg\n" +
     "  --export           Export full-resolution MP4 (default 60fps)\n" +
-    "  --draft            Export fast 0.5x/15fps draft MP4\n" +
+    "  --draft            Half-size preview at project frame rate (default mode)\n" +
     "  --serve            Start local interactive timeline preview server\n" +
     "  --ratio <r>        16:9 | 9:16 | 3:4 | 4:3 | 4:5 | 1:1\n" +
     "  --width/--height   Custom even pixel dimensions\n" +
-    "  --fps <n>          Frame rate, e.g. 30000/1001 (default: 60 export, 15 draft)\n" +
+    "  --fps <n>          Frame rate, e.g. 30000/1001 (default: 60)\n" +
     "  --crf <n>          libx264 CRF quality (default: 17 export, 24 draft; use 20 for grainy canvas)\n" +
     "  --workers <n>      Parallel browser workers (1..8)\n" +
     "  --inspect <json>   Internal preview request (see node kit/oil.mjs preview --help)\n" +
@@ -99,8 +100,9 @@ if (opts.help) {
     "  --png-pipe         Lossless PNG frames (export default)\n" +
     "  --profile          Diagnose slow sections and elements. Alone: discard the test export. With --export/--draft: keep output\n" +
     "  --double-raf       Always wait for two refreshes, including opted-in synchronous pages\n" +
-    "  --reuse            Cache two-second sections for deterministic full exports\n" +
-    "  --changed 2..4     Reuse the previous export outside the declared edits to the entry page\n" +
+    "  --reuse            Also cache full clips shorter than four seconds\n" +
+    "  --changed 2..4     Always redraw this interval, verify all others\n" +
+    "  --fresh            Redraw every section with the same encoding boundaries\n" +
     "  --host file        Overlay presenter video during encoding [--host-box x,y,w,h] [--host-mask mask.png]\n" +
     "  --4k               Double actual pixel dimensions while keeping page layout unchanged\n" +
     "  --port <n>         Preview server port (default: 4173)\n" +
@@ -112,8 +114,13 @@ if (opts.help) {
 const diagnoseOnly=opts.profile&&!opts.export&&!opts.draft&&!opts.serve&&!opts.inspect&&!opts.smoke&&!opts.sheet&&opts.still==null;
 if(diagnoseOnly&&opts.out)throw Error("Use --export --profile to save an output file");
 if(diagnoseOnly)opts.export=true;
-const reuse=opts.reuse||opts.changed!=null;
-if(reuse&&(!opts.export||opts.draft||opts.profile||opts.range||opts["range-frames"]||Number(opts.slow)!==1))
+if(dir&&!opts.export&&!opts.draft&&!opts.serve&&!opts.inspect&&!opts.smoke&&!opts.sheet&&opts.still==null){
+  if(opts["4k"])opts.export=true;
+  else {opts.draft=true;opts.fps??="60"}
+}
+const reuse=opts.reuse||opts.changed!=null||opts.fresh;
+const cacheable=(opts.export||opts.draft)&&!opts.profile&&!opts.range&&!opts["range-frames"]&&Number(opts.slow)===1;
+if(reuse&&!cacheable)
   throw Error("--reuse and --changed require a full --export without --profile, --range or --slow");
 if (opts.dsf !== undefined && !["1", "2"].includes(opts.dsf)) throw Error("Expected --dsf 1 or 2");
 if (opts["jpeg-pipe"] && opts["png-pipe"]) throw Error("Choose one frame pipe");
@@ -131,7 +138,7 @@ const W = Number(opts.width || defW);
 const H = Number(opts.height || defH);
 const isDraft = !!opts.draft;
 if(![W,H].every(n=>Number.isSafeInteger(n)&&n>0))throw Error("Invalid dimensions");
-const rate=opts.fps??(isDraft?"15":"60");
+const rate=opts.fps??"60";
 const {fpsNum,fpsDen,fps:FPS}=cadence(rate);
 const offset=Number(opts["global-frame-offset"]??0),range=opts["range-frames"];
 if(!Number.isSafeInteger(offset)||offset<0)throw Error("Invalid global frame offset");
@@ -323,12 +330,18 @@ const port = server.address().port;
 const pageUrl = `http://127.0.0.1:${port}/${opts.entry}`;
 
 const errors = [];
+let cache;
 const t0 = performance.now();
 
-async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=errors } = {}) {
-  const b = await launchMutedChrome(issues,{mediaChecks:true});
+async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=errors, reference=false } = {}) {
+  const b = await launchMutedChrome(issues,{mediaChecks:true,reference});
   try {
     await configure(b,W,H,dsf,FPS*SLOW);
+    if(opts.inspect&&JSON.parse(opts.inspect).mode==="actions"){
+      const {listenActions}=await import("./action-marks.mjs");
+      await b.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+listenActions.toString()+")()"});
+    }
+    if(cacheable)await b.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+installProof.toString()+")()"});
     await b.call("Page.navigate", { url: pageUrl });
     for (let i = 0; i < 200; i++) {
       const ready = await b.evaluate("document.readyState === 'complete'").catch(() => false);
@@ -336,6 +349,7 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
       await new Promise((r) => setTimeout(r, 35));
     }
     await b.evaluate(ready);
+    const preload=await b.evaluate("window.__oilPreload");
     if(scale===2)await b.evaluate("("+installSizes.toString()+")()");
     const duration = Number(await b.evaluate("Number(window.DURATION ?? 16)"));
     if(!Number.isFinite(duration)||duration<=0)throw Error("Invalid project duration");
@@ -362,11 +376,13 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
       })()`).catch(() => null);
     }
 
-    async function snapAt(t, format = "jpeg", quality = 96, index, timing) {
+    async function snapAt(t, format = "jpeg", quality = 96, index, timing,record=false) {
       const before=timing&&performance.now();
       const budget=index!=null&&(opts.export||isDraft)&&!opts["double-raf"]?1:2;
       const frame=`window.__oilFrame(${t},${JSON.stringify(meta(t,duration,index))},${!!timing},${budget})`;
-      const metrics=await b.evaluate(scale===2?frame+`.then(data=>{window.__oilScreenSizes(${t});return data})`:frame);
+      let draw=scale===2?frame+`.then(data=>{window.__oilScreenSizes(${t});return data})`:frame;
+      if(record)draw+=".then(()=>window.__oilState())";
+      const metrics=await b.evaluate(draw);
       if(format==="measure") return;
       const sent=timing&&performance.now();
       const { data } = await b.call("Page.captureScreenshot", {
@@ -377,6 +393,7 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
       });
       const received=timing&&performance.now();
       const bytes=Buffer.from(data, "base64");
+      if(record)cache.record(index,metrics);
       if(timing)Object.assign(timing,metrics,{
         capture:received-sent,unpack:performance.now()-received,
         transport:Math.max(0,sent-before-metrics.script-metrics.media-metrics.refresh)
@@ -384,7 +401,7 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
       return bytes;
     }
 
-    return { browser: b, duration, webglRenderer, snapAt };
+    return { browser: b, duration, webglRenderer, snapAt,preload };
   } catch (err) {
     await b.close();
     throw err;
@@ -461,7 +478,7 @@ async function renderRangeToFile({
     const ft0 = performance.now();
     const at=Math.min(endT - 0.0001,t);
     const timing=collectProfile?{t:at,index:i,globalFrame:meta(at,prepared.duration,i).globalFrame}:null;
-    const buf = await prepared.snapAt(at, usePngPipe ? "png" : "jpeg", isDraft ? 82 : 96,i,timing);
+    const buf = await prepared.snapAt(at, usePngPipe ? "png" : "jpeg", isDraft ? 82 : 96,i,timing,!!cache);
     // Only chapter exports inspect the actual boundary frames. No extra seek.
     if(cursorEdges&&(i<4||i>=totalFrames-4))
       cursorEdges[i]=await prepared.browser.evaluate("("+cursorPoint.toString()+")("+outW+","+outH+")").catch(()=>null);
@@ -617,9 +634,36 @@ try {
     const autoWorkers = totalFrames >= 120 ? Math.min(4, Math.max(1, Math.floor(cpus().length / 2))) : 1;
     const reqWorkers = opts.workers != null ? Number(opts.workers) : autoWorkers;
     const cursorEdges=opts["cursor-edges"]?{}:undefined;
-    const cache=reuse?planParts(root,inputs,{entry:opts.entry,duration,totalFrames,fps:FPS,fpsNum,fpsDen,offset,host,edges:!!cursorEdges,
-      W,H,dsf,outW,outH,crf:CRF,usePngPipe,doubleRaf:!!opts["double-raf"],chrome:(await primary.browser.call("Browser.getVersion")).product},opts.changed):null;
-    const numWorkers = Math.max(1, Math.min(8,cache?.summary.rendered.length??8, Number.isFinite(reqWorkers) ? Math.floor(reqWorkers) : 1, Math.floor(totalFrames / 30) || 1));
+    cache=cacheable&&(reuse||duration>=4)?planParts(root,inputs,{entry:opts.entry,duration,totalFrames,fps:FPS,fpsNum,fpsDen,offset,host,edges:!!cursorEdges,
+      W,H,dsf,outW,outH,crf:CRF,usePngPipe,draft:isDraft,workers:reqWorkers,doubleRaf:!!opts["double-raf"],chrome:await primary.browser.call("Browser.getVersion")},opts.changed,opts.fresh):null;
+    const workerLimit=Math.max(1,Math.min(8,Number.isFinite(reqWorkers)?Math.floor(reqWorkers):1,Math.floor(totalFrames/30)||1));
+    const bind=prep=>prep.browser.evaluate("window.__oilFiles="+JSON.stringify(cache.files)+";window.__oilChangedMedia="+JSON.stringify(cache.changedMedia)+";true");
+    if(cache)await bind(primary);
+    // Keep the original worker/encoding boundaries on unsupported pages.
+    const unsupported=cache&&await primary.browser.evaluate("window.__oilState(true).then(row=>row.why||null)");
+    if(unsupported&&!opts.reuse&&opts.changed==null)cache=null;
+    if(cache){
+      const started=performance.now(),checks=[],issues=[];
+      try{
+        if(unsupported||cache.unsupported)throw Error(unsupported||cache.unsupported);
+        const more=await Promise.allSettled(Array.from({length:Math.min(cache.parts.length,workerLimit)},
+          ()=>openPreparedBrowser({dsf,reference:true,errors:issues})));
+        for(const r of more)if(r.status==="fulfilled")checks.push(r.value);
+        for(const r of more)if(r.status==="rejected")throw r.reason;
+        await Promise.all(checks.map(bind));
+        await cache.verify(checks,i=>{
+          const t=Math.min(endT-.0001,i/FPS);return [t,meta(t,duration,i)];
+        });
+        await Promise.all(checks.map(p=>p.browser.flushNetwork()));
+        if(issues.length)throw Error(issues[0]);
+      }catch(e){cache.discard(e.message)}
+      finally{await Promise.all(checks.map(p=>p.browser.close().catch(()=>{})))}
+      cache.summary.checkMs=Math.round(performance.now()-started);
+      console.error("复用 "+cache.summary.reused+"/"+cache.summary.parts+" 截，实截核对 "+cache.summary.checkedPictures+" 帧。"+(cache.summary.reason||""));
+    }
+    const lanes=cache?Math.min(workerLimit,cache.parts.length):workerLimit;
+    const jobs=Array.from({length:lanes},(_,i)=>i).filter(i=>!cache||cache.parts.some((p,k)=>k%lanes===i&&!p.path));
+    const numWorkers=Math.max(1,jobs.length);
 
     if(cursorEdges&&cache)Object.assign(cursorEdges,cache.edges);
     let doneFrames = cache?.summary.reusedFrames??0;
@@ -657,6 +701,7 @@ try {
         const started=await Promise.allSettled(extraPromises);
         const extras=started.filter(x=>x.status==="fulfilled").map(x=>x.value);
         for(const e of extras)openBrowsers.push(e.browser);
+        if(cache)await Promise.all(extras.map(bind));
         const failed=started.find(x=>x.status==="rejected");
         if(failed)throw failed.reason;
         const workers = [primary, ...extras];
@@ -665,11 +710,25 @@ try {
         const parts=cache?.parts??workers.map((_,k)=>({
           start:Math.floor(k*totalFrames/numWorkers),end:Math.floor((k+1)*totalFrames/numWorkers)
         }));
-        const pending=parts.filter(p=>!p.path);
         const tasks = workers.map(async(prep, k) => {
           const rows=[];
-          for(let i=k;i<pending.length;i+=numWorkers){
-            const p=pending[i];
+          if(!jobs.length)return rows;
+          const lane=jobs[k],last=parts.findLastIndex((p,i)=>i%lanes===lane&&!p.path);
+          for(let i=lane;i<=last;i+=lanes){
+            const p=parts[i];
+            if(p.path){
+              // Keep the same history for the next edited scene as in a
+              // cold export, even with several interleaved browser workers.
+              for(let a=p.start;a<p.end;a+=25){
+                const args=[];
+                for(let j=a;j<Math.min(a+25,p.end);j++){
+                  const t=Math.min(endT-.0001,j/FPS);args.push([t,meta(t,duration,j)]);
+                }
+                const replay=await prep.browser.evaluate("window.__oilReplay("+JSON.stringify(args)+")");
+                if(!replay.keys)throw Error("Frame state changed after verification. Re-run with --fresh.");
+              }
+              continue;
+            }
             p.path=cache?tx.temp(p.target):join(segTmp,`seg_${String(i).padStart(2,"0")}.mp4`);
             const result=await renderRangeToFile({
               prepared:prep,cursorEdges,totalFrames,frameStart:p.start,frameEnd:p.end,startT,endT,usePngPipe,outW,outH,
@@ -768,6 +827,7 @@ try {
       viewport: `${W}x${H}`,
       dsf,
       workers: numWorkers,
+      ...(primary.preload?.files?{preload:primary.preload}:{}),
       ...(cache?{segments:cache.summary}:{}),
       ...(host?{host:{box:host.box,sha256:host.sha256,maskSha256:host.maskSha256}}:{}),
       ...(scale===2?{upscaled,checkedFrames:totalFrames-(cache?.summary.reusedFrames??0)}:{}),

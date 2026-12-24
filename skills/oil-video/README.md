@@ -8,7 +8,7 @@
 
 ## 交付与兼容入口
 
-在任意目录调用安装包的 `kit/oil.mjs`。旧 `style-spec.mjs`、`audio-kit.mjs`、`dom-render.mjs` 分别迁移到 `node kit/oil.mjs style`、`audio`、`render`，其余常用脚本去掉扩展名作为子命令。浏览器引用 `/__kit__/oil-runtime.js`。运行环境仍需 Chrome、FFmpeg 和 ffprobe。
+在任意目录调用安装包的 `kit/oil.mjs`。旧 `style-spec.mjs`、`audio-kit.mjs`、`dom-render.mjs` 分别迁移到 `node kit/oil.mjs style`、`audio`、`render`，其余常用脚本去掉扩展名作为子命令。浏览器引用 `/__kit__/oil-runtime.js`。
 
 `blocking` 和必需核验缺失决定退出码。静态讲解、停顿、节奏与风格建议见 `advisory`，无需改动即可导出。草稿显式标识，24 fps 可正式交付。如何登记留白、核验主体变化和处理旧报告见[排障](references/troubleshooting.md)。
 
@@ -20,6 +20,8 @@
 
 整个包是一个目录，原样放进宿主的 Skill 目录即可，不用拆开。带风格的版本把它们放在 `styles/`，用浏览器打开里面的 `catalog.html` 可以看图挑选。
 
+在 Windows 的 PowerShell 里，装好 Node.js 22+ 和 Git 后，免费版运行 `npx.cmd skills add oil-oil/oil-video`，已购买 Pro 则运行 `npx.cmd github:oil-oil/oil-cli install oil-video-pro`。两者选一个即可。
+
 更新时整包替换。自建风格放在 `~/.oil-video/styles/`，不在包内，更新不会碰到。
 
 - **Pro 版**：运行 `npx github:oil-oil/oil-cli update oil-video-pro`。你直接改过包里的文件时，旧的整份会先备份到 `~/.oil-video/backups/`。
@@ -29,8 +31,9 @@ Pro 版会自己留意新版：平时跑命令时在后台查一次版本号，�
 
 ## 兼容性与依赖
 
-- **运行环境**：Node.js 22+、本机 Chrome / Chromium、`ffmpeg`、`ffprobe`、Ruby 标准库 YAML（用于拓展包 `SKILL.md` frontmatter 校验）。
-- 已在 macOS 验证本地渲染和 Chrome 回归。Linux 与 Windows 待实机验证。
+- 出片需要 Node.js 22+、Chrome 或 Chromium、`ffmpeg` 和 `ffprobe`。只有校验扩展风格才需要 Ruby 和 YAML。
+- Windows 11 也能用自带的 Edge。PowerShell 拦下 `npx` 时可用 `npx.cmd`。FFmpeg 解压后，在同一窗口运行 `$env:Path = "C:\工具\ffmpeg\bin;$env:Path"`，把目录换成实际路径。
+- 已在 macOS 和 Windows 11 验证出片。Windows 需手动核对画面文字和人脸裁切，照片抠图可用 `cutout --points`、`--oval` 或 `--plain`。Linux 待实机验证。
 - **内置免联网资产**：21 条 CC0 1.0 真实物理 Foley 实录、6 首实听精选 CC0 商业乐曲；网页抓拍与免 Key 开源素材检索（Wikimedia / NASA / Archive / Freesound CC0）按需联网。
 
 ## 配置

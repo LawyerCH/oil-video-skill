@@ -189,13 +189,26 @@ export function soundSheet(project,args=[]){
     const only=Object.keys(old).every(k=>["duration","music","events"].includes(k))&&music&&!old.events?.length;
     if(!only&&(!old.fromMoves||old.fromMoves!==mark([old.duration,old.events])))throw Error("cues.json 里有你自己改过的内容，先改名再生成");
   }
-  const {events,duration}=JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),root,"--smoke",...args],{encoding:"utf8",maxBuffer:32*1024**2}));
+  const {events,duration,marks}=JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),root,"--inspect",JSON.stringify({mode:"actions"}),...args],{encoding:"utf8",maxBuffer:32*1024**2}));
   const lines=events.filter(e=>e.attributes?.rhythm).map(e=>e.attributes.rhythm);
   const list=events.flatMap(e=>(e.attributes?.sounds||[]).map(s=>({at:+s.at.toFixed(3),db:s.db,[s.type?"type":"sample"]:s.type??s.sample,...(s.sample?{align:"attack"}:{})}))).sort((a,b)=>a.at-b.at);
   if(lines.length){
     const {events:rows,hush,tips,shape}=scored(lines,list);
     writeFileSync(file,JSON.stringify({fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),...(hush.length?{hush}:{}),events:rows},null,2)+"\n");
     return {ok:true,file,count:rows.length,rhythm:shape,tips};
+  }
+  if(marks.length||events.length){
+    const supplied=list.slice();
+    const types=new Map([["click","pointer-click"],["press","pointer-click"],["drop","card-drop"],["land","card-drop"],
+      ["drag","silk-shift"],["glide","soft-glide"],["camera","soft-glide"],["draw","pen-stroke"],["pen","pen-stroke"]]);
+    for(const e of events)if(e.layer==="authored"&&!e.attributes?.sounds?.length)marks.push({kind:e.kind,at:e.peak??e.tStart});
+    for(const {kind,at} of marks){
+      if(!Number.isFinite(at)||at<0||at>=duration||supplied.some(hit=>Math.abs(hit.at-at)<.12))continue;
+      const t=+at.toFixed(3);
+      if(kind==="key")list.push({at:t,sample:"ctrl-key",align:"attack",db:-29});
+      else if(types.has(kind))list.push({at:t,type:types.get(kind),db:kind==="glide"||kind==="camera"?-27:-24});
+    }
+    list.sort((a,b)=>a.at-b.at);
   }
   // Two hits inside one breath read as a stutter. Keep the stronger.
   const kept=[];for(const s of list){const last=kept.at(-1);if(last&&s.at-last.at<.09){if((s.db??0)>(last.db??0))kept[kept.length-1]=s}else kept.push(s)}

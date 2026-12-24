@@ -8,6 +8,7 @@ import {parseArgs} from "node:util";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {cpus} from "node:os";
+import {checkLanes,parallel} from "./check-pool.mjs";
 import {FONT_OPT} from "./cmp.mjs";
 import {readFilm} from "./look-film.mjs";
 import {findPixels,findRims,findTracks,findGround,findSound,turns,merge,KINDS} from "./look-find.mjs";
@@ -19,11 +20,14 @@ const USAGE=`node kit/oil.mjs look <工程目录>              渲染当前源�
 node kit/oil.mjs look <成片.mp4> [工程目录]     看现成的片子，旁边有工程会自动读元素位置
 node kit/oil.mjs look <改前.mp4> <改后.mp4>     只做前后对比
 node kit/oil.mjs look <成片.mp4> --seams       并排看换章，标出光标跳距。旧片可加 --at 12,30 --cursor 位置.json
+node kit/oil.mjs look <工程目录> --contacts    单查光标与字幕重叠，不导出
   --range 2..4      只看这几秒
   --at 1.2,3.5      指定对照时刻，默认自动挑
   --ratio 16:9      工程画幅，默认沿用上次导出
+  --fps 30          工程帧率，默认沿用上次帧率或 60
   --vo a.wav        原声，和 cues.json 一起混进小样
   --entry a.html    工程入口
+  --fresh           整条重画，不沿用上次留下的片段
   --labels 甲,乙     对比片上的名字，例如 参考,复刻
   --max 8           最多出几张图
   --out <目录>      默认工程的 out/look，或成片旁的 look-<片名>
@@ -37,7 +41,7 @@ async function pool(list,n,work){
   await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;out[k]=await work(list[k],k)}}));
   return out;
 }
-const lanes=Math.max(2,Math.min(4,cpus().length>>2));
+let lanes=1;
 
 function probe(file){
   const d=JSON.parse(execFileSync("ffprobe",["-v","error","-show_entries","stream=codec_type,width,height,avg_frame_rate,nb_frames,duration:format=duration","-of","json",file],{encoding:"utf8"}));
@@ -48,10 +52,27 @@ function probe(file){
 }
 
 // Tile statistics for every native frame, held as numbers rather than pictures.
-async function scan(info){
+async function scan(info,over,project){
   const wide=info.width>=info.height,W=wide?192:108,H=wide?108:192,S=12,C=W/S,R=H/S,K=C*R,size=W*H*3;
-  const child=spawn("ffmpeg",["-v","error","-i",info.file,"-map","0:v:0","-vf",`scale=${W}:${H}:flags=area,format=rgb24`,"-fps_mode","passthrough","-f","rawvideo","-"],{stdio:["ignore","pipe","inherit"]});
-  const code=new Promise(r=>child.once("close",r));
+  // Decode the long file once for tiles, the four rims and the overview.
+  const overview=Number.isSafeInteger(info.frames)&&info.frames>0;
+  // Windows builds of ffmpeg write to no pipe but the standard ones, so the rims go through a file.
+  const extras=[],outputs=[],rimFile=over+".rims";
+  if(!project){
+    extras.push(rimGraph(info,"[rim]"));
+    outputs.push("-map","[edges]","-f","rawvideo",rimFile);
+  }
+  if(overview){
+    const list=[...new Set(overviewFrames(info,project,info.frames))];
+    const {cols,w,h}=tileSize(info,list.length);
+    const tags=list.map((f,i)=>text(`${(f/info.fps).toFixed(3)}s  F${f}`,`fontcolor=white:enable='eq(n,${i})'`)).join(",");
+    extras.push(`[over]select='${list.map(f=>"eq(n,"+f+")").join("+")}',setpts=N/25/TB,scale=${w}:${h}:flags=lanczos,setsar=1,pad=iw:ih+${LABEL}:0:${LABEL}:color=0x15171a,${tags},tile=${cols}x${Math.ceil(list.length/cols)}:padding=4:color=0x3a3f47[grid]`);
+    outputs.push("-map","[grid]","-frames:v","1","-q:v","3",over);
+  }
+  const prefix=extras.length?"[0:v]split="+(extras.length+1)+"[main]"+(project?"":"[rim]")+(overview?"[over]":"")+";[main]":"[0:v]";
+  const graph=[prefix+`scale=${W}:${H}:flags=area,format=rgb24[tiles]`,...extras].join(";");
+  const child=spawn("ffmpeg",["-v","error","-y","-i",info.file,"-filter_complex",graph,"-map","[tiles]","-fps_mode","passthrough","-f","rawvideo","pipe:1",...outputs],{stdio:["ignore","pipe","inherit"]});
+  const code=new Promise(r=>{child.once("error",()=>r(-1));child.once("close",r)});
   const diff=[],ink=[],tone=[];
   let tail=Buffer.alloc(0),prev=null;
   for await(const chunk of child.stdout){
@@ -71,20 +92,32 @@ async function scan(info){
     }
     tail=Buffer.from(data.subarray(p));
   }
-  if(await code!==0||!diff.length)throw Error("读不出画面 "+info.file);
-  return {diff,ink,tone,cols:C,rows:R,fps:info.fps,count:diff.length};
+  const bad=await code!==0||!diff.length||tail.length,rimBytes=!bad&&!project?readFileSync(rimFile):null;
+  rmSync(rimFile,{force:true});
+  if(bad)throw Error("读不出画面 "+info.file);
+  return {diff,ink,tone,cols:C,rows:R,fps:info.fps,count:diff.length,
+    overview:overview&&info.frames===diff.length&&existsSync(over),edges:project?null:rimData(info,rimBytes)};
 }
 export async function frames(file,fps,from,count,W,H){
   const raw=(await run("ffmpeg",["-v","error","-ss",Math.max(0,(from-.5)/fps).toFixed(6),"-i",file,"-frames:v",String(count),"-vf",`scale=${W}:${H}:flags=area,format=gray`,"-fps_mode","passthrough","-f","rawvideo","-"],{...big,encoding:"buffer"})).stdout;
   return Array.from({length:Math.floor(raw.length/(W*H))},(_,i)=>raw.subarray(i*W*H,(i+1)*W*H));
 }
 // The outermost pixels of all four sides, too thin for the tile grid.
-async function rims(info){
+function rimGraph(info,source){
   const {width:w,height:h}=info,b=Math.max(8,Math.round(Math.min(w,h)/54)),N=40;
   const side=(c,turn)=>`crop=${c},${turn?"transpose=0,":""}scale=${b}:${N}:flags=area`;
-  const graph=`[0:v]fps=12,split=4[a][b][c][d];[a]${side(`${b}:${h}:0:0`)}[l];[b]hflip,${side(`${b}:${h}:0:0`)}[r];[c]${side(`${w}:${b}:0:0`,1)}[t];[d]vflip,${side(`${w}:${b}:0:0`,1)}[u];[l][r][t][u]hstack=4,format=rgb24[v]`;
-  const raw=(await run("ffmpeg",["-v","error","-i",info.file,"-filter_complex",graph,"-map","[v]","-f","rawvideo","-"],{...big,encoding:"buffer"})).stdout;
+  return `${source}fps=12,split=4[a][b][c][d];[a]${side(`${b}:${h}:0:0`)}[l];[b]hflip,${side(`${b}:${h}:0:0`)}[r];[c]${side(`${w}:${b}:0:0`,1)}[t];[d]vflip,${side(`${w}:${b}:0:0`,1)}[u];[l][r][t][u]hstack=4,format=rgb24[edges]`;
+}
+function rimData(info,raw){
+  const b=Math.max(8,Math.round(Math.min(info.width,info.height)/54)),N=40;
   return {raw,band:b,rows:N,fps:12,count:Math.floor(raw.length/(b*4*N*3))};
+}
+async function rims(info){
+  return rimData(info,(await run("ffmpeg",["-v","error","-i",info.file,"-filter_complex",rimGraph(info,"[0:v]"),"-map","[edges]","-f","rawvideo","-"],{...big,encoding:"buffer"})).stdout);
+}
+function overviewFrames(info,project,count){
+  const n=project||info.duration<15?12:24;
+  return Array.from({length:n},(_,i)=>Math.floor((i+.5)*count/n));
 }
 async function sound(file){
   const raw=(await run("ffmpeg",["-v","error","-i",file,"-map","0:a:0","-ac","1","-ar","16000","-f","f32le","-"],{...big,encoding:"buffer"})).stdout;
@@ -103,9 +136,12 @@ async function trackProject(proj,opts,scanned,map){
   if(list.length>6000)list=list.slice(0,6000);
   if(!list.length)return null;
   const args=[proj,"--fps",String(fps),"--entry",opts.entry,"--width",String(map.width),"--height",String(map.height)];
-  const parts=list.length>500?Math.min(lanes,Math.ceil(list.length/400)):1,size=Math.ceil(list.length/parts);
-  const results=await Promise.all(Array.from({length:parts},(_,i)=>run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),...args,
-    "--inspect",JSON.stringify({mode:"track",frames:list.slice(i*size,(i+1)*size)})],big).then(r=>JSON.parse(r.stdout))));
+  // Keep the same boundaries, even on a busy machine. Only the number of
+  // simultaneous browsers changes, never which frames belong to a track.
+  const partition=Math.max(2,Math.min(4,cpus().length>>2));
+  const parts=list.length>500?Math.min(partition,Math.ceil(list.length/400)):1,size=Math.ceil(list.length/parts);
+  const results=await parallel(Array.from({length:parts},(_,i)=>()=>run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),...args,
+    "--inspect",JSON.stringify({mode:"track",frames:list.slice(i*size,(i+1)*size)})],big).then(r=>JSON.parse(r.stdout))),lanes);
   // Each browser numbers elements itself, so keep the parts separate.
   return {parts:results,partial:whole>list.length?list.at(-1)/fps:null};
 }
@@ -157,6 +193,16 @@ function zoom(f,info){
   return {w:W,h:H,x:Math.max(0,Math.min(info.width-W,Math.round(x+w/2-W/2))),y:Math.max(0,Math.min(info.height-H,Math.round(y+h/2-H/2)))};
 }
 
+async function contactScan(proj,opts,map,end,fps){
+  const args=[proj,"--entry",opts.entry,"--inspect",JSON.stringify({mode:"contacts",start:map.start,end})];
+  if(map.width)args.push("--width",String(map.width),"--height",String(map.height));
+  else if(opts.ratio)args.push("--ratio",opts.ratio);
+  if(fps)args.push("--fps",String(fps));
+  const result=JSON.parse((await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),...args],big)).stdout);
+  result.lines=result.contacts.map(c=>sec(c.first/result.fps)+"–"+sec(c.last/result.fps)+" 光标碰到字幕「"+c.text+"」");
+  if(!result.both)result.lines.push("未同时取得光标与字幕的可见位置，无法判断是否重叠");
+  return result;
+}
 async function watch(video,proj,opts,dir,tag=""){
   const info=probe(video),started=performance.now();
   mkdirSync(dir,{recursive:true});
@@ -164,7 +210,8 @@ async function watch(video,proj,opts,dir,tag=""){
   const past=proj&&(json(join(dir,"events.json"))||json(join(proj,"out/events.json")))?.timeMap;
   if(past&&past.sha256===sha(video))Object.assign(map,{start:past.start??0,slow:past.slow??1,width:past.stageWidth??info.width,height:past.stageHeight??info.height});
   else if(past&&proj&&Math.abs(past.width/past.height-info.width/info.height)<.01)Object.assign(map,{width:past.stageWidth??info.width,height:past.stageHeight??info.height});
-  const s=await scan(info);
+  const over=join(dir,tag+"00-overview.jpg");
+  const s=await scan(info,over,proj);
   let track=null;
   if(proj)try{track=await trackProject(proj,opts,s,map)}catch(e){notes.push("没能从工程读取元素位置，只看了像素。原因 "+(String(e.stderr||e.message).split("\n").find(l=>/error/i.test(l))||String(e.message)).trim().slice(0,200))}
   if(track&&Math.abs(track.parts[0].duration-(map.start+info.duration/map.slow))>.1&&map.start===0&&track.parts[0].duration<info.duration-.1){track=null;notes.push("工程时长和成片对不上，元素位置没有采用。")}
@@ -174,8 +221,19 @@ async function watch(video,proj,opts,dir,tag=""){
   // A painted canvas hides its parts from the page, so pixels must answer.
   const canvas=track?.parts.some(p=>p.rows.some(r=>p.items[r[1]]?.tag==="canvas"&&r[9]*r[10]>p.width*p.height*.3));
   if(canvas)notes.push("主画面画在 Canvas 里，只能读到其中的光标和外层元素，画布里的物件按像素判断。");
-  const found=await findPixels(s,info,frames,!!track&&!canvas,lanes);
-  if(!track||canvas)found.push(...findRims(await rims(info),info));
+  const energy=s.diff.map(d=>d.reduce((a,b)=>a+b,0)/d.length);
+  let readError;
+  const [found,edges,read,contacts]=await parallel([
+    ()=>findPixels(s,info,frames,!!track&&!canvas,Math.max(1,lanes-(proj?3:1))),
+    async()=>!track||canvas?findRims(s.edges??await rims(info),info):[],
+    async()=>!proj||opts.words?readFilm(info,energy,join(dir,tag+"00-text.jpg")).catch(e=>{readError=e;return null}):null,
+    async()=>proj?contactScan(proj,opts,map,map.start+info.duration/map.slow,Math.max(60,Math.ceil(info.fps*map.slow))).catch(e=>{notes.push("字幕与光标位置未查成。"+reason(e).slice(0,160));return null}):null
+  ],lanes);
+  found.push(...edges);
+  if(contacts)for(const c of contacts.contacts){
+    const start=(c.first/contacts.fps-map.start)*map.slow,end=(c.last/contacts.fps-map.start)*map.slow;
+    if(start>=0&&start<info.duration)found.push({kind:"caption",who:"光标",what:"碰到字幕「"+c.text+"」",start,end,at:start,sure:false,size:1});
+  }
   const moves=[];
   if(track)for(const part of track.parts){const r=findTracks(part,map,s,info);found.push(...r.found);moves.push(...r.moves);}
   if(proj&&map.start===0&&map.slow===1)try{
@@ -187,14 +245,14 @@ async function watch(video,proj,opts,dir,tag=""){
   const trial=existsSync(join(dir,"stem.wav"))&&basename(video)==="now.mp4",place=trial?dir:proj&&join(proj,"out"),stem=proj&&[join(place,trial?"stem.wav":"sfx-stem.wav")].find(existsSync);
   if(info.audio||cues?.events?.length)found.push(...findSound({s,moves,map,cues,duration:info.duration,
     wave:map.start===0&&map.slow===1&&stem?await sound(stem):info.audio?await sound(video):null,notes}));
-  const energy=s.diff.map(d=>d.reduce((a,b)=>a+b,0)/d.length);
   let heard=null;
   if(info.audio||cues?.events?.length)try{
     heard=soundPicture({proj,film:video,hasAudio:info.audio,cues,stem,used:place&&json(join(place,"audio-used.json")),events:place&&json(join(place,"events.json"))?.events,
       vo:opts.vo&&resolve(opts.vo),map,duration:info.duration,energy,fps:s.fps,turns:turns(s,moves,info.duration),out:join(dir,tag+"00-sound.png")});
   }catch(e){notes.push("声音图没有画出来。"+String(e.message).slice(0,200))}
   // Words can only be measured from the picture when there is no page to ask.
-  let read=null;if(!proj||opts.words)try{read=await readFilm(info,energy,join(dir,tag+"00-text.jpg"));if(read.note)notes.push(read.note)}catch(e){notes.push("屏上的字没有检查成。"+String(e.message).slice(0,160))}
+  if(read?.note)notes.push(read.note);
+  if(readError)notes.push("屏上的字没有检查成。"+String(readError.message).slice(0,160));
   // The sound sheet already answers this for a film on its own.
   if(heard?.heard)notes.splice(0,notes.length,...notes.filter(n=>!n.startsWith("声轨里有连续的")));
   if(!proj&&!info.audio)notes.push("这条片子没有声音。");
@@ -212,9 +270,8 @@ async function watch(video,proj,opts,dir,tag=""){
     f.box=zoom(f,info);
     f.frames=await sheet(info,choose(f,s.fps,s.count),f.image,{box:f.box,mark:[Math.round(f.at*s.fps)]});
   });
-  const over=join(dir,tag+"00-overview.jpg");
-  await sheet(info,Array.from({length:proj||info.duration<15?12:24},(_,i,n=proj||info.duration<15?12:24)=>Math.floor((i+.5)*s.count/n)),over);
-  return {video,project:proj||null,duration:info.duration,fps:s.fps,width:info.width,height:info.height,measured:!!track,overview:over,sound:heard,read,
+  if(!s.overview)await sheet(info,overviewFrames(info,proj,s.count),over);
+  return {video,project:proj||null,duration:info.duration,fps:s.fps,width:info.width,height:info.height,measured:!!track,overview:over,sound:heard,read,contacts,
     findings:shown,more:list.slice(shown.length).map(({kind,at,what})=>({kind,at,what})),usual,moves:moves.sort((a,b)=>b.path-a.path).slice(0,12),notes,
     seconds:+((performance.now()-started)/1000).toFixed(1),energy};
 }
@@ -290,10 +347,11 @@ function newest(proj){return ["out/final.mp4","out/range.mp4","out/draft.mp4"].m
 // Render what the source says now. Delivered files and their records stay put.
 async function current(proj,opts,dir){
   const now=join(dir,"now.mp4"),side=join(proj,"out/events.json"),keep=existsSync(side)?readFileSync(side):null,old=keep&&JSON.parse(keep).timeMap;
-  const args=[proj,"--export","--jpeg-pipe","--out",now+".new.mp4","--entry",opts.entry];
+  const prior=json(join(dir,"events.json"))?.timeMap??old;
+  const args=[proj,"--draft","--fps",opts.fps??(prior?.fpsNum&&prior?.fpsDen?prior.fpsNum+"/"+prior.fpsDen:"60"),"--out",now+".new.mp4","--entry",opts.entry];
   if(opts.ratio)args.push("--ratio",opts.ratio);
-  else{const m=json(join(dir,"events.json"))?.timeMap??old;if(m?.stageWidth)args.push("--width",String(m.stageWidth),"--height",String(m.stageHeight));}
-  if(opts.range)args.push("--range",opts.range);
+  else if(prior?.stageWidth)args.push("--width",String(prior.stageWidth),"--height",String(prior.stageHeight));
+  if(opts.range)args.push("--range",opts.range);else if(opts.fresh)args.push("--fresh");
   mkdirSync(dir,{recursive:true});
   // A trial is heard as well as seen. The sheet as it stands now, not the last delivery.
   let quiet=null;
@@ -305,7 +363,8 @@ async function current(proj,opts,dir){
       args.push("--audio",wav);
     }catch(e){quiet="声音没有混成，这一段是静音的。"+String(e.stderr||e.message).split("\n").find(l=>/Error/.test(l))?.trim().slice(0,200)}
   }
-  try{await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),...args],big)}
+  let segments;
+  try{segments=JSON.parse((await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),...args],big)).stdout).segments}
   finally{
     if(existsSync(side))copyFileSync(side,join(dir,"events.json"));
     if(keep)writeFileSync(side,keep);else rmSync(side,{force:true});
@@ -314,17 +373,28 @@ async function current(proj,opts,dir){
   const same=existsSync(now)&&sha(now)===sha(now+".new.mp4");
   if(existsSync(now)&&!same)renameSync(now,join(dir,"previous.mp4"));
   renameSync(now+".new.mp4",now);
-  return {now,same,quiet};
+  return {now,same,quiet,segments};
 }
 
 async function main(){
   const {values:o,positionals:p}=parseArgs({allowPositionals:true,options:{help:{type:"boolean",short:"h"},range:{type:"string"},at:{type:"string"},ratio:{type:"string"},vo:{type:"string"},style:{type:"string"},
-    seams:{type:"boolean"},cursor:{type:"string"},entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
+    contacts:{type:"boolean"},fps:{type:"string"},seams:{type:"boolean"},cursor:{type:"string"},entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},fresh:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
   if(o.help||!p.length){console.log(USAGE);process.exitCode=p.length||o.help?0:1;return}
   const isFilm=f=>/\.(mp4|mov|m4v|webm)$/i.test(f);
   for(const f of p)if(!existsSync(f))throw Error("找不到 "+f);
   if(!(Number(o.max)>=1))throw Error("--max 至少为 1");
   const [x,y]=p.map(f=>resolve(f));
+  lanes=await checkLanes();
+  if(o.contacts){
+    if(isFilm(x)||y)throw Error("--contacts 需要一个工程目录");
+    const [start,end]=o.range?o.range.split("..").map(Number):[0];
+    if(o.range&&!(start>=0&&end>start))throw Error("--range 写成 起..止");
+    const previous=json(join(x,"out/events.json"))?.timeMap;
+    const size=!o.ratio&&previous?.stageWidth?{width:previous.stageWidth,height:previous.stageHeight}:{};
+    const result=await contactScan(x,o,{start,...size},end,o.fps);
+    console.log(o.json?JSON.stringify(result):result.lines.join("\n")||"未发现光标与字幕重叠");
+    return;
+  }
   if(o.seams){
     if(!isFilm(x)||y)throw Error("--seams 需要一条成片");
     return inspectSeams(probe(x),o,sheet);
@@ -351,6 +421,10 @@ async function main(){
   }
   const earlier=fresh&&json(join(dir,"look.json"));
   const r=await watch(film,proj,o,dir);
+  if(fresh?.segments){
+    const s=r.segments=fresh.segments;
+    r.notes.push("沿用 "+s.reused+"/"+s.parts+" 段，实截核对 "+s.checkedPictures+" 帧。"+(s.reason||s.unsupported||""));
+  }
   if(guessed)r.notes.push("用了旁边的工程 "+proj+" 来读元素位置。成片不是它渲出来的话，把成片单独放一个目录再看。");
   r.name=o.name||basename(film);
   if(Number(o.range?.split("..")[0])>0)r.head="注意：下面的时间都从所选区间开头算起，加上 "+o.range.split("..")[0]+" 秒才是全片时间。";
@@ -367,7 +441,7 @@ async function main(){
   // One plain line each, for models that cannot open pictures.
   r.lines=r.findings.map(f=>`${sec(f.at)} · ${f.sure?"像是":"请看，可能是"}${KINDS[f.kind].name} · ${f.who} · ${f.what}`);
   writeFileSync(join(dir,"look.json"),JSON.stringify({...r,energy:r.energy.map(e=>+e.toFixed(2))}));
-  console.log(o.json?JSON.stringify({ok:true,report:join(dir,"look.md"),lines:r.lines}):out);
+  console.log(o.json?JSON.stringify({ok:true,report:join(dir,"look.md"),lines:r.lines,segments:r.segments}):out);
 }
 // What went wrong and which line of the page, without the tool's own call stack.
 export function reason(e){

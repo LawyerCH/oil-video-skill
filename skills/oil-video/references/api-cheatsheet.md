@@ -47,7 +47,7 @@ const end = R.line("end", "**** # -----")
 一个记号占半拍：`~` 轻扫，`.` 轻敲，`:` 连敲两下，`o` 中，`!` 重，`'` 尾音，`*` 逐词，`#` 落定，`-` 空，`_` 全静，连配乐也停。
 各行自动接上。跟人声用 `{hit:秒}` 把重的一下钉在关键词上，见[怎么排](craft-and-flow.md)。
 
-跑 `node kit/oil.mjs cues "$PROJ"`，声音就排好了，不用手写 `cues.json`。只要一声、没有谱时才自己写：
+跑 `node kit/oil.mjs cues "$PROJ"`。有节奏谱就照谱排，否则保留动作自带的声音，按点击、拖放等动作补漏。自写动作可标 `data-oil-action="click" data-start="1.2"`（秒）。已有手写清单会保留。手写一声可以这样写。
 
 ```json
 {"duration":2.4,"events":[{"id":"tap","at":1.5,"sample":"ctrl-key","align":"attack"}]}

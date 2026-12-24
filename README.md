@@ -82,7 +82,7 @@ Clone this repository and copy the skill folders into your agent's skills direct
 
 ### Requirements
 
-Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus **Ruby** only for validating custom styles). Verified on macOS; Linux and Windows are not yet verified on real hardware. See [Environment & Dependencies](skills/oil-video/README.md#兼容性与依赖).
+Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus **Ruby** only for validating custom styles). Verified on macOS and Windows 11; Linux is not yet verified on real hardware. See [Environment & Dependencies](skills/oil-video/README.md#兼容性与依赖).
 
 ---
 

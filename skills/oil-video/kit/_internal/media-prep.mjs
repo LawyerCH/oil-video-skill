@@ -102,7 +102,9 @@ if (mode === "inspect") {
 
   // Optional macOS Vision face detection (flags talking-head vs clean demo intervals)
   let faceReport = null;
-  if (opts.faces) {
+  if (opts.faces && process.platform === "win32") {
+    faceReport = { supported: false, reason: (await runVisionFaces([])).reason };
+  } else if (opts.faces) {
     const tmp = await mkdtemp(join(tmpdir(), "oil-face-scan-"));
     try {
       execFileSync("ffmpeg", [
@@ -1002,11 +1004,6 @@ if (mode === "inspect") {
   if (!url) { console.error("fetch-video requires <url> --out <dir>"); process.exit(1); }
   const outDir = resolve(opts.out || "media-downloads");
   await mkdir(outDir, { recursive: true });
-  const check = spawnSync("which", ["yt-dlp"], { encoding: "utf8" });
-  if (check.status !== 0) {
-    console.error(JSON.stringify({ ok: false, error: "yt-dlp not found in PATH; install yt-dlp or supply a local MP4 file" }));
-    process.exit(1);
-  }
   const template = join(outDir, "%(id)s.%(ext)s");
   const dl = spawnSync("yt-dlp", [
     "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/b",
@@ -1014,8 +1011,12 @@ if (mode === "inspect") {
     "--no-playlist",
     "-o", template,
     "--print", "after_move:filepath",
-    url,
+    "--", url,
   ], { encoding: "utf8", timeout: 2*60*60000 });
+  if (dl.error?.code === "ENOENT") {
+    console.error(JSON.stringify({ ok: false, error: "找不到 yt-dlp。请把它所在的目录加入当前终端的 PATH，或直接提供本地 MP4。" }));
+    process.exit(1);
+  }
   if (dl.error?.code === "ETIMEDOUT") throw dl.error;
   if (dl.status !== 0) {
     console.error(JSON.stringify({ ok: false, error: (dl.stderr || dl.stdout || "yt-dlp failed").trim().slice(-400) }));

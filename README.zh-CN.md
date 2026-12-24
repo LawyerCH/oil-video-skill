@@ -82,7 +82,7 @@ npx skills add oil-oil/oil-video
 
 ### 运行环境
 
-需要 **Node.js**、**Chrome / Chromium**、**FFmpeg** 和 **ffprobe**（校验自建风格还需 **Ruby**）。目前已在 macOS 验证，Linux 与 Windows 尚未实机验证。详见[运行环境与依赖](skills/oil-video/README.md#兼容性与依赖)。
+需要 **Node.js**、**Chrome / Chromium**、**FFmpeg** 和 **ffprobe**（校验自建风格还需 **Ruby**）。已在 macOS 和 Windows 11 验证出片，Linux 待实机验证。详见[运行环境与依赖](skills/oil-video/README.md#兼容性与依赖)。
 
 ---
 

@@ -7,6 +7,7 @@
 //   node kit/oil.mjs export <project-dir> [--draft-check] [--ratio 16:9|9:16|3:4|4:3|4:5|1:1] [--width W --height H --fps 60 --crf 17]
 //                    [--title "..."] [--vo voice.wav] [--duck-db -13] [--workers 4] [--png-pipe] [--entry index.html]
 import {transaction} from "./transaction.mjs";
+import {checkLanes,parallel} from "./check-pool.mjs";
 import {coverage} from "./assets.mjs";
 import {durationPlan,sourceEnvelope} from "./integrity.mjs";
 import {basename} from "node:path";
@@ -59,6 +60,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
     dsf: { type: "string" },
     "jpeg-pipe": { type: "boolean" },
     "png-pipe": { type: "boolean" },
+    fresh: { type: "boolean" },
     "allow-abrupt-end": { type:"boolean" },
     "allow-static-camera": {type:"boolean"},
     "allow-grab-on-element": {type:"boolean"},
@@ -89,7 +91,7 @@ if (opts.help) {
     "Options:\n" +
     "  Full and --fast write out/cut-seams.jpg and its review.html inspection section.\n" +
     "  Nonempty cues.events also writes out/sfx-stem.wav (cached with mix.wav)\n" +
-    "  --draft-check      Fast pre-flight: lint + dom-check + 0.5x/15fps draft + pacing check, hold jumps advisory and confirmed corrupt frames blocking\n" +
+    "  --draft-check      Half-size draft at project frame rate, with lint, DOM and pacing checks\n" +
     "  --range-frames start:end [--global-frame-offset n]   Integer frame excerpt\n" +
     "  --range a..b       Render a 60fps excerpt to out/range.mp4\n" +
     "  --ratio <r>        16:9 | 9:16 | 3:4 | 4:3 | 4:5 | 1:1\n" +
@@ -316,7 +318,7 @@ const hasCues = await exists(cuesPath);
 
 if(excerpt && opts["draft-check"]) throw Error("Choose either --range or --draft-check");
 if(opts.fast&&(excerpt||opts["draft-check"]||opts.fps&&Number(opts.fps)!==60))throw Error("--fast requires full 60fps export");
-const draft=!!opts["draft-check"],rate=draft?"15":opts.fps??"60";
+const draft=!!opts["draft-check"],rate=opts.fps??"60";
 const checkArgs=[...dimArgs,...frameArgs,"--fps",rate,...(opts.dsf?["--dsf",opts.dsf]:[])];
 const smoke=await runStep(opts.fast?"duration":"smoke","dom-render.mjs",[projDir,...checkArgs,"--smoke",...(draft?["--draft"]:[]),...(opts.range?["--range",opts.range]:[])]);
 const probe=JSON.parse(smoke.stdout);
@@ -416,7 +418,7 @@ async function prepareAudio(){
     args.push("--events",ledger);
   }
   if(tone)args.push("--tone",tone);
-  // Sound follows the delivered frame rate, also while drafting at a lower one.
+  // Preview and delivery use the same frame clock.
   if(opts.fps)args.push("--fps",String(probe.fpsNum/probe.fpsDen));
   await runStep("audio","audio-kit.mjs",args);
   pending.push([tmp,mixPath]);mixPath=tmp;
@@ -437,7 +439,7 @@ tx.protect(runtimePath);
 if (opts["draft-check"]) {
   const preDom=preResults[0];
   const draftVideo=tx.temp(dest);
-  const draftRenderArgs = [projDir, "--draft", ...dimArgs,...frameArgs, "--out", draftVideo];
+  const draftRenderArgs = [projDir, "--draft", "--fps",opts.fps??"60", ...dimArgs,...frameArgs,...(opts.fresh?["--fresh"]:[]), "--out", draftVideo];
   if (opts.dsf) draftRenderArgs.push("--dsf", opts.dsf);
   if (opts.workers) draftRenderArgs.push("--workers", opts.workers);
   if (audioStatus!=="silent") draftRenderArgs.push("--audio", mixPath);
@@ -453,11 +455,12 @@ if (opts["draft-check"]) {
   if(opts.style)draftAuditArgs.push("--style",resolve(opts.style));
   if (opts.vo) draftAuditArgs.push("--vo", resolve(opts.vo));
   if (opts.entry && opts.entry !== "index.html") draftAuditArgs.push("--entry", opts.entry);
-  const [draftAuditRes,look] = await Promise.all([runStep("draft-audit", "audit.mjs", draftAuditArgs, true),lookAt(draftVideo,"draft")]);
+  const [draftAuditRes,look] = await parallel([()=>runStep("draft-audit", "audit.mjs", draftAuditArgs, true),()=>lookAt(draftVideo,"draft")],await checkLanes());
   const draftAudit = draftAuditRes.stdout ? JSON.parse(draftAuditRes.stdout) : { ok: false };
   const pacingWarnings=(draftAudit.warnings||[]).filter(w=>!(audioStatus==="silent" && w==="missing-audio"));
   const summary = {
     ...receipt(),
+    segments:rendered.segments,
     ok:draftAudit.ok,blocking:draftAudit.blocking,advisory:draftAudit.advisory,incomplete:draftAudit.incomplete, audioStatus, audio:draftAudit.audio, motionAdvisory:draftAudit.motionAdvisory,
     mode: "draft-check",look,overlayRegions:draftAudit.motionAnalysis?.overlayRegions??[],auditExemptions:draftAudit.auditExemptions,
     elapsedSec: Number(((performance.now() - t0) / 1000).toFixed(2)),
@@ -497,6 +500,8 @@ if (opts.workers) renderArgs.push("--workers", opts.workers);
 if (opts.dsf) renderArgs.push("--dsf", opts.dsf);
 if (opts["jpeg-pipe"]) renderArgs.push("--jpeg-pipe");
 if (opts["png-pipe"]) renderArgs.push("--png-pipe");
+// A single stretch is never cached, so there is nothing to redraw afresh.
+if (opts.fresh&&!opts.range) renderArgs.push("--fresh");
 renderArgs.push(...frameArgs);
 if(opts.range) renderArgs.push("--range",opts.range);
 if (!separateMix&&audioStatus!=="silent") renderArgs.push("--audio", mixPath);
@@ -527,7 +532,8 @@ if(excerpt) {
   console.log(JSON.stringify({...classify({warnings}),warnings,mode,audioStatus,timingsMs,outputs:{video:dest},render:{...planned,out:dest}}));
   process.exit(0);
 }
-// 5. Parallel post-export inspection (ZERO Chrome launches; reuses dom-audit.json!)
+// 5. The audit reuses dom-audit.json. As soon as it knows the cuts,
+// their contact sheet can run independently of the remaining checks.
 const gridPath = join(outDir, "grid.jpg");
 const auditPath = join(outDir, "audit.json");
 const auditArgs = [finalVideo, projDir, auditPath, "--dom-report", domAuditPath];
@@ -538,19 +544,20 @@ if (opts.width||opts.height||opts["allow-custom-dim"]) auditArgs.push("--allow-c
 if (opts.readability) auditArgs.push("--readability");
 if (opts.entry && opts.entry !== "index.html") auditArgs.push("--entry", opts.entry);
 
-const [gridRes, look, auditRes] = await Promise.all([
-  runStep("grid", "cmp.mjs", ["grid", finalVideo, "--out", gridPath],"总览图"),
-  lookAt(finalVideo,"final"),
-  runStep("audit", "audit.mjs", auditArgs, true),
-]);
-
-const auditJson=JSON.parse(auditRes.stdout);
 const seamsPath=join(outDir,"cut-seams.jpg");
-stage="cut-seams";
-const seamsStart=performance.now();
 let seamsOk=true;
-try{await cutSheet(finalVideo,seamsPath,auditJson.cutSeams)}catch(err){seamsOk=false;skip("切点检视图",err)}
-const seamsMs=timingsMs.cutSeams=Math.round(performance.now()-seamsStart);
+const [auditJson, look, gridRes] = await parallel([
+  async()=>{
+    const audit=JSON.parse((await runStep("audit", "audit.mjs", auditArgs, true)).stdout);
+    const start=performance.now();
+    try{await cutSheet(finalVideo,seamsPath,audit.cutSeams)}catch(err){seamsOk=false;skip("切点检视图",err)}
+    timingsMs.cutSeams=Math.round(performance.now()-start);
+    return audit;
+  },
+  ()=>lookAt(finalVideo,"final"),
+  ()=>runStep("grid", "cmp.mjs", ["grid", finalVideo, "--out", gridPath],"总览图"),
+],await checkLanes());
+
 // 6. Build interactive review page
 if(!auditJson.ok){
   writeCard(false,auditJson,auditJson.warnings);
@@ -568,6 +575,7 @@ const reviewRes = await runStep("review", "build-review.mjs", reviewArgs,"审片
 
 const summary = {
   ...receipt(),
+  segments:planned.segments,
   ok:auditJson.ok,blocking:auditJson.blocking,advisory:auditJson.advisory,incomplete:auditJson.incomplete, mode,look,audioStatus,overlayRegions:auditJson.motionAnalysis?.overlayRegions??[],auditExemptions:auditJson.auditExemptions,audio:auditJson.audio,motionAdvisory:auditJson.motionAdvisory,
   elapsedSec: Number(((performance.now() - t0) / 1000).toFixed(2)),
   outputs: {
@@ -583,8 +591,6 @@ const summary = {
     ...timingsMs,
     export: renderRes.ms,
     grid: gridRes.ms,
-    cutSeams: seamsMs,
-    audit: auditRes.ms,
     review: reviewRes.ms,
   },
   advisories: auditJson.advisories || [],

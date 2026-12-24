@@ -125,7 +125,7 @@ export async function createPackage(path,input,v){
     writeFileSync(join(dir,"SKILL.md"),[
       "---","name: "+JSON.stringify(name),"description: "+JSON.stringify("用户指定「"+title+"」风格制作视频或比较方向时加载。"),
       "metadata:","  version: "+JSON.stringify(pack.version),"  oil_video_extension: true","  style_id: "+JSON.stringify(name),
-      "  base_skill: oil-video-v2",'  min_base_version: "9.5.0"',"---","",
+      "  base_skill: oil-video-v2",'  min_base_version: "9.6.0"',"---","",
       "# "+title,"","构思先用 --stage ideation，定稿后读 VIDEO_STYLE.md 和 style.tokens.json 。保留真实产品原貌。",
       "在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。","",
       "```sh",'node kit/oil.mjs style apply-brief --style "$STYLE" --stage ideation',
@@ -146,7 +146,10 @@ function frontmatter(text){
   try{
     const metadata=JSON.parse(execFileSync("ruby",["-ryaml","-rjson","-e",ruby],{input:match[1],stdio:"pipe",encoding:"utf8"}));
     return {body:text.slice(match[0].length),metadata};
-  }catch(e){throw Error(e.code==="ENOENT"?"Ruby YAML required":"Invalid YAML name/description");}
+  }catch(e){
+    if(e.code==="ENOENT"&&process.platform==="win32")throw Error("校验扩展风格的 SKILL.md 需要 Ruby 和 YAML。请安装 RubyInstaller 并在新终端重试。使用内置风格出片无需 Ruby。");
+    throw Error(e.code==="ENOENT"?"Ruby YAML required":"Invalid YAML name/description");
+  }
 }
 export function validatePackage(path,siblings=[]){
   const dir=absolute(path),errors=[],warnings=[];

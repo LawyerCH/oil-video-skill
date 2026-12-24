@@ -727,7 +727,9 @@ if(!domCheck&&!mediaOnly)incomplete.push("DOM verification not completed");
 if(domCheck){await checkDomZoom(domCheck,absDir);domCheck=finishDom(domCheck)}
 // 6. Optional OCR Readability Check (--readability): catches full-window tiny text in screen recordings (macOS Vision)
 let readabilityReport = null;
-if (cliOpts.readability && vStream?.width && vStream?.height) {
+if (cliOpts.readability && vStream?.width && vStream?.height && process.platform === "win32") {
+  readabilityReport = { supported:false, reason:(await runVisionOcr([])).reason, unreadableSpans:[] };
+} else if (cliOpts.readability && vStream?.width && vStream?.height) {
   const ocrTmp = await mkdtemp(join(tmpdir(), "oil-ocr-"));
   try {
     execFileSync("ffmpeg", ["-y", "-v", "error", "-i", absVideo, "-vf", "fps=1", "-q:v", "3", join(ocrTmp, "s_%04d.jpg")]);

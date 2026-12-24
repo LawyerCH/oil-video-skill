@@ -147,6 +147,11 @@ say(["frames": names.count, "missed": missed, "lost": box.isNull ? [] : [("上",
 `;
 
 async function ensureSwiftBin(name, source) {
+  if (process.platform === "win32") return { ok: false, reason: {
+    ocr: "Windows 版不自动认字，请缩到手机大小核对文字大小和停留时间",
+    faces: "Windows 版不自动识别人脸，请对照画面核对出镜位置和裁切",
+    subject: "自动抠主体需要 macOS 14 或更高版本",
+  }[name] };
   if (process.platform !== "darwin") return { ok: false, reason: `macOS Vision unavailable on ${process.platform}` };
   const binPath = join(tmpdir(), `oil-video-vision-${name}-${createHash("sha256").update(source).digest("hex").slice(0, 10)}`);
   if (existsSync(binPath)) return { ok: true, binPath };

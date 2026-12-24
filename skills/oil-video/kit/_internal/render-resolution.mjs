@@ -7,6 +7,7 @@ export function installSizes(){
   const sizes=new Map();
   let last=-Infinity;
   function add(el,src,fit,t,width,height,background=false){
+    src=window.__oilSource?.(src)??src;
     if(!src||/\.svg(?:$|[?#])|^data:image\/svg/i.test(src)||!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))return;
     const box=el.getBoundingClientRect();
     if(box.right<=0||box.bottom<=0||box.left>=innerWidth||box.top>=innerHeight||!box.width||!box.height)return;

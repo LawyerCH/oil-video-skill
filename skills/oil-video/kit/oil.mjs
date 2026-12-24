@@ -54,11 +54,11 @@ if(sub){
 }
 const usage = [
   "试一段    node kit/oil.mjs try <PROJ> --range 2..5",
-  "          渲出能播放的小样，列出动得不对的时刻。不写 --range 就是带声音的整条粗片",
+  "          先看半尺寸、原帧率的小样。不写 --range 就看整条粗片，修改后原样再跑",
   "排声音    node kit/oil.mjs cues <PROJ>",
-  "          照页面里的节奏谱写好 cues.json，印出全片节奏的样子",
-  "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--vo <WAV> | --premix <audio>]",
-  "          成片、审片页和署名。再出一次时，上一版自动收进 versions/",
+  "          按节奏谱或画面里的点击、拖放等动作写好 cues.json，保留手写清单",
+  "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--vo <WAV> | --premix <audio>] [--fresh]",
+  "          成片、审片页和署名。再出一次时，上一版自动收进 versions/，没变的片段接着用，--fresh 整条重画",
   "",
   "画幅 16:9 / 9:16 / 3:4 / 4:3 / 4:5 / 1:1，默认 16:9。原声路径相对当前工作目录。",
   "风格、素材、声音和逐项检查等其余命令见 references/troubleshooting.md。"
@@ -103,7 +103,7 @@ function run(script, argv) {
 
 function main() {
   const {values, positionals} = parseArgs({args,allowPositionals:true,options:{
-    help:{type:"boolean",short:"h"},...Object.fromEntries(["ratio","vo","premix","style"]
+    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style"]
       .map(name=>[name,{type:"string",multiple:true}]))
   }});
   if (values.help || !positionals.length) return console.log(usage);
@@ -111,13 +111,14 @@ function main() {
   command = action;
   if (command==="check") throw Error("没有这一步了。分镜不用送审，直接 node kit/oil.mjs try <PROJ> 试关键的几秒");
   if (!["draft","deliver"].includes(command) || !dir || positionals.length!==2) throw Error(usage);
-  for (const [name,v] of Object.entries(values)) if (v.length!==1 || !v[0].trim()) throw Error("参数无效或重复 --"+name);
+  for (const [name,v] of Object.entries(values)) if (name!=="fresh"&&(v.length!==1 || !v[0].trim())) throw Error("参数无效或重复 --"+name);
   const ratio = values.ratio?.[0]??"16:9";
   if (!["16:9","9:16","3:4","4:3","4:5","1:1"].includes(ratio)) throw Error("不支持的 --ratio "+ratio);
   root = absolute(dir);
   if (!inspect(root)?.isDirectory()) throw Error("项目目录不存在");
   const argv = [root,"--ratio",ratio];
   if (command==="draft") argv.push("--draft-check");
+  if (values.fresh) argv.push("--fresh");
   // The page already says which style it uses.
   if (!values.style) {
     const id = existsSync(join(root,"oil-style.js")) && /\(window\.OilKit,\{"id":"([a-z0-9-]+)"/.exec(readFileSync(join(root,"oil-style.js"),"utf8"))?.[1];
@@ -161,7 +162,7 @@ function main() {
   }
   const {mode,look,audioStatus,outputs,advisories,warnings,auditExemptions} = result;
   console.log(JSON.stringify({ok:result.ok,incomplete:result.incomplete,mode,look,audioStatus,exportId:result.exportId,sha256:result.sha256,assets:result.assets,assetCoverage:result.assetCoverage,plan:result.plan,outputs,
-    auditExemptions,privateAssets:result.privateAssets,blocking:result.blocking,advisory:result.advisory,advisories,warnings},null,2));
+    auditExemptions,segments:result.segments,privateAssets:result.privateAssets,blocking:result.blocking,advisory:result.advisory,advisories,warnings},null,2));
 }
 
 try { main(); }

@@ -1,3 +1,4 @@
+import {installMedia} from "./render-media.mjs";
 // Serialized into both Chrome contexts. Keep media waits on a real clock.
 function install(width,height,fps){
   Object.assign(window,{__OIL_EXPORT_MODE__:true,__OIL_W__:width,__OIL_H__:height,__OIL_FPS__:fps,
@@ -30,7 +31,17 @@ function install(width,height,fps){
         const selector=el.id?"#"+el.id:el.localName+":nth-child("+([...el.parentElement.children].indexOf(el)+1)+")";
         throw Error("media-decode "+path+" "+selector+" frame="+frame+" "+why);
       }
-      const wait=()=>new Promise(r=>setTimeout(r,15));
+      const wait=()=>new Promise(r=>{
+        // Event first. Keep a bounded fallback for a seek which already completed.
+        const events=["seeked","loadeddata","loadedmetadata","error"];
+        function done(){
+          clearTimeout(timer);
+          for(const name of events)el.removeEventListener(name,done);
+          r();
+        }
+        const timer=setTimeout(done,15);
+        for(const name of events)el.addEventListener(name,done);
+      });
       if(image){
         if(decoded.get(el)===src()&&el.complete&&el.naturalWidth>0)return;
         for(let i=0;i<3;i++){
@@ -93,7 +104,8 @@ function install(width,height,fps){
     let watch;
     try{
       try{
-        const render=window.renderAt,result=Reflect.apply(render,window,[t,meta]);
+        const render=window.renderAt,result=window.__oilPaint?window.__oilPaint(render,t,meta):Reflect.apply(render,window,[t,meta]);
+        if(window.__oilState&&typeof result?.then==="function")window.__oilAsync=true;
         if(refreshBudget===1)try{watch=watchSynchronous(render,result)}catch{/* Unknown readiness. */}
         await result;
       }catch(e){throw Error("renderAt t="+t+" "+e.stack)}
@@ -112,9 +124,9 @@ function install(width,height,fps){
 }
 export async function configure(browser,width,height,dsf,fps){
   await browser.call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:dsf,mobile:false});
-  await browser.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+install.toString()+")("+[width,height,fps].join(",")+")"});
+  await browser.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+installMedia.toString()+")();("+install.toString()+")("+[width,height,fps].join(",")+")"});
 }
-export const ready='(async()=>{await document.fonts?.ready;await window.__OIL_READY__?.();await window.__oilMedia(0)})()';
+export const ready='(async()=>{await window.__oilWarming;await document.fonts?.ready;await window.__OIL_READY__?.();await window.__oilMedia(0)})()';
 export function cadence(rate){
   if(!/^\d+(?:[./]\d+)?$/.test(rate))throw Error("Invalid --fps");
   const [num,den="1"]=String(rate).split("/");

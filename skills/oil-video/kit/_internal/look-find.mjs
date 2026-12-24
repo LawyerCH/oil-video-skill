@@ -1,6 +1,7 @@
 // What a doubtful moment looks like in numbers. Pixels work on any film,
 // element tracks name the object. Thresholds favour silence over noise.
 export const KINDS={
+  caption:{name:"光标碰到字幕",weight:9,why:"光标图形和字幕字框重叠",fix:"把光标路径或停留位置挪开，核对字幕可读性",ok:"有意指向字幕且没有挡住字"},
   jump:{name:"一帧突变",weight:9,why:"用 t 大于某个时刻直接切换了样式、显示或位置，中间没有过程",fix:"给这个变化一段 0.15 到 0.4 秒的过程，或让它从已有的东西里长出来"},
   back:{name:"倒流",weight:9.5,why:"下一段用了变化之前的旧状态起步",fix:"让后一段接着前一段的结束状态往下走"},
   cut:{name:"整屏硬切",weight:4,why:"两幕之间没有任何东西承接",fix:"找一件两幕都有的东西，让它带着换过去",ok:"有意卡在重音上的剪辑，前后视线落点一致"},

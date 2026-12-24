@@ -23,7 +23,7 @@ export function browserPath(platform = process.platform, env = process.env, exis
   throw new Error("未找到浏览器。" + windowsHelp);
 }
 
-export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
+export async function launchMutedChrome(errors = [],{mediaChecks=false,reference=false}={}) {
   const networkErrors=[];
   const cdpTimeout = Number(process.env.OIL_VIDEO_CDP_TIMEOUT_MS || 30000);
   const exe = browserPath();
@@ -33,6 +33,9 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false}={}) {
     exe,
     [
       "--headless=new",
+      // Only a separate reference browser may opt in. Production captures
+      // keep Chrome's normal renderer, including its native text rendering.
+      ...(reference?["--disable-gpu-rasterization"]:[]),
       "--use-mock-keychain","--password-store=basic","--disable-sync",
       "--mute-audio",
       "--no-first-run",

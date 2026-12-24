@@ -68,6 +68,7 @@ function measure(subject,camera){
 async function inspect({request:r,primary,info,W,H,FPS,root}){
   const {duration,browser,snapAt}=primary;
   if(!(Number.isFinite(FPS)&&FPS>0)) throw Error("Invalid fps");
+  if(r.mode==="actions"||r.mode==="contacts")return (await import("./action-marks.mjs")).actionScan(primary,r,info,W,H,FPS);
   if(r.mode==="evidence") return evidence(primary,r.times);
   if(r.mode==="track") return track(primary,r.frames,FPS,W,H);
   if(r.mode==="ground") return ground(primary,FPS,W,H);
