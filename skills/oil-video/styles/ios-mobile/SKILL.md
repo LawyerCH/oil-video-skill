@@ -3,16 +3,16 @@ name: "ios-mobile"
 description: "用户指定「iOS 风格」（原名触控手机）或手机、平板触控界面的风格制作视频或比较方向时加载。"
 license: MIT
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
   oil_video_extension: true
   style_id: "ios-mobile"
   base_skill: oil-video-v2
-  min_base_version: "9.3.0"
+  min_base_version: "9.4.0"
 ---
 
 # iOS 风格
 
-名字只说明画面像哪一类界面，与 Apple 公司无关，画面里不放它的标志。
+名字只说明画面像哪一类界面，与 Apple 公司无关。
 
 手指沿着声音拖、往下拉开、按住再松手，走到哪，答案露到哪。每件事的画面现想现写，这里只带屏幕、手指和拖拽的手感。
 

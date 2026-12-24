@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>__TITLE__ · 脚本画布</title>
+<link rel="icon" href="data:image/png;base64,__LOGO__">
+<style>
+/*ENGINEERING*/
+:root{--want:#B4480F;--bar:64px;--side:264px}
+html,body{height:100%}
+body{overflow:hidden;overscroll-behavior:none}
+.bar{position:fixed;inset:0 0 auto;height:var(--bar);z-index:20;background:var(--paper);display:flex;align-items:center;gap:20px;padding:0 24px}
+.bar h1{font-size:16px;font-weight:600;line-height:1.4;padding-left:20px;border-left:var(--rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+#send{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 18px;font-size:15px}
+#send svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* 素材：停在左边，自己滚 */
+#shelf{position:fixed;left:0;top:var(--bar);bottom:0;width:var(--side);z-index:10;overflow-y:auto;overscroll-behavior:contain;padding:20px 12px 40px 20px;background:var(--paper);border-right:var(--rule);scrollbar-width:thin}
+#shelf h2{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--muted)}
+.group{margin-bottom:22px}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 4px}
+.chip{position:relative;padding:4px 2px;border:0;background:none;text-align:center;white-space:normal;cursor:grab;border-radius:2px;touch-action:none;user-select:none;-webkit-user-select:none;min-width:0}
+.chip:hover{background:var(--wash)}
+.chip .pic{display:grid;place-items:center;height:48px}
+.chip .pic img{max-width:100%;max-height:48px;display:block;pointer-events:none}
+.chip.logo .pic img{height:36px;max-width:58px;object-fit:contain}
+.chip.shot .pic img,.chip.clip .pic img{border:1px solid var(--line)}
+.chip.alpha .pic{background:repeating-conic-gradient(#EEF2F6 0 25%,#fff 0 50%) 0 0/12px 12px}
+.chip .name{display:block;margin-top:5px;font-size:13px;line-height:1.35;font-weight:500;color:var(--ink);overflow-wrap:anywhere}
+.chip .where{display:block;margin-top:1px;font:12px/1.4 var(--mono);color:var(--blue)}
+.chip .where.idle{font-family:inherit;color:var(--muted)}
+.wave{display:flex;align-items:center;justify-content:center;gap:2px;height:36px}
+.wave i{width:3px;border-radius:2px;background:var(--ink)}
+.chip.on{background:var(--wash);box-shadow:inset 0 0 0 2px var(--accent)}
+
+/* 分镜 */
+#view{position:fixed;inset:var(--bar) 0 0 var(--side);overflow:hidden;cursor:grab;touch-action:none}
+#view.pan,#view.pan *{cursor:grabbing!important}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;padding:8px 40px 120px}
+.scene{position:relative;padding:28px 0 30px;border-bottom:var(--rule)}
+.head{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+.head .n{font:18px/1.3 var(--mono);color:var(--blue);flex:none}
+.head .t{font-size:20px;line-height:1.4;font-weight:650;letter-spacing:-.01em;min-width:0}
+.frame{position:relative;border:1px solid #C9D3DE;background:var(--paper);touch-action:none}
+.frame::before,.frame::after,.frame>u::before,.frame>u::after{content:"";position:absolute;width:6px;height:6px;background:var(--accent)}
+.frame::before{left:-3px;top:-3px}.frame::after{right:-3px;top:-3px}.frame>u::before{left:-3px;bottom:-3px}.frame>u::after{right:-3px;bottom:-3px}
+.scene.on .frame{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.scene.drop .frame{border-color:var(--accent);background:var(--wash);box-shadow:0 0 0 2px var(--accent)}
+.scene.land::after{content:"";position:absolute;inset:8px -14px;border:2px solid var(--accent);pointer-events:none}
+.scene.held{z-index:8;opacity:.86;background:var(--paper);box-shadow:0 18px 48px rgba(16,25,37,.16);border-color:transparent}
+.put{position:absolute;padding:0;border:0;background:none;border-radius:2px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.put:hover{background:none}
+.put img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.put.shot img,.put.clip img{outline:1px solid var(--line)}
+.put.on{outline:2px solid var(--accent);outline-offset:3px}
+.ghosted{opacity:.22}
+.need{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1.5px dashed #E3A27E;color:var(--want);font-size:14px;line-height:1.4;font-weight:550;text-align:center;padding:2px 6px;background:#FFFBF8}
+.need small{font-size:12px;font-weight:500}
+.need.drop{background:var(--wash);border-color:var(--accent);color:var(--blue)}
+.sounds{position:absolute;left:7px;bottom:7px;display:flex;flex-wrap:wrap;gap:5px}
+.sounds .put{position:static;display:flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--line);background:#fff;border-radius:13px;font-size:12px}
+.sounds .put svg{width:10px;height:10px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px}
+.part h3{margin:0 0 4px;font-size:13px;line-height:1.5;font-weight:500;color:var(--muted)}
+.part{margin-bottom:16px}
+.say p{font-size:17px;line-height:1.75}
+.text p{font-size:16px;line-height:1.6;font-weight:600;white-space:pre-wrap}
+.minor p{font-size:15px;line-height:1.65;color:#3E4C5C}
+.part p{border-radius:2px;outline-offset:4px;min-height:1.6em}
+.note{margin:0}
+.note p{font-size:15px;line-height:1.6;padding:7px 11px;background:var(--stage)}
+.note.has p{background:#FFF6D9}
+[contenteditable]{cursor:text;user-select:text;-webkit-user-select:text}
+[contenteditable]:hover{background:var(--wash)}
+[contenteditable]:focus{background:var(--paper);outline:2px solid var(--accent)}
+[contenteditable]:empty::before{content:attr(data-hint);color:#6B7988;font-weight:400}
+.changed h3::after,.head .changed::after{content:"改过";margin-left:8px;font-size:12px;font-weight:500;letter-spacing:0;color:var(--blue);background:var(--wash);padding:1px 6px}
+/* 一幕一行：画面、口播、画面上的字 */
+.scene{display:grid;grid-template-columns:var(--fw) minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 40px}
+.head{grid-column:2/4}.frame{grid-column:1;grid-row:1/3;align-self:start}.a{grid-column:2;grid-row:2}.b{grid-column:3;grid-row:2}
+.b .part:last-child{margin-bottom:0}
+
+#rail{position:fixed;right:0;top:var(--bar);bottom:0;width:14px;z-index:11;touch-action:none}
+#rail i{position:absolute;right:3px;width:7px;border-radius:4px;background:#C3CDD8;min-height:36px}
+#rail:hover i,#rail.on i{background:#7F8E9E}
+#links{position:fixed;inset:0;width:100vw;height:100vh;z-index:12;pointer-events:none}
+#links path{fill:none;stroke:var(--accent);stroke-width:2}
+#carry{position:fixed;left:0;top:0;z-index:40;pointer-events:none;will-change:transform}
+#carry img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 10px 14px rgba(16,25,37,.2))}
+#carry .sound{display:block;padding:8px 14px;background:#fff;border:1px solid var(--line);border-radius:18px;white-space:nowrap}
+#toast{pointer-events:none;position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:50;background:var(--ink);color:#fff;padding:10px 18px;border-radius:2px;width:max-content;max-width:calc(100vw - 32px);font-size:15px}
+
+/* 手机：素材一条横着划，分镜从上往下读 */
+@media(max-width:760px){
+  :root{--bar:56px}
+  body{overflow:auto}
+  .bar{padding:0 14px;gap:10px;border-bottom:var(--rule)}
+  .bar .brand{font-size:0;gap:0}.bar h1{font-size:15px;padding-left:10px}
+  #send{padding:8px 14px;min-height:44px}
+  #shelf{position:static;width:auto;margin-top:var(--bar);display:flex;gap:18px;overflow-x:auto;padding:12px 16px 14px;border:0;border-bottom:var(--rule);scrollbar-width:none}
+  #shelf h2{white-space:nowrap}.group{margin:0;flex:none}.chips{display:flex;gap:6px}.chip{width:68px;flex:none;touch-action:auto}
+  #view{position:static;overflow:visible;touch-action:auto;cursor:auto}
+  #world{position:static;padding:0 16px 60px}
+  .scene{display:block;padding:24px 0 26px;scroll-margin-top:60px}
+  .frame{width:min(100%,280px);margin:0 auto 18px}
+  .frame,.put{touch-action:auto}
+  #links,#rail{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar junction">
+  <div class="brand"><img src="data:image/png;base64,__LOGO__" width="32" height="32" alt="Oil Video">Oil Video</div>
+  <h1 id="name"></h1>
+  <button id="send" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg><span></span></button>
+</header>
+<aside id="shelf" aria-label="素材"></aside>
+<main id="view"><div id="world"></div></main>
+<div id="rail" aria-hidden="true"><i></i></div>
+<svg id="links" aria-hidden="true"></svg>
+<div id="toast" role="status" hidden></div>
+<script>
+const B=/*DATA*/null;
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),copy=o=>JSON.parse(JSON.stringify(o)),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const view=$("#view"),world=$("#world"),shelf=$("#shelf"),phone=matchMedia("(max-width:760px)"),calm=matchMedia("(prefers-reduced-motion:reduce)");
+// 画面按 460 宽来算摆法，显示时都换成百分比
+const CW=460,CH=Math.round(CW*B.ratio[1]/B.ratio[0]);
+document.body.style.setProperty("--fw",Math.round(clamp(300*B.ratio[0]/B.ratio[1],190,360))+"px");
+// 图片只解一次，后面反复用
+const item=new Map(B.items.map(i=>[i.id,i]));for(const i of B.items)if(i.src){const [h,d]=i.src.split(",");i.src=URL.createObjectURL(new Blob([Uint8Array.from(atob(d),c=>c.charCodeAt(0))],{type:h.slice(5,h.indexOf(";"))}))}
+const base={scenes:copy(B.scenes)},KEY="oil-board:"+B.key,num=n=>String(n+1).padStart(2,"0"),WORDS=[["say","口播"],["text","画面上的字"],["see","看到"],["move","在动"]];
+let S=(()=>{try{return JSON.parse(localStorage.getItem(KEY))??copy(base)}catch{return copy(base)}})(),past=[],pick=null,cam={x:0,y:0,z:1};
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}},sceneOf=id=>S.scenes.find(s=>s.id===id),at=id=>S.scenes.findIndex(s=>s.id===id),was=id=>base.scenes.find(s=>s.id===id),nameOf=id=>item.get(id).name;
+// 中英文挨着时留一格
+const gap=t=>t.replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g,"$1 $2").replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g,"$1 $2");
+const mac=/Mac|iP/.test(navigator.platform),undoKey=mac?"⌘Z":"Ctrl+Z";
+function change(run,said){past.push(copy(S));if(past.length>80)past.shift();run();keep();draw();if(said)toast(phone.matches?said:`${said}，${undoKey} 撤销`)}
+function undo(){if(!past.length)return;S=past.pop();keep();pick=null;draw();toast("撤销了")}
+
+/* ---------- 画 ---------- */
+const wave=id=>{let s=[...id].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7);return `<span class="wave">${Array.from({length:10},()=>{s=s*1103515245+12345>>>0;return `<i style="height:${7+s/2**32*28|0}px"></i>`}).join("")}</span>`};
+const PLAY='<svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1l9 5-9 5z"/></svg>',STOP='<svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 2h8v8H2z"/></svg>';
+const where=id=>S.scenes.flatMap((s,n)=>s.use.some(u=>u.id===id)?[n]:[]),idle=i=>!B.all.includes(i.id)&&!where(i.id).length;
+// 分镜里的素材没人摆过，就按大小自己排开，占满画面
+function arrange(s){
+  const pad=34,W=CW-2*pad,low=s.use.some(u=>item.get(u.id).kind==="sound")?44:0,H=CH-2*pad-low,out=new Map(),free=[...s.use.filter(u=>u.x==null&&item.get(u.id).kind!=="sound").map(u=>({key:u.id,r:clamp(item.get(u.id).w/item.get(u.id).h,.4,3.2),cap:item.get(u.id).kind==="logo"?.62:1})),...s.need.map((n,i)=>({key:"need:"+i,r:1.9,cap:1}))];
+  if(free.length){let best=null;const gap=22;for(let rows=1;rows<=free.length;rows++){const per=Math.ceil(free.length/rows),lines=[];for(let i=0;i<free.length;i+=per)lines.push(free.slice(i,i+per));const tall=(H-gap*(lines.length-1))/lines.length,hs=lines.map(l=>Math.min(tall,(W-gap*(l.length-1))/l.reduce((a,b)=>a+b.r,0),l.length===1&&lines.length===1?CH*.5:CH*.42)),area=lines.reduce((a,l,i)=>a+l.reduce((x,b)=>x+b.r*hs[i]*hs[i],0),0);if(!best||area>best.area*1.02)best={area,lines,hs}}
+    const total=best.hs.reduce((a,b)=>a+b,0)+gap*(best.lines.length-1);let y=pad+(H-total)/2;best.lines.forEach((l,i)=>{const h=best.hs[i],w=l.reduce((a,b)=>a+b.r*h,0)+gap*(l.length-1);let x=(CW-w)/2;for(const b of l){const bw=b.r*h,k=b.cap;out.set(b.key,{x:x+bw*(1-k)/2,y:y+h*(1-k)/2,w:bw*k,h:h*k});x+=bw+gap}y+=h+gap})}
+  for(const u of s.use)if(u.x!=null){const i=item.get(u.id),w=u.w*CW;out.set(u.id,{x:u.x*CW,y:u.y*CH,w,h:w*i.h/i.w})}
+  return out;
+}
+const pct=(r)=>`left:${r.x/CW*100}%;top:${r.y/CH*100}%;width:${r.w/CW*100}%;height:${r.h/CH*100}%`,EDIT='contenteditable="plaintext-only" spellcheck="false"';
+function sceneHTML(s,n){
+  const spots=arrange(s),old=was(s.id),part=(k,label,cls,hint)=>`<div class="part ${cls}${s[k]!==old[k]?" changed":""}"><h3>${label}</h3><p ${EDIT} data-text="${k}" data-hint="${hint}" aria-label="第 ${n+1} 幕${label}">${esc(s[k])}</p></div>`;
+  return `<div class="head"><span class="n">${num(n)}</span><span class="t${s.title!==old.title?" changed":""}" ${EDIT} data-text="title" aria-label="第 ${n+1} 幕标题">${esc(s.title)}</span></div>
+  <div class="frame" style="aspect-ratio:${B.ratio[0]}/${B.ratio[1]}"><u></u>${s.use.map(u=>{const i=item.get(u.id);return i.kind==="sound"?"":`<button class="put ${i.kind}" data-item="${esc(u.id)}" style="${pct(spots.get(u.id))}" aria-label="${esc(i.name)}"><img src="${i.src}" alt="" draggable="false"></button>`}).join("")}${s.need.map((x,i)=>`<div class="need" data-need="${i}" style="${pct(spots.get("need:"+i))}"><small>还缺</small>${esc(x)}</div>`).join("")}<div class="sounds">${s.use.map(u=>item.get(u.id)).filter(i=>i.kind==="sound").map(i=>`<button class="put sound" data-item="${esc(i.id)}">${PLAY}${esc(i.name)}</button>`).join("")}</div>${s.use.length||s.need.length?"":'<div class="empty">还没有素材</div>'}</div>
+  <div class="a">${part("say","口播","say","这一幕不说话")}</div><div class="b">${part("text","画面上的字","text","没有字")}${part("see","看到","minor","还没写")}${part("move","在动","minor","还没写")}<div class="part note${s.note?" has":""}"><p ${EDIT} data-text="note" data-hint="写一句意见" aria-label="第 ${n+1} 幕的意见">${esc(s.note)}</p></div></div>`;
+}
+function draw(){
+  const groups=new Map(),top=shelf.scrollTop;for(const i of B.items)groups.set(i.group,[...(groups.get(i.group)??[]),i]);
+  shelf.innerHTML=[...groups].map(([g,list])=>`<section class="group"><h2>${esc(g)}</h2><div class="chips">${list.map(i=>{const w=where(i.id);return `<button class="chip ${i.kind}" data-item="${esc(i.id)}"><span class="pic">${i.kind==="sound"?wave(i.id):`<img src="${i.src}" alt="" draggable="false">`}</span><span class="name">${esc(i.name)}</span><span class="where${idle(i)?" idle":""}">${B.all.includes(i.id)?"全片":w.length?w.map(num).join(" "):"没用上"}</span></button>`}).join("")}</div></section>`).join("");shelf.scrollTop=top;
+  world.innerHTML=S.scenes.map((s,n)=>`<article class="scene" data-scene="${s.id}" aria-label="第 ${n+1} 幕">${sceneHTML(s,n)}</article>`).join("");
+  look();paint();
+}
+const chipOf=id=>$(`#shelf [data-item="${CSS.escape(id)}"]`);
+// 选中素材，亮出它用在哪几幕；选中一幕，亮出它用了哪些素材
+function paint(){
+  $$(".on").forEach(e=>e.classList.remove("on"));
+  if(pick?.item){chipOf(pick.item).classList.add("on");for(const e of $$(`#world [data-item="${CSS.escape(pick.item)}"]`))e.classList.add("on")}
+  else if(pick){const e=$(`[data-scene="${pick.scene}"]`);e.classList.add("on");for(const p of $$("[data-item]",e))chipOf(p.dataset.item).classList.add("on")}
+  $("#send span").textContent=!pick?"复制给 AI":pick.item?`复制“${nameOf(pick.item)}”给 AI`:`复制第 ${at(pick.scene)+1} 幕给 AI`;wires();
+}
+function wires(){
+  const box=$("#links");if(!pick||phone.matches||act?.go){box.innerHTML="";return}
+  const a=shelf.getBoundingClientRect(),v=view.getBoundingClientRect(),pairs=pick.item?$$(`#world [data-item="${CSS.escape(pick.item)}"]`).map(e=>[chipOf(pick.item),e]):$$(`[data-scene="${pick.scene}"] [data-item]`).map(e=>[chipOf(e.dataset.item),e]);
+  box.innerHTML=pairs.map(([c,e])=>{const p=c.getBoundingClientRect(),q=e.getBoundingClientRect(),y=p.y+p.height/2,Y=q.y+q.height/2;if(y<a.top||y>a.bottom||Y<v.top-40||Y>v.bottom+40||q.x<v.left)return "";const x=p.right,X=q.x-4,m=Math.max(40,(X-x)*.5);return `<path d="M${x} ${y}C${x+m} ${y} ${X-m} ${Y} ${X} ${Y}"/><rect x="${X-4}" y="${Y-4}" width="8" height="8" fill="var(--accent)"/>`}).join("");
+}
+shelf.addEventListener("scroll",wires,{passive:true});
+
+/* ---------- 声音 ---------- */
+const player=new Audio();let playing=null;player.onended=()=>{playing=null;sounds()};
+function listen(id){if(playing===id){player.pause();playing=null;return sounds()}player.src=encodeURI(item.get(id).file);player.play().then(()=>{playing=id;sounds()},()=>toast("这段声音打不开，看看文件还在不在原处"))}
+function sounds(){$$(".sounds .put").forEach(b=>{const i=item.get(b.dataset.item);b.innerHTML=(playing===i.id?STOP:PLAY)+esc(i.name)})}
+
+/* ---------- 画布：抓着不打滑，松手顺着劲滑停，不会拖丢 ---------- */
+let roll=0;const rest=()=>{cancelAnimationFrame(roll);roll=0};
+function hold(c){const w=view.clientWidth,h=view.clientHeight,W=world.offsetWidth*c.z,H=world.offsetHeight*c.z;return {z:c.z,x:W<=w?(w-W)/2:clamp(c.x,w-W,0),y:H<=h?0:clamp(c.y,h-H,0)}}
+function look(){if(phone.matches){world.style.cssText="";return}world.style.width=view.clientWidth+"px";cam=hold(cam);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.z})`;const h=view.clientHeight,H=world.offsetHeight*cam.z,bar=$("#rail i");$("#rail").hidden=H<=h;bar.style.height=h*h/H+"px";const t=bar.offsetHeight;bar.style.top=(h-t)*(-cam.y/Math.max(1,H-h))+"px";wires()}
+function zoom(k,x=view.clientWidth/2,y=view.clientHeight/2){const z=clamp(cam.z*k,.25,2.5);cam={x:x-(x-cam.x)*z/cam.z,y:y-(y-cam.y)*z/cam.z,z};look()}
+function glide(vx,vy){const v=Math.hypot(vx,vy);if(v<90||calm.matches)return rest();const T=clamp(.42+v/5200,.42,.95),dx=vx*T/4,dy=vy*T/4,x=cam.x,y=cam.y,t0=performance.now();(function f(t){const k=clamp((t-t0)/1000/T),e=1-(1-k)**4;cam.x=x+dx*e;cam.y=y+dy*e;look();if(k<1)roll=requestAnimationFrame(f);else rest()})(t0)}
+function fly(to){rest();const a={...cam},t0=performance.now(),T=calm.matches?.001:.38;to=hold(to);(function f(t){const u=1-(1-clamp((t-t0)/1000/T))**4,z=Math.exp(Math.log(a.z)+(Math.log(to.z)-Math.log(a.z))*u),k=to.z===a.z?u:(1/a.z-1/z)/(1/a.z-1/to.z);cam={z,x:z*(a.x/a.z+(to.x/to.z-a.x/a.z)*k),y:z*(a.y/a.z+(to.y/to.z-a.y/a.z)*k)};look();if(u<1)roll=requestAnimationFrame(f);else rest()})(t0)}
+// 双击画面放大看，再双击回到原来的大小
+function closer(e){const w=view.clientWidth,h=view.clientHeight,f=$(".frame",e),z=clamp(Math.min((w-60)/f.offsetWidth,(h-50)/f.offsetHeight),1.2,2.5);fly({z,x:26-e.offsetLeft*z,y:h/2-(e.offsetTop+f.offsetTop+f.offsetHeight/2)*z})}
+function normal(){const mid=(view.clientHeight/2-cam.y)/cam.z;fly({z:1,x:0,y:view.clientHeight/2-mid})}
+
+/* ---------- 手：拖画布、拖素材、拖分镜换顺序 ---------- */
+const touch=new Map();let act=null;
+document.addEventListener("pointerdown",e=>{
+  if(phone.matches||e.button>1||!e.target.closest("#view,#shelf"))return;touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size===2){end(true);const [a,b]=[...touch.values()];act={kind:"pinch",d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};return}
+  if(e.target.closest("[contenteditable]"))return;const it=e.target.closest("[data-item]"),sc=e.target.closest(".scene");if(!it&&!sc&&!e.target.closest("#view"))return;rest();
+  act={kind:it?"item":e.button!==1&&sc&&e.target.closest(".head,.frame")?"scene":"pan",x:e.clientX,y:e.clientY,go:false,el:it??sc,id:it?.dataset.item,from:it?sc?.dataset.scene??null:null,scene:sc?.dataset.scene,cam:{...cam},trail:[[performance.now(),e.clientX,e.clientY]]};
+});
+addEventListener("pointermove",e=>{
+  if(touch.has(e.pointerId))touch.set(e.pointerId,[e.clientX,e.clientY]);if(!act)return;
+  if(act.kind==="pinch"){if(touch.size<2)return;const [a,b]=[...touch.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],r=view.getBoundingClientRect();cam.x+=m[0]-act.m[0];cam.y+=m[1]-act.m[1];zoom(d/act.d,m[0]-r.x,m[1]-r.y);act.d=d;act.m=m;return}
+  const dx=e.clientX-act.x,dy=e.clientY-act.y;if(!act.go){if(Math.hypot(dx,dy)<5)return;act.go=true;view.classList.add("pan");wires();if(act.kind==="item")lift();else if(act.kind==="scene")act.el.classList.add("held")}
+  act.trail.push([performance.now(),e.clientX,e.clientY]);if(act.trail.length>12)act.trail.shift();act.p=[e.clientX,e.clientY];
+  if(act.kind==="pan"){cam.x=act.cam.x+dx;cam.y=act.cam.y+dy;look()}else{drift();edge()}
+});
+function lift(){const i=item.get(act.id),pic=act.from?act.el:$(".pic img",act.el)??act.el,r=pic.getBoundingClientRect(),c=document.createElement("div");c.id="carry";act.size=[r.width,r.height];act.grab=[act.x-r.x,act.y-r.y];if(i.kind==="sound")c.innerHTML=`<span class="sound">♪ ${esc(i.name)}</span>`;else{c.style.width=r.width+"px";c.style.height=r.height+"px";c.innerHTML=`<img src="${i.src}">`}document.body.append(c);act.ghost=c;act.el.classList.add("ghosted")}
+function drift(){
+  const [x,y]=act.p;$$(".drop,.land").forEach(d=>d.classList.remove("drop","land"));
+  if(act.kind==="item"){act.ghost.style.transform=`translate(${x-act.grab[0]}px,${y-act.grab[1]}px) scale(1.06) rotate(-1.5deg)`;const under=document.elementsFromPoint(x,y),need=under.map(n=>n.closest?.(".need")).find(Boolean),s=under.map(n=>n.closest?.(".scene")).find(Boolean);act.over=s?.dataset.scene??null;act.slot=need&&item.get(act.id).kind!=="sound"?need:null;(act.slot??s)?.classList.add("drop")}
+  else{act.el.style.transform=`translate(${(x-act.x-(cam.x-act.cam.x))/cam.z}px,${(y-act.y-(cam.y-act.cam.y))/cam.z}px)`;const s=document.elementsFromPoint(x,y).map(n=>n.closest?.(".scene")).find(n=>n&&n!==act.el);act.over=s?.dataset.scene??null;s?.classList.add("land")}
+}
+let nudge=0;function edge(){cancelAnimationFrame(nudge);const step=()=>{if(!act?.go||!act.p||act.kind==="pan"||act.kind==="pinch")return;const r=view.getBoundingClientRect(),m=64,[x,y]=act.p,v=x<r.left?0:y<r.top+m?(r.top+m-y)/m:y>r.bottom-m?(r.bottom-m-y)/m:0;if(!v)return;cam.y+=clamp(v,-1,1)*15;look();drift();nudge=requestAnimationFrame(step)};nudge=requestAnimationFrame(step)}
+function end(stop){
+  const a=act;act=null;view.classList.remove("pan");cancelAnimationFrame(nudge);if(!a)return;a.ghost?.remove();$$(".drop,.land,.ghosted,.held").forEach(d=>d.classList.remove("drop","land","ghosted","held"));if(a.kind==="scene")a.el.style.transform="";
+  if(stop||a.kind==="pinch")return wires();
+  if(!a.go){document.activeElement?.blur?.();getSelection().removeAllRanges();const same=a.kind==="item"?pick?.item===a.id&&pick.from===a.from:a.kind==="scene"&&pick?.scene===a.scene;pick=same||a.kind==="pan"?null:a.kind==="item"?{item:a.id,from:a.from}:{scene:a.scene};paint();if(a.kind==="item"){if(item.get(a.id).kind==="sound")listen(a.id);else if(!a.from&&pick)find(a.id)}return}
+  if(a.kind==="pan"){const now=performance.now(),old=a.trail.find(q=>now-q[0]<90)??a.trail.at(-1),last=a.trail.at(-1),dt=Math.max(8,last[0]-old[0]);if(now-last[0]>60)return rest();return glide((last[1]-old[1])/dt*1000,(last[2]-old[2])/dt*1000)}
+  if(a.kind==="scene"){if(!a.over)return wires();const n=at(a.scene),m=at(a.over);return change(()=>S.scenes.splice(m,0,S.scenes.splice(n,1)[0]),`挪到了第 ${m+1} 幕`)}
+  if(a.slot)return fill(a.id,a.over,+a.slot.dataset.need,a.from);
+  if(!a.over){if(a.from)drop(a.id,a.from);else wires();return}
+  const i=item.get(a.id),s=sceneOf(a.over),f=$(`[data-scene="${a.over}"] .frame`).getBoundingClientRect();
+  if(a.from===a.over){if(i.kind==="sound")return wires();const w=a.size[0]/f.width,r=arrange(s);return change(()=>{for(const u of s.use)if(u.x==null&&r.has(u.id)){const q=r.get(u.id);Object.assign(u,{x:+(q.x/CW).toFixed(3),y:+(q.y/CH).toFixed(3),w:+(q.w/CW).toFixed(3),auto:true})}const mine=s.use.find(u=>u.id===a.id);Object.assign(mine,{x:+clamp((a.p[0]-a.grab[0]-f.x)/f.width,-.1,1.05-w).toFixed(3),y:+clamp((a.p[1]-a.grab[1]-f.y)/f.height,-.05,.95).toFixed(3),w:+w.toFixed(3)});delete mine.auto})}
+  if(s.use.some(u=>u.id===a.id))return toast(`第 ${at(a.over)+1} 幕已经有${i.name}了`);
+  let pos={};if(i.kind!=="sound"&&s.use.some(u=>u.x!=null)&&a.p[0]<f.right){const w=clamp(a.from?a.size[0]/f.width:.3,.12,.6);pos={x:+clamp((a.p[0]-f.x)/f.width-w/2,0,1-w).toFixed(3),y:+clamp((a.p[1]-f.y)/f.height-w*CW*i.h/i.w/CH/2,0,.9).toFixed(3),w:+w.toFixed(3)}}
+  change(()=>{if(a.from)leave(a.id,a.from);s.use.push({id:a.id,...pos})},a.from?`${i.name}换到了第 ${at(a.over)+1} 幕`:`${i.name}放进了第 ${at(a.over)+1} 幕`);
+}
+// 点了素材，用到它的那几幕都不在眼前，就走到第一处
+function find(id){const all=$$(`#world [data-item="${CSS.escape(id)}"]`),v=view.getBoundingClientRect();if(!all.length||all.some(e=>{const r=e.getBoundingClientRect();return r.top>v.top&&r.bottom<v.bottom}))return;fly({z:cam.z,x:cam.x,y:24-all[0].closest(".scene").offsetTop*cam.z})}
+const leave=(id,from)=>{const f=sceneOf(from);f.use=f.use.filter(u=>u.id!==id)};
+function fill(id,to,k,from){const s=sceneOf(to),what=s.need[k];change(()=>{if(from&&from!==to)leave(id,from);s.need.splice(k,1);(s.filled??=[]).push([what,id]);if(!s.use.some(u=>u.id===id))s.use.push({id})},`用${nameOf(id)}补上了“${what}”`)}
+function drop(id,from){pick=null;change(()=>leave(id,from),`从第 ${at(from)+1} 幕拿掉了${nameOf(id)}`)}
+for(const n of ["pointerup","pointercancel"])addEventListener(n,e=>{touch.delete(e.pointerId);if(act?.kind==="pinch"&&touch.size)return;end(n==="pointercancel")});
+view.addEventListener("wheel",e=>{if(phone.matches)return;e.preventDefault();rest();const r=view.getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*(e.deltaMode?.05:.01)),e.clientX-r.x,e.clientY-r.y);else{const k=e.deltaMode?20:1;cam.x-=(e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX)*k;cam.y-=(e.shiftKey&&!e.deltaX?0:e.deltaY)*k;look()}},{passive:false});
+view.addEventListener("dblclick",e=>{if(phone.matches||e.target.closest("[contenteditable],[data-item]"))return;const s=e.target.closest(".frame")?.closest(".scene");if(s&&Math.abs(cam.z-1)<.01)closer(s);else normal()});
+// 手机上点选；键盘上回车点选
+document.addEventListener("click",e=>{if(!phone.matches&&e.detail||!e.target.closest("#view,#shelf")||e.target.closest("[contenteditable]"))return;const it=e.target.closest("[data-item]"),sc=e.target.closest(".scene"),from=sc?.dataset.scene??null;if(it){const id=it.dataset.item;pick=pick?.item===id&&pick.from===from?null:{item:id,from};if(item.get(id).kind==="sound")listen(id)}else pick=sc&&e.target.closest(".head,.frame")&&pick?.scene!==from?{scene:from}:null;paint()});
+
+// 右边那条能拖；网页里搜字、按 Tab 走到画面外面时，画布跟过去
+$("#rail").addEventListener("pointerdown",e=>{rest();const r=$("#rail"),b=$("i",r),h=view.clientHeight,t=b.offsetHeight,g=e.target===b?e.clientY-b.getBoundingClientRect().top:t/2,go=q=>{cam.y=-(q.clientY-r.getBoundingClientRect().top-g)/Math.max(1,h-t)*(world.offsetHeight*cam.z-h);look()};r.setPointerCapture(e.pointerId);r.classList.add("on");go(e);r.onpointermove=go;r.onpointerup=r.onpointercancel=()=>{r.onpointermove=null;r.classList.remove("on")}});
+view.addEventListener("scroll",()=>{if(phone.matches||!view.scrollTop&&!view.scrollLeft)return;cam.y-=view.scrollTop;cam.x-=view.scrollLeft;view.scrollTo(0,0);look()});
+
+/* ---------- 改字 ---------- */
+world.addEventListener("focusin",e=>{if(!e.target.dataset?.text)return;e.target.dataset.was=e.target.innerText;if(pick){pick=null;paint()}});
+world.addEventListener("focusout",e=>{const k=e.target.dataset?.text;if(!k)return;const s=sceneOf(e.target.closest(".scene").dataset.scene),had=s[k],v=k==="text"?e.target.innerText.split("\n").map(x=>x.trim()).filter(Boolean).join("\n"):e.target.innerText.replace(/\s+/g," ").trim();if(v===had||k==="title"&&!v){if(e.target.innerText!==had)e.target.textContent=had;return}past.push(copy(S));s[k]=v;keep();setTimeout(()=>{if(!document.activeElement?.dataset?.text)draw()})});
+world.addEventListener("keydown",e=>{const k=e.target.dataset?.text;if(!k)return;if(e.key==="Escape"){e.target.textContent=e.target.dataset.was;e.target.blur()}else if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&k!=="text"){e.preventDefault();e.target.blur()}});
+
+/* ---------- 复制给 AI ---------- */
+// 一样素材在画面里的位置和大小，都是占画面的百分比
+function inFrame(s,u){const r=arrange(s).get(u.id),x=r.x/CW,y=r.y/CH,w=r.w/CW,h=r.h/CH,p=v=>Math.round(v*100)+"%",side=(v,l)=>l[clamp(v*3|0,0,2)],a=side(x+w/2,["左","中","右"]),b=side(y+h/2,["上","间","下"]);return {say:`${a+b==="中间"?"正中":b==="间"?a+"边":a==="中"?b+"方":a+b}，左边 ${p(x)}、上边 ${p(y)}，宽 ${p(w)}、高 ${p(h)}`,auto:u.x==null||!!u.auto}}
+const span=t=>t<10?t.toFixed(1)+" 秒":t<60?Math.round(t)+" 秒":`${t/60|0} 分 ${Math.round(t%60)} 秒`,tag=n=>`第 ${n+1} 幕《${S.scenes[n].title}》`,GUESS="页面随手排的，不是定稿";
+const folder=()=>location.protocol==="file:"?decodeURIComponent(location.pathname).replace(/\/[^/]*$/,"").replace(/^\/([A-Za-z]:)/,"$1"):"";
+const file=i=>`${i.name}：${i.file}`;
+function sceneText(s,n){
+  const b=was(s.id),m=base.scenes.indexOf(b),order=S.scenes.map(x=>x.id),line=(k,label)=>{const v=(s[k]||"没有").replace(/\n/g," ／ "),o=(b[k]||"没有").replace(/\n/g," ／ ");return `${label}：${v}`+(v===o?"":`【改过，原来是：${o}】`)},L=[`第 ${n+1} 幕《${s.title}》`+(s.title===b.title?"":`【改过，原来是：${b.title}】`)+(m===n||order.filter(i=>i!==s.id).join()===base.scenes.map(x=>x.id).filter(i=>i!==s.id).join()&&m===n?"":m!==n?`【原来是第 ${m+1} 幕】`:"")];
+  for(const [k,label] of WORDS)L.push(line(k,label));
+  const got=new Map((s.filled??[]).map(([w,id])=>[id,w])),mark=u=>{const o=b.use.find(x=>x.id===u.id);const put=u.x!=null&&!u.auto&&(!o||o.x!==u.x||o.y!==u.y||o.w!==u.w)?"我摆的位置":"",how=got.has(u.id)?"补上原来缺的："+got.get(u.id):o?"":"新加的",say=[how,put].filter(Boolean).join("，");return say?`【${say}】`:""};
+  L.push(s.use.length?"素材：":"素材：没有");for(const u of s.use){const i=item.get(u.id),q=i.kind==="sound"?null:inFrame(s,u);L.push(`- ${file(i)}${q&&!q.auto?`，摆在${q.say}`:""}${mark(u)}`)}
+  for(const u of b.use)if(!s.use.some(x=>x.id===u.id))L.push(`- 【拿掉了】${file(item.get(u.id))}`);
+  if(s.need.length)L.push("还缺："+s.need.join("、"));if(s.note)L.push("我的意见："+s.note);if(s.at)L.push(`成片画布上的位置：[${s.at.join(", ")}]`);
+  return L.join("\n")}
+function count(){let n=0;for(const s of S.scenes)n+=(sceneText(s,at(s.id)).match(/【/g)??[]).length+(s.note!==was(s.id).note&&s.note?1:0);return n}
+function letter(){
+  const dir=folder(),where_=dir?`素材都在这个文件夹里：${dir}`:"",shape=`画幅 ${B.ratio.join(":")}`,A=S.scenes.some(s=>s.at)?"“成片画布上的位置”是这一幕在大画布上的横竖坐标，单位是一幕的宽和高，镜头按幕的顺序在它们之间移动。":"";
+  if(pick?.item){const i=item.get(pick.item),w=where(i.id),s=pick.from&&sceneOf(pick.from),T=[`视频《${B.title}》脚本里的一样素材，我说的就是它。`,where_,"","名字："+i.name,"文件："+i.file];
+    if(i.w)T.push(/\.svg$/i.test(i.file)?"尺寸：矢量图，可以随意放大":`尺寸：${i.w} × ${i.h} 像素`);if(i.sec)T.push("时长："+span(i.sec));T.push("用在："+(B.all.includes(i.id)?"全片":w.length?w.map(tag).join("、"):"还没用上"));
+    if(s){T.push("我选中的是："+tag(at(s.id))+"里的这一份");if(i.kind!=="sound"){const q=inFrame(s,s.use.find(x=>x.id===i.id));T.push(`在画面里：${q.say}（${q.auto?GUESS:"已经摆定"}）`)}}return T.filter((x,k)=>x||k===2).join("\n")}
+  if(pick){const n=at(pick.scene);return [`视频《${B.title}》脚本里的一幕，一共 ${S.scenes.length} 幕，我说的就是这一幕。${shape}。`,where_,A,"",sceneText(S.scenes[n],n)].filter((x,k)=>x||k===3).join("\n")}
+  const n=count(),un=B.items.filter(idle),all=B.all.map(id=>item.get(id)),need=S.scenes.flatMap((s,k)=>s.need.map(x=>gap(`第 ${k+1} 幕的${x}`)));
+  return [`这是视频《${B.title}》的脚本和分镜，我看过了，请用 Oil Video 照着接着做。`,`${shape}，一共 ${S.scenes.length} 幕，按顺序放。`,where_,n?`我改了 ${n} 处，都用【】或“我的意见”标在那一幕里，以现在写的为准。先把这些改进同一个文件夹里的 board.json。`:"我没有改动，照现在写的做。",all.length?"全片都在用："+all.map(file).join("、"):"",need.length?`还缺 ${need.length} 样：${need.join("、")}。先去找，找不到再问我。`:"","素材在页面左边，从上到下分这几组："+[...new Set(B.items.map(i=>i.group))].join("、")+"。没写摆在哪的，位置由你来定。"+A,"",S.scenes.map((s,k)=>sceneText(s,k)).join("\n\n"),un.length?"\n没用上的素材，不用硬塞："+un.map(i=>`${i.name}（${i.file}）`).join("、"):""].filter((x,k)=>x||k===7).join("\n");
+}
+async function clip(text){try{await navigator.clipboard.writeText(text);return true}catch{const a=document.createElement("textarea");a.value=text;a.style.cssText="position:fixed;opacity:0";document.body.append(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();return ok}}
+async function send(){const ok=await clip(letter());toast(ok?`${!pick?"整份":pick.item?nameOf(pick.item):`第 ${at(pick.scene)+1} 幕`}复制好了，粘贴给 AI 就行`:"没能复制，再按一次试试")}
+let bye=0;function toast(text){const t=$("#toast");clearTimeout(bye);t.hidden=false;t.textContent=gap(text);bye=setTimeout(()=>t.hidden=true,3200)}
+$("#send").onclick=()=>{document.activeElement?.blur?.();send()};
+addEventListener("keydown",e=>{
+  if(e.target.closest?.("[contenteditable]"))return;const m=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();
+  // 选中了一段字时，⌘C 还是普通复制
+  if(m&&!e.shiftKey&&!e.altKey&&k==="c"){if(!String(getSelection())){e.preventDefault();send()}return}
+  if(m&&k==="z"&&!e.shiftKey){e.preventDefault();return undo()}
+  if(m&&"=+-0".includes(e.key)&&!phone.matches){e.preventDefault();return e.key==="0"?normal():zoom(e.key==="-"?.8:1.25)}
+  if(e.key==="Escape"){if(act)end(true);else if(pick){pick=null;paint()}else if(cam.z!==1)normal()}
+  if((e.key==="Backspace"||e.key==="Delete")&&pick?.item&&pick.from)drop(pick.item,pick.from)});
+phone.addEventListener("change",draw);addEventListener("resize",look);
+$("#name").textContent=B.title;draw();
+</script>
+</body>
+</html>

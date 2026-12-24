@@ -4,7 +4,10 @@ export const KINDS={
   jump:{name:"一帧突变",weight:9,why:"用 t 大于某个时刻直接切换了样式、显示或位置，中间没有过程",fix:"给这个变化一段 0.15 到 0.4 秒的过程，或让它从已有的东西里长出来"},
   back:{name:"倒流",weight:9.5,why:"下一段用了变化之前的旧状态起步",fix:"让后一段接着前一段的结束状态往下走"},
   cut:{name:"整屏硬切",weight:4,why:"两幕之间没有任何东西承接",fix:"找一件两幕都有的东西，让它带着换过去",ok:"有意卡在重音上的剪辑，前后视线落点一致"},
-  ghost:{name:"两层半透明叠着，有重影",weight:8,why:"新旧两幕同时淡入淡出",fix:"先让旧的退干净或被盖住，再让新的出来，任何时刻只留一套能读的字"},
+  swap:{name:"整屏原地换掉",weight:10,why:"每个话题各写了一页，到点换掉或淡掉，画布自己没有动",fix:"把新话题放到画布的另一块地方，换话题时用手把画布拖过去，旧内容留在原处。一行就够：paper.board({t, by:me})，见风格说明",ok:"片尾清场，或口播就在说“全部推倒重来”"},
+  bare:{name:"拖过去是空的",weight:7,why:"新地方只写了标题，主角等画布停稳才开始进场",fix:"把这一块的主角先摆在那边，不写 t，画布一拖就露出来。讲到别的再由手添",ok:"有意留一拍白，等下一句话"},
+  sprout:{name:"东西自己冒了出来",weight:6,why:"到点改了显示或透明度，没有手去放，旁边也没有东西带它",fix:"让手拖进来或点出来，或跟着旁边的动作一起出：paper.put(元素, {t, by:me})",ok:"数字、对勾这类跟着结果变的小东西"},
+  ghost:{name:"两层半透明叠着，有重影",weight:8,why:"新旧两幕同时淡入淡出",fix:"先让旧的整个移走或被盖住，再让新的出来，任何时刻只留一套能读的字。一张画布上的片子，把画布拖过去就不会叠"},
   under:{name:"物件钻到别人下面",weight:8.5,why:"正在动的主角层级比旁边的低",fix:"动作开始前就把它提到最上层，结束后再放回去",ok:"它本来就该被装进去或藏到后面"},
   sliver:{name:"残留一条没清掉的边",weight:7,why:"旧画面没有完全移出或裁净，差了几个像素",fix:"把移出距离或裁切多给一点，动作结束后直接隐藏旧画面"},
   rush:{name:"第一帧就冲到最快",weight:7.5,why:"用了只减速的曲线，或者按下的同时就开始位移",fix:"换成慢起、中段最快、滑停的曲线，手抓的东西先握住 0.05 到 0.1 秒"},
@@ -315,6 +318,8 @@ export function findTracks(track,map,s,info){
       }
       if(n<8||path<diag*.05||!item.cursor&&!item.line&&biggest<area*.004)return;
       const seenBefore=visible[6]>.5&&visible[9]*visible[10]>visible[4]*visible[5]*.4;
+      // A drawn line carried along by its board is not being drawn.
+      if(item.line&&g.reduce((n,x)=>n+Math.hypot(x.q[2]-x.p[2],x.q[3]-x.p[3]),0)>path*.5)return;
       const rest=at(id,a-3);
       const rush=rest&&rest[6]>.5&&g[1].d>g[0].d*.5&&g[0].d>=top*.9&&g[0].d>diag*.014&&g[0].d/path>.045&&seenBefore&&g.length>6;
       const held=cursors.some(c=>{const u=at(c,a),v=at(c,b);return u&&v&&Math.hypot(v[2]-u[2],v[3]-u[3])>path*.4});
@@ -422,7 +427,8 @@ export function findTracks(track,map,s,info){
     if(!r||!o||top[1]<10||r[9]*r[10]<area*.015||l.length<2)continue;
     // Another scene closing over this one is a transition, not a collision.
     let scene=false;for(let p=over;p>=0&&!isInside(items,id,p);p=items[p]?.parent??-1){const c=at(p,top[0]);if(c&&c[9]*c[10]>area*.6)scene=true}
-    if(scene)continue;
+    // A tool bar or caption declared to stay on top is passed under by whatever travels.
+    if(scene||items[over].over)continue;
     const first=moves.filter(m=>m.id===id||isInside(items,id,m.id)).find(m=>m.start<=vt(top[0])+.05&&m.end>=vt(top[0])-.05);
     const a=first?Math.round((first.start/map.slow+map.start)*fps):l[0][0],p=at(id,a),q=at(over,a);
     if(!p||!q)continue;
@@ -462,6 +468,67 @@ export function findTracks(track,map,s,info){
     }
   }
   return {found:out,moves,canvas};
+}
+// On one canvas a subject changes by travelling. Told from where the content itself stood before,
+// during and after, so a drag, a camera move and a hand-written pan all count alike.
+export function findGround(g){
+  if(!g?.shots?.length)return [];
+  const {rate,width:W,height:H,shots,items}=g,out=[],n=shots.length,size=Math.min(W,H),reach=Math.round(rate*.9);
+  const inside=([,x,y,w,h,op])=>op>=.5&&x+w*.5>0&&x+w*.5<W&&y+h*.5>0&&y+h*.5<H,by=shots.map(s=>new Map(s.shot.map(r=>[r[0],r]))),seen=shots.map(s=>new Set(s.shot.filter(inside).map(r=>r[0])));
+  // What is there from the first second and stays for most of the film is furniture: a tool bar, a chapter strip.
+  const count=new Map();for(const s of seen)for(const id of s)count.set(id,(count.get(id)??0)+1);
+  const fixed=new Set([...count].filter(([id,c])=>c>n*.6&&n>rate*12&&seen.slice(0,rate).some(s=>s.has(id))).map(([id])=>id)),live=seen.map(s=>new Set([...s].filter(id=>!fixed.has(id))));
+  const far=(id,a,b)=>{let first=null,most=0;for(let i=Math.max(0,a);i<=Math.min(n-1,b);i++){const r=by[i].get(id);if(!r||r[5]<.3)continue;first??=r;most=Math.max(most,Math.hypot(r[1]-first[1],r[2]-first[2]))}return most};
+  // Nearly everything of one moment is gone in the next.
+  const fresh=[];for(let i=0;i<n-1;i++){const a=live[Math.max(0,i-reach)],b=live[Math.min(n-1,i+reach)];const both=[...a].filter(id=>b.has(id)).length;fresh.push(a.size>=2&&b.size>=1?1-both/Math.min(a.size,Math.max(1,b.size)):0)}
+  const turns=[];
+  for(const [a,b] of spans(n-1,i=>fresh[i]>=.8,1)){
+    if(b-a+1<Math.max(3,reach*.5))continue;
+    // A long run holds several changes one after another. Take each place where the old set drains.
+    for(let from=a;from<=b;from+=reach*2){const to=Math.min(b,from+reach*2-1),mid=Math.round((from+to)/2),old=[...live[Math.max(0,from-1)]],next=[...live[Math.min(n-1,to+1)]].filter(id=>!live[Math.max(0,from-1)].has(id));
+      if(old.length<2||!next.length||old.filter(id=>!live[Math.min(n-1,to+1)].has(id)).length<old.length*.8)continue;
+      const lo=Math.max(0,from-reach),hi=Math.min(n-1,to+reach),moved=l=>l.filter(id=>far(id,lo,hi)>size*.3).length/l.length;
+      turns.push({at:shots[mid].t,start:shots[from].t,end:shots[to].t,old,next,still:Math.max(moved(old),moved(next))<.5});
+    }
+  }
+  const still=turns.filter(t=>t.still);
+  if(still.length){
+    const say=l=>l.slice(0,2).map(id=>items[id]).join("、"),f=still[0];
+    out.push({kind:"swap",sure:true,at:f.at,start:f.start,end:f.end,size:Math.min(1,.5+still.length/8),area:null,who:"整块画布",times:still.length>1?still.map(t=>t.at):undefined,
+      what:`全片换了 ${turns.length} 次话题，${still.length===turns.length&&still.length>1?"全都":still.length+" 次"}是旧内容原地没了、新内容原地出来，画布没有移动，在 ${still.slice(0,8).map(t=>t.at.toFixed(1)).join("、")}${still.length>8?" 等":""} 秒。例如 ${say(f.old)} 没了，换成 ${say(f.next)}`});
+  }
+  // Carried to a new place that is still empty: how long until it fills to a third of what it will hold.
+  const box=(r,W1=W,H1=H)=>Math.max(0,Math.min(W1,r[0]+r[2])-Math.max(0,r[0]))*Math.max(0,Math.min(H1,r[1]+r[3])-Math.max(0,r[1]));
+  const area=shots.map((s,i)=>s.shot.filter(r=>r[5]>=.5&&!fixed.has(r[0])).reduce((a,r)=>a+box(r.slice(1,5)),0)+(s.fills??[]).reduce((a,r)=>a+box(r),0)),waits=[];
+  for(const t of turns.filter(t=>!t.still)){
+    // Start where the old things have gone from view, for only then is the place itself what one sees.
+    let i=Math.max(0,Math.round(t.start*rate)-reach);const old=new Set(t.old);while(i<n&&[...live[i]].filter(id=>old.has(id)).length>t.old.length*.2)i++;
+    const next=Math.min(n,i+rate*3),full=Math.max(...area.slice(i,next)),gap=spans(next-i,k=>area[i+k]<full*.34).sort((p,q)=>q[1]-q[0]-p[1]+p[0])[0];
+    // A gap still open when the look ahead ends belongs to a place that stays sparse on purpose.
+    if(gap&&(gap[1]-gap[0]+1)/rate>=.45&&i+gap[1]<next-1)waits.push({at:shots[i+gap[0]].t,long:(gap[1]-gap[0]+1)/rate});
+  }
+  if(waits.length>=2||waits.length&&waits.length===turns.length)out.push({kind:"bare",sure:true,at:waits[0].at,start:waits[0].at,end:waits[0].at+waits[0].long,size:Math.min(1,.4+waits.length/10),area:null,who:"新的一块",times:waits.length>1?waits.map(w=>w.at+w.long/2):undefined,
+    what:`画布拖过去 ${turns.filter(t=>!t.still).length} 次，有 ${waits.length} 次到了那边只有标题或一片白，要等 ${Math.min(...waits.map(w=>w.long)).toFixed(1)} 到 ${Math.max(...waits.map(w=>w.long)).toFixed(1)} 秒主角才出来，在 ${waits.slice(0,8).map(w=>w.at.toFixed(1)).join("、")} 秒`});
+  // Something new with no hand near it, no travel of its own and nothing beside it on the move.
+  const born=[],R=Math.round(rate*.5);
+  for(let i=2;i<n;i++)for(const id of live[i]){
+    if(live[i-1].has(id)||born.some(b=>b.id===id)||shots[i].t<.6)continue;
+    if(count.get(id)<rate*.4||turns.some(t=>shots[i].t>t.start-.3&&shots[i].t<t.end+.3)){born.push({id,ok:true});continue}
+    let was=false;for(let k=Math.max(0,i-rate*3);k<i;k++)if(live[k].has(id))was=true;if(was)continue;
+    const r=by[i].get(id),lo=i-R,hi=Math.min(n-1,i+3),pad=size*.09,near=([x,y],q=r)=>x>q[1]-pad&&x<q[1]+q[3]+pad&&y>q[2]-pad&&y<q[2]+q[4]+pad;
+    const hand=shots.slice(Math.max(0,lo),hi+1).some(s=>s.hands.some(p=>near(p))),came=far(id,lo,Math.min(n-1,i+R))>size*.08;
+    const grown=(()=>{const z=by[Math.min(n-1,i+R)].get(id),a=by[Math.max(0,i-1)].get(id)??r;return z&&Math.abs(z[3]-a[3])>Math.max(12,z[3]*.25)})();
+    const beside=[...live[i]].some(o=>{if(o===id||!live[Math.max(0,i-1)].has(o))return false;const q=by[i].get(o);return near([q[1]+q[3]/2,q[2]+q[4]/2])&&far(o,lo,hi)>size*.03})
+      ||shots[i].lines.some(l=>{const old=shots[Math.max(0,lo)].lines.some(m=>m.every((v,k)=>Math.abs(v-l[k])<3));return !old&&l[0]<r[1]+r[3]+pad&&l[0]+l[2]>r[1]-pad&&l[1]<r[2]+r[4]+pad&&l[1]+l[3]>r[2]-pad});
+    born.push({id,t:shots[i].t,r,ok:hand||came||grown||beside});
+  }
+  // Text beside something that was brought in rides along with it.
+  for(const b of born)if(!b.ok&&born.some(o=>o.ok&&o.r&&Math.abs(o.t-b.t)<=.45&&Math.hypot(Math.max(0,Math.abs(o.r[1]+o.r[3]/2-b.r[1]-b.r[3]/2)-(o.r[3]+b.r[3])/2),Math.max(0,Math.abs(o.r[2]+o.r[4]/2-b.r[2]-b.r[4]/2)-(o.r[4]+b.r[4])/2))<size*.12))b.ride=true;
+  const loose=born.filter(b=>!b.ok&&!b.ride);
+  if(loose.length>=3&&loose.length>=born.length*.15){const f=loose[0];
+    out.push({kind:"sprout",sure:false,at:f.t,start:Math.max(0,f.t-.1),end:f.t+.1,size:Math.min(1,.4+loose.length/12),area:null,who:items[f.id],times:loose.map(b=>b.t),
+      what:`全片 ${born.length} 样新东西里，有 ${loose.length} 样没有来由就冒了出来：手不在旁边，它自己没有移动，附近也没有东西带它。${loose.slice(0,6).map(b=>`${b.t.toFixed(1)} 秒 ${items[b.id]}`).join("，")}`})}
+  return out;
 }
 function isInside(items,a,b){for(let p=items[a]?.parent;p>=0;p=items[p]?.parent)if(p===b)return true;return false}
 

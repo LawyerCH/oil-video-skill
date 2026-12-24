@@ -3,16 +3,16 @@ name: "macos-desktop"
 description: "用户指定「macOS 风格」（原名玻璃桌面）或 macOS 桌面风格制作视频或比较方向时加载。"
 license: MIT
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
   oil_video_extension: true
   style_id: "macos-desktop"
   base_skill: oil-video-v2
-  min_base_version: "9.3.0"
+  min_base_version: "9.4.0"
 ---
 
 # macOS 风格
 
-名字只说明画面像哪一类界面，与 Apple 公司无关，画面里不放它的标志。
+名字只说明画面像哪一类界面，与 Apple 公司无关。
 
 坐在自己电脑前，看一件事被办成。窗里是正在用的真东西，动一处，别处跟着变。每件事的画面现想现写，这里只带桌面、窗口焦点、指针和拖把手这几样难写对的。
 

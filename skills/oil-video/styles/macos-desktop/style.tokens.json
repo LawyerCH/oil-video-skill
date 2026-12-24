@@ -3,7 +3,7 @@
   "id": "macos-desktop",
   "name": "macos-desktop",
   "title": "macOS 风格",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "kind": "style-spec",
   "status": "verified",
   "category": "os-desktop",
@@ -168,8 +168,7 @@
     "用假内容把窗填满，看不出该读哪一行",
     "没有手先到，东西自己变",
     "背后是一片灰，玻璃白做了",
-    "画面撑不住就补卡通插画",
-    "不仿制真实软件图标和商标"
+    "画面撑不住就补卡通插画"
   ],
   "unknowns": [
     "五扇以上的窗口总览尚未实测"

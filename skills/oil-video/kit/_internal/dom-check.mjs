@@ -1575,7 +1575,7 @@ export async function runDomCheck(projectDir, {
       if(!allowViewportClip)for(const clip of sample.viewportClips)pushUnique(issues,{
         ...clip,code:"viewport-text-clip",severity:"error",t,
         detail:"Visible text crosses the stage edge by more than 6px",
-        fix:"Move the text inside the stage or mark intentional cropping with data-clip-ok=1."
+        fix:"它停在这里还被画面边缘切着。把停下的位置挪一点，让这行字整个在画面里，或整个在画面外。有意切一半就标 data-clip-ok=1。整块画布拖过去的途中经过边缘不算，不用改短，也不用淡出。"
       });
       if(!allowMeta)for(const leak of sample.metaLeaks)pushUnique(issues,{
         ...leak,code:"meta-label-leak",severity:"error",t,
@@ -1690,7 +1690,7 @@ export async function runDomCheck(projectDir, {
                 selector: `${A.sel} × ${B.sel}`,
                 text: `"${A.text}" × "${B.text}"`,
                 detail: `Two scenes overlap semi-transparent large text (${A.op} / ${B.op}, ${Math.round(maxGhostRatio * 100)}%) during transition`,
-                fix: "Prefer opaque physical transitions (slidePush, irisReveal, whipPan, polarityCut) or fade out outgoing headline before incoming text appears.",
+                fix: "Keep one readable set of text at a time: carry the old scene away whole (drag the canvas, slidePush, whipPan, irisReveal), or let the old headline leave before the new one arrives.",
               });
             }
           }
@@ -1756,7 +1756,7 @@ export async function runDomCheck(projectDir, {
               text: nd.text,
               ...(nd.focus?{}:{who:[nd.who]}),
               detail: `Settled glyph crosses frame edge (${Math.round(nd.rect.x)},${Math.round(nd.rect.y)} -> ${Math.round(nd.rect.r)},${Math.round(nd.rect.b)}) on ${W}x${H}`,
-              fix: "Reduce font size, pull inward, or fade out before reaching frame edge (or mark data-check=\"crop-ok\").",
+              fix: "它停在这里还越过画面边缘。把停下的位置挪一点，或把字改小。有意切一半就标 data-check=crop-ok。移动途中经过边缘不算，不用改短，也不用淡出。",
             });
           }
         }
@@ -1896,7 +1896,7 @@ export async function runDomCheck(projectDir, {
               text: `"${A.text}" overlaps "${B.text}"`,
               who: [A.who,B.who],
               detail: `Two settled text lines overlap by ${Math.round(maxRatio * 100)}%`,
-              fix: "Separate coordinates or fade out outgoing text before incoming text settles.",
+              fix: "Give each text its own place, or move the old one away before the new one settles.",
             });
           }
         }
@@ -1910,7 +1910,7 @@ export async function runDomCheck(projectDir, {
       if(item.code==="text-occluded")item.sightings=item.sightings.filter(s=>!shownText.has(s.who[0]));
       for(const s of item.sightings.slice(0,24))if(await browser.evaluate("window.__OIL_RESTS__("+[JSON.stringify(s.who),s.t,duration,fps,/^text-(collision|overlap)$/.test(item.code)].join(",")+")")){rest=s;break}
       delete item.sightings;
-      if(rest)item.t=rest.t;else{issues.splice(issues.indexOf(item),1);notes.push({...item,severity:"note",detail:"In motion only: "+item.detail})}
+      if(rest)item.t=rest.t;else{issues.splice(issues.indexOf(item),1);notes.push({...item,severity:"note",detail:"In motion only: "+item.detail,...(/^(text-offscreen|viewport-text-clip)$/.test(item.code)?{fix:"这是移动途中经过画面边缘，正常，不用改。"}:{})})}
     }
     for(const i of [...issues,...notes]){delete i.who;delete i.sightings}
 

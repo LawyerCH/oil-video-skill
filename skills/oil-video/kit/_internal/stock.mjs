@@ -7,11 +7,14 @@ import {execFileSync} from "./run.cjs";
 import {createHash} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {local,hash} from './local-assets.cjs';
+import {setTimeout as wait} from 'node:timers/promises';
+import {launchMutedChrome} from './chrome-muted.mjs';
 
 const usage=`node kit/oil.mjs stock providers
-node kit/oil.mjs stock search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|pexels|pixabay|commons|nasa|archive|freesound]
+node kit/oil.mjs stock search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|pexels|pixabay|commons|nasa|archive|freesound] [--sheet 候选.jpg]
 node kit/oil.mjs stock fetch PROJ --id ID --url URL --kind image|video|music|sfx --license LICENSE --author NAME --title TITLE --source URL [--license-url URL] [--normalize-video]
 node kit/oil.mjs stock batch PROJ --kind image --query TEXT --count N [--prefix wall] [--provider auto]
+--sheet saves one numbered picture of all candidates. A busy library is retried slowly, about 20 s at most.
 Existing local PROJ. JSON stdout, diagnostics stderr. Limits 1..100. HTTP(S) downloads up to 512 MiB.
 CC0, Public Domain, CC BY [version], Pexels License, Pixabay Content License.
 Fetch uses your supplied attribution. Verified means media and checksum checked, not rights clearance.
@@ -46,28 +49,37 @@ function http(s){
 const query=(base,params)=>base+'?'+new URLSearchParams(params);
 async function request(url,headers={},timeout=12000){
  const r=await fetch(http(url),{headers:{'User-Agent':'OilVideo/4.0 (local stock media CLI)',...headers},signal:AbortSignal.timeout(timeout)});
- if(!r.ok){await r.body?.cancel();throw Error('HTTP '+r.status)}
+ if(!r.ok){await r.body?.cancel();throw Object.assign(Error('HTTP '+r.status),{after:+r.headers.get('retry-after')||0})}
  return r;
 }
 const json=async(...args)=>(await request(...args)).json();
+// 图库说忙就等一会儿再问，听它说的等多久；两次还忙就算了
+async function patient(url){
+ for(let i=0;;i++){
+  let busy,pause=[3,10][i];
+  try{
+   const data=await json(url);
+   if(!/too-busy|ratelimited|maxlag/.test(data.error?.code??''))return data;
+   busy=data.error.code;
+  }catch(e){if(!/HTTP (429|5\d\d)|timeout/i.test(e.message))throw e;busy=e.message;pause=e.after||pause}
+  if(i>=2||!(pause<=15))throw Error(busy+'，图库忙，过几分钟再搜，或换一个图库');
+  console.error('图库忙，等 '+pause+' 秒再试');await wait(pause*1000);
+ }
+}
 const plain=x=>String(x??'').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
 const seconds=x=>String(x).replace(/ s$/,'').split(':').reduce((s,v)=>s*60+Number(v),0)||null;
 const enc=encodeURIComponent;
 async function commons(kind,q,n){
  const type={image:'bitmap',video:'video',music:'audio',sfx:'audio'}[kind];
  const base='https://commons.wikimedia.org/w/api.php';
- let data=await json(query(base,{action:'query',format:'json',generator:'search',gsrsearch:q+' filetype:'+type,gsrnamespace:6,gsrlimit:Math.min(50,n*4+6),prop:'imageinfo',iiprop:'url|size|mime|extmetadata|metadata',iiextmetadatafilter:'LicenseShortName|LicenseUrl|Artist'}));
- if(data.error?.code==='cirrussearch-too-busy-error'){
-  console.error('commons busy, retrying a smaller query');
-  data=await json(base+'?action=query&generator=search&gsrsearch='+enc(q+' filetype:'+type)+'&gsrnamespace=6&prop=imageinfo&iiprop=url%7Cextmetadata%7Csize&format=json');
- }
+ const data=await patient(query(base,{action:'query',format:'json',generator:'search',gsrsearch:q+' filetype:'+type,gsrnamespace:6,gsrlimit:Math.min(50,n*4+6),prop:'imageinfo',iiprop:'url|size|mime|extmetadata'+(type==='bitmap'?'':'|metadata'),iiurlwidth:330,iiextmetadatafilter:'LicenseShortName|LicenseUrl|Artist'}));
  if(data.error)throw Error(data.error.code);
  return Object.values(data.query?.pages||{}).sort((a,b)=>a.index-b.index).flatMap(p=>{
   const i=p.imageinfo?.[0],m=i?.extmetadata;
   if(!m||!i.mime?.startsWith(type==='bitmap'?'image/':type+'/')||kind==='image'&&!/image\/(jpeg|png|webp)$/.test(i.mime))return [];
   let lic;
   try{lic=rights(m.LicenseShortName?.value,m.LicenseUrl?.value)}catch{return []}
-  return [{title:p.title.slice(5),author:plain(m.Artist?.value),...lic,sourceUrl:i.descriptionurl,downloadUrl:i.url,width:i.width,height:i.height,durationSec:i.duration||i.metadata?.find(x=>x.name==='playtime_seconds')?.value}];
+  return [{title:p.title.slice(5),author:plain(m.Artist?.value),...lic,sourceUrl:i.descriptionurl,downloadUrl:i.url,thumb:i.thumburl,width:i.width,height:i.height,durationSec:i.duration||i.metadata?.find(x=>x.name==='playtime_seconds')?.value}];
  });
 }
 // Bound parallel per-item metadata calls, preserve provider order even on partial failure.
@@ -95,7 +107,7 @@ async function nasa(kind,q,n){
   if(!raw)return;
   const meta=await json(files.find(f=>f.endsWith('/metadata.json')).replace(/^http:/,'https:'));
   if(Object.entries(meta).some(([k,v])=>!k.startsWith("ICC_Profile:")&&/copyright|rights|credit|:creator$|:artist$/i.test(k)&&v&&!/^For copyright and restrictions refer to https?:\/\/www\.nasa\.gov\//i.test(String(v))&&!/^(?:NASA\b|public domain|none$)/i.test(String(v))))return;
-  return {title:d.title,author:credit||'NASA '+d.center,...rights('Public Domain',nasaTerms),sourceUrl:'https://images.nasa.gov/details/'+enc(d.nasa_id),downloadUrl:raw.replace(/^http:/,'https:'),width:meta['File:ImageWidth']||meta['QuickTime:SourceImageWidth']||meta['EXIF:ExifImageWidth'],height:meta['File:ImageHeight']||meta['QuickTime:SourceImageHeight']||meta['EXIF:ExifImageHeight'],durationSec:seconds(meta['QuickTime:Duration'])};
+  return {title:d.title,thumb:x.links?.find(l=>/\.jpe?g$/i.test(l.href))?.href.replace(/^http:/,'https:'),author:credit||'NASA '+d.center,...rights('Public Domain',nasaTerms),sourceUrl:'https://images.nasa.gov/details/'+enc(d.nasa_id),downloadUrl:raw.replace(/^http:/,'https:'),width:meta['File:ImageWidth']||meta['QuickTime:SourceImageWidth']||meta['EXIF:ExifImageWidth'],height:meta['File:ImageHeight']||meta['QuickTime:SourceImageHeight']||meta['EXIF:ExifImageHeight'],durationSec:seconds(meta['QuickTime:Duration'])};
  });
 }
 async function archive(kind,q,n){
@@ -111,7 +123,7 @@ async function archive(kind,q,n){
   const lic=rights(p.includes('zero')?'CC0':p.includes('mark')?'Public Domain':'CC BY',url);
   const valid=files.filter(f=>!f.private&&+f.size>0&&+f.size<536870912&&(video?/\.(mp4|webm|mov)$/i:/\.(mp3|ogg|flac|wav|m4a)$/i).test(f.name));
   valid.sort((a,b)=>Number(/\.mp3$/i.test(b.name))-Number(/\.mp3$/i.test(a.name)));
-  return valid.slice(0,3).map(f=>({author:plain(m.creator||f.artist),title:f.title||m.title||f.name,...lic,sourceUrl:'https://archive.org/details/'+id,downloadUrl:'https://archive.org/download/'+id+'/'+f.name.split('/').map(enc).join('/'),durationSec:seconds(f.length),width:f.width,height:f.height}));
+  return valid.slice(0,3).map(f=>({author:plain(m.creator||f.artist),thumb:'https://archive.org/services/img/'+id,title:f.title||m.title||f.name,...lic,sourceUrl:'https://archive.org/details/'+id,downloadUrl:'https://archive.org/download/'+id+'/'+f.name.split('/').map(enc).join('/'),durationSec:seconds(f.length),width:f.width,height:f.height}));
  });
 }
 async function freesound(kind,q){
@@ -126,7 +138,7 @@ async function pexels(kind,q,n){
  const video=kind==='video',data=await json(query('https://api.pexels.com/'+(video?'videos':'v1')+'/search',{query:q,per_page:Math.min(80,n)}),{Authorization:process.env.PEXELS_API_KEY});
  return (data.videos||data.photos).map(x=>{
   const f=video?x.video_files.filter(v=>v.file_type==='video/mp4').sort((a,b)=>Math.abs(a.width-1920)-Math.abs(b.width-1920))[0]:x;
-  return {title:x.alt||q,author:x.photographer||x.user?.name,...rights('Pexels License'),sourceUrl:x.url,downloadUrl:video?f?.link:x.src.original,width:f?.width,height:f?.height,durationSec:x.duration};
+  return {title:x.alt||q,author:x.photographer||x.user?.name,...rights('Pexels License'),sourceUrl:x.url,downloadUrl:video?f?.link:x.src.original,thumb:video?x.image:x.src.medium,width:f?.width,height:f?.height,durationSec:x.duration};
  });
 }
 async function pixabay(kind,q,n){
@@ -134,7 +146,7 @@ async function pixabay(kind,q,n){
  return data.hits.map(x=>{
   const f=x.videos?.large||x.videos?.medium;
   const scale=Math.min(1,1280/Math.max(x.imageWidth,x.imageHeight));
-  return {title:x.tags||q,author:x.user,...rights('Pixabay Content License'),sourceUrl:x.pageURL,downloadUrl:video?f?.url:x.largeImageURL,width:video?f?.width:Math.round(x.imageWidth*scale),height:video?f?.height:Math.round(x.imageHeight*scale),durationSec:x.duration};
+  return {title:x.tags||q,author:x.user,...rights('Pixabay Content License'),sourceUrl:x.pageURL,downloadUrl:video?f?.url:x.largeImageURL,thumb:video?f?.thumbnail:x.webformatURL,width:video?f?.width:Math.round(x.imageWidth*scale),height:video?f?.height:Math.round(x.imageHeight*scale),durationSec:x.duration};
  });
 }
 const sources={commons,nasa,archive,freesound,pexels,pixabay};
@@ -156,14 +168,24 @@ async function* candidates({kind,query:q,provider='auto'},n){
    try{
     const downloadUrl=http(row.downloadUrl).href,sourceUrl=creditUrl(row.sourceUrl);
     const width=+row.width||null,height=+row.height||null,title=plain(row.title),author=plain(row.author);
-    if((kind==='video'&&width&&height&&Math.max(width,height)<1280)||!title||(!author&&row.license.startsWith('CC BY'))||seen.has(downloadUrl)||kind==='image'&&(Math.max(width,height)<1000||/\.svg\b|\b(illustration|diagram|drawing|logo|map|poster)\b/i.test(title)))continue;
+    if((kind==='video'&&width&&height&&Math.max(width,height)<1280)||!title||(!author&&row.license.startsWith('CC BY'))||seen.has(downloadUrl)||/\b(nudes?|nudity|naked|porn\w*|xxx|sex|sexy|erotic\w*|nsfw|topless)\b/i.test(title)||kind==='image'&&(Math.max(width,height)<1000||/\.svg\b|\b(illustration|diagram|drawing|logo|map|poster)\b/i.test(title)))continue;
     seen.add(downloadUrl);count++;
     const id=name+'-'+createHash('sha256').update(downloadUrl).digest('hex').slice(0,16);
-    yield {id,provider:name,kind,title,author:author||'Unknown',license:row.license,licenseUrl:row.licenseUrl,sourceUrl,downloadUrl,width,height,durationSec:+row.durationSec||null};
+    yield {id,provider:name,kind,title,author:author||'Unknown',license:row.license,licenseUrl:row.licenseUrl,sourceUrl,downloadUrl,width,height,durationSec:+row.durationSec||null,thumb:row.thumb};
    }catch(e){console.error(name,'discarded malformed candidate:',e.message)}
   }
   console.error(name,count?'eligible: '+count:'no eligible results');
  }
+}
+// 候选拼成一张带编号的图，看着挑
+async function sheet(items,out){
+ const pics=[];
+ for(const x of items){let d=null;try{const res=await request(x.thumb);d='data:'+(res.headers.get('content-type')??'image/jpeg').split(';')[0]+';base64,'+Buffer.from(await res.arrayBuffer()).toString('base64')}catch{}pics.push(d);await wait(120)}
+ const b=await launchMutedChrome([]);
+ try{
+  const jpg=await b.evaluate(`(async pics=>{const w=330,h=270,c=document.createElement("canvas"),x=c.getContext("2d");c.width=w*Math.min(4,pics.length);c.height=h*Math.ceil(pics.length/4);x.fillStyle="#e9ebef";x.fillRect(0,0,c.width,c.height);for(const [i,p] of pics.entries()){const X=i%4*w,Y=(i/4|0)*h;if(p)try{const m=new Image();m.src=p;await m.decode();const k=Math.min((w-10)/m.width,(h-10)/m.height);x.drawImage(m,X+(w-m.width*k)/2,Y+(h-m.height*k)/2,m.width*k,m.height*k)}catch{}x.fillStyle="#111";x.fillRect(X,Y,46,34);x.fillStyle="#fff";x.font="700 24px sans-serif";x.fillText(i+1,X+8,Y+26)}return c.toDataURL("image/jpeg",.86)})(${JSON.stringify(pics)})`);
+  fs.writeFileSync(out,Buffer.from(jpg.split(',')[1],'base64'));
+ }finally{await b.close()}
 }
 const ff=(cmd,args)=>execFileSync(cmd,['-v','error',...args],{encoding:'utf8',stdio:'pipe',maxBuffer:32*1024*1024,timeout:600000});
 const input=p=>['-protocol_whitelist','file','-format_whitelist','mov,matroska,webm,avi,mpeg,mpegts,ogg,mp3,flac,wav,aac,aiff,jpeg_pipe,png_pipe,webp_pipe','-i',p];
@@ -238,7 +260,7 @@ async function acquire(dir,o,seen){
 }
 async function main(){
  const {values:o,positionals:[cmd,dir,...extra]}=parseArgs({allowPositionals:true,options:{
-  ...Object.fromEntries('kind query provider limit id url license author title source license-url count prefix'.split(' ').map(k=>[k,{type:'string'}])),
+  ...Object.fromEntries('kind query provider limit id url license author title source license-url count prefix sheet'.split(' ').map(k=>[k,{type:'string'}])),
   help:{type:'boolean',short:'h'},'normalize-video':{type:'boolean'}
  }});
  if(o.help)return usage;
@@ -248,15 +270,18 @@ async function main(){
  const batch=cmd==='batch',n=Number(batch?o.count:o.limit??8),prefix=o.prefix??'wall';
  if(!Number.isInteger(n)||n<1||n>100||(batch?(!dir||o.kind!=='image'||!/^[a-zA-Z0-9][\w.-]{0,110}$/.test(prefix)):cmd!=='search'||dir))throw Error(usage);
  if(batch)local(dir,'.','dir');
- const items=[],seen=new Set();
- for await(const x of candidates(o,batch?Math.min(100,n*3):n)){
-  if(!batch)items.push(x);
+ const items=[],seen=new Set(),thumbs=[];
+ if(o.sheet&&(batch||!['image','video'].includes(o.kind)))throw Error('--sheet 只用在 search 图片或视频');
+ for await(const {thumb,...x} of candidates(o,batch?Math.min(100,n*3):n)){
+  if(!batch){items.push(o.sheet?{no:items.length+1,...x}:x);thumbs.push({thumb})}
   else try{
    const item=await acquire(dir,{...x,id:prefix+'-'+String(items.length+1).padStart(3,'0'),url:x.downloadUrl,source:x.sourceUrl,'license-url':x.licenseUrl},seen);
    items.push({...item,provider:x.provider});
   }catch(e){console.error(x.id,e.message);if(e.code==='EEXIST'||e.message.includes('duplicate asset'))throw e}
   if(items.length===n)break;
  }
+ if(o.sheet&&items.length){await sheet(thumbs,o.sheet);console.error('候选图 '+o.sheet)}
+ if(!batch&&!items.length)console.error('没有合适的。换个更常见的英文词再试一次，还没有就换一样东西');
  if(batch&&items.length<n)process.exitCode=1;
  return batch?{ok:items.length===n,items,requested:n}:items;
 }

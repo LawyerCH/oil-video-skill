@@ -70,6 +70,7 @@ async function inspect({request:r,primary,info,W,H,FPS,root}){
   if(!(Number.isFinite(FPS)&&FPS>0)) throw Error("Invalid fps");
   if(r.mode==="evidence") return evidence(primary,r.times);
   if(r.mode==="track") return track(primary,r.frames,FPS,W,H);
+  if(r.mode==="ground") return ground(primary,FPS,W,H);
   if(r.mode==="handoff"){
     const cut=Number(r.at);
     if(!r.from||!r.to||!(cut>=2/FPS&&cut+2/FPS<=duration)) throw Error("Need --from, --to and two frames either side of --at");
@@ -138,6 +139,55 @@ exports.inspect=inspect;
 
 // Follow every painted element through real frames. Runs in the page, so a
 // frame costs a layout, not a screenshot. Only changes are recorded.
+// Where every piece of content stands, ten times a second through the whole film. Only for styles
+// that live on one canvas: elsewhere a scene may be replaced in any way it likes.
+async function ground({browser,duration},fps,W,H){
+  const own=await browser.evaluate('window.OilKit?.styled?.tokens?.motion?.handoffs?.value?.ground==="canvas"');
+  if(!own)return null;
+  const rate=10,total=Math.floor((duration-1e-3)*rate)+1,out={rate,width:W,height:H,duration,items:[],shots:[]};
+  await browser.evaluate("("+installGround+")()");
+  for(let i=0;i<total;i+=50){
+    const list=Array.from({length:Math.min(50,total-i)},(_,k)=>{const t=(i+k)/rate,frame=Math.round(t*fps);return [t,{globalFrame:frame,frameIndex:frame,totalFrames:Math.round(duration*fps),fps,fpsNum:fps,fpsDen:1,width:W,height:H,duration}]});
+    out.shots.push(...await browser.evaluate("window.__oilGround("+JSON.stringify(list)+")"));
+  }
+  out.items=await browser.evaluate("window.__oilGroundItems");
+  return out;
+}
+function installGround(){
+  const ids=new Map(),items=window.__oilGroundItems=[];
+  const hand=el=>el.dataset?.oilCursor||/(^|[-_ ])(cursor|mouse|pointer-?icon)([-_ ]|$)/i.test((el.id||"")+" "+(typeof el.className==="string"?el.className:""));
+  window.__oilGround=async list=>{
+    const shots=[];
+    for(const [t,meta] of list){
+      await window.__oilFrame(t,meta);
+      const shot=[],hands=[],lines=[],fills=[];
+      (function walk(el,op){
+        if(/^(script|style|link|template|defs)$/.test(el.localName)||el.dataset?.oilOverlay!=null||el.dataset?.role==="subtitle"||el.dataset?.layer==="subtitle")return;
+        const cs=getComputedStyle(el);if(cs.display==="none")return;
+        op*=+cs.opacity;if(op<.05)return;
+        const shown=cs.visibility!=="hidden";
+        if(hand(el)){if(shown){const r=el.getBoundingClientRect();hands.push([r.x,r.y])}return}
+        const words=[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(" ").trim(),media=/^(img|video|canvas)$/.test(el.localName);
+        if(shown&&(media||words)){
+          let r=el.getBoundingClientRect();
+          if(words&&!media){const g=document.createRange();g.selectNodeContents(el);r=g.getBoundingClientRect()}
+          if(r.width>3&&r.height>3){
+            if(!ids.has(el)){ids.set(el,ids.size);items.push(media?(el.localName==="img"?"图 "+decodeURIComponent((el.currentSrc||el.src).split("/").at(-1).slice(0,24)):"画面"):"「"+words.replace(/\s+/g," ").slice(0,14)+"」")}
+            else if(words.length>items[ids.get(el)].length-2&&!media)items[ids.get(el)]="「"+words.replace(/\s+/g," ").slice(0,14)+"」";
+            shot.push([ids.get(el),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),+op.toFixed(2)]);
+          }
+        }
+        // Drawings and painted blocks have no words, but they do fill a place.
+        else if(shown){const r=el.getBoundingClientRect();if(r.width>40&&r.height>40&&r.width*r.height<innerWidth*innerHeight*.6&&(el.localName==="svg"||cs.backgroundImage!=="none"||!/rgba\(.*, 0\)|transparent/.test(cs.backgroundColor)||parseFloat(cs.borderTopWidth)>1))fills.push([Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)])}
+        // Lines being drawn lead the eye to what comes next.
+        if(shown&&/^(path|line|polyline)$/.test(el.localName)&&(el.getAttribute("stroke")??"none")!=="none"){const r=el.getBoundingClientRect();if(r.width+r.height>20)lines.push([Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)])}
+        for(const c of el.children)walk(c,op);
+      })(document.body,1);
+      shots.push({t,shot,hands,lines,fills});
+    }
+    return shots;
+  };
+}
 async function track({browser,duration},frames,fps,W,H){
   const total=Math.round(duration*fps),out={fps,duration,width:W,height:H,items:{},rows:[],texts:[],covers:[],early:[]};
   await browser.evaluate("("+installTracker+")()");
@@ -165,7 +215,7 @@ function installTracker(){
   }
   function idOf(el,parent,cursor){
     if(!ids.has(el)){ids.set(el,ids.size);nodes.push(el);
-      items[ids.size-1]={name:describe(el,cursor),parent,cursor:!!cursor,text:false,tag:el.localName};}
+      items[ids.size-1]={name:describe(el,cursor),parent,cursor:!!cursor,text:false,tag:el.localName,over:!!el.closest("[data-oil-overlay]")};}
     return ids.get(el);
   }
   const meet=(a,b)=>{const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]);

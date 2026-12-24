@@ -10,7 +10,7 @@ import {createHash} from "node:crypto";
 import {cpus} from "node:os";
 import {FONT_OPT} from "./cmp.mjs";
 import {readFilm} from "./look-film.mjs";
-import {findPixels,findRims,findTracks,findSound,turns,merge,KINDS} from "./look-find.mjs";
+import {findPixels,findRims,findTracks,findGround,findSound,turns,merge,KINDS} from "./look-find.mjs";
 import {soundPicture,soundReport} from "./look-sound.mjs";
 import {inspectSeams} from "./look-seams.mjs";
 
@@ -137,6 +137,8 @@ function choose(f,fps,count){
   const at=t=>Math.max(0,Math.min(count-1,Math.round(t*fps))),a=at(f.start),b=Math.max(a,at(f.end));
   const spread=(x,y,n)=>Array.from({length:n},(_,i)=>Math.round(x+(y-x)*i/Math.max(1,n-1)));
   const lead=f.kind==="sound"?7:f.box?11:12;
+  if(f.kind==="bare")return (f.times??[f.at]).slice(0,5).flatMap(t=>[at(t),at(t+.8)]);
+  if(f.kind==="swap")return (f.times??[f.at]).slice(0,5).flatMap(t=>[at(t-.7),at(t+.7)]);
   if(f.times)return f.times.slice(0,6).flatMap(t=>[at(t)-1,at(t)]);
   if(f.kind==="jump"||f.kind==="back"||f.kind==="cut"){const n=f.box?3:4;return spread(at(f.at)-(n>3?2:1),at(f.at)+1,n);}
   if(f.kind==="sound")return b-a<6?spread(a-2,a+4,lead):spread(a-1,b+1,lead);
@@ -176,6 +178,10 @@ async function watch(video,proj,opts,dir,tag=""){
   if(!track||canvas)found.push(...findRims(await rims(info),info));
   const moves=[];
   if(track)for(const part of track.parts){const r=findTracks(part,map,s,info);found.push(...r.found);moves.push(...r.moves);}
+  if(proj&&map.start===0&&map.slow===1)try{
+    const {stdout}=await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),proj,"--fps","60","--entry",opts.entry,"--width",String(map.width),"--height",String(map.height),"--inspect",JSON.stringify({mode:"ground"})],big),g=JSON.parse(stdout);
+    if(g&&Math.abs(g.duration-info.duration)<.2)found.push(...findGround(g));
+  }catch(e){notes.push("画布怎么换话题没有查成。"+String(e.stderr||e.message).trim().split("\n").at(-1).slice(0,160))}
   const cues=proj&&json(join(proj,"cues.json"));
   // A trial mixes its own effects track. A finished film has the one it was delivered with.
   const trial=existsSync(join(dir,"stem.wav"))&&basename(video)==="now.mp4",place=trial?dir:proj&&join(proj,"out"),stem=proj&&[join(place,trial?"stem.wav":"sfx-stem.wav")].find(existsSync);

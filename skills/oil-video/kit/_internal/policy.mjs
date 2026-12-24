@@ -63,7 +63,9 @@ export function classify({issues=[],warnings=[],advisories=[],incomplete=[],fps=
   const blocking=[],advisory=[],seen=new Set();
   for(const item of [...issues,...warnings,...advisories]){
     const row=typeof item==="string"?{code:item.split(/[:@]/)[0],detail:item}:item;
-    const code=row.code??row.rule??"unspecified",category=categories.get(code);
+    // What a check has itself settled as a note stays one. The page check watches text over time and
+    // knows words riding past the edge with the canvas from words that stop there.
+    const code=row.code??row.rule??"unspecified",category=row.severity==="note"?undefined:categories.get(code);
     // Raw warning strings are retained for compatibility. A structured
     // issue already carries a better frame and location for the same finding.
     if(typeof item==="string"&&issues.some(i=>typeof i==="object"&&(i.code??i.rule)===code))continue;

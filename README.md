@@ -94,7 +94,7 @@ Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus *
 4. **Synced to your voiceover (Pro).** Camera zooms, visuals, and subtitles arrive on the word, with line-by-line re-renders.
 5. **Automatic video review.** Automatically catches and fixes tiny text, rushed captions, and mistimed audio before delivery—also works on existing videos.
 
-Exports directly in **4K**, and after edits only re-renders the changed parts instead of rebuilding the whole video from scratch.
+Exports directly in **4K**, and after edits only re-renders the changed parts instead of rebuilding the whole video from scratch. Real photos and videos can be automatically cut out onto transparent backgrounds, topic changes can drag smoothly across the canvas, and longer videos can be reviewed on a script canvas before full rendering.
 
 Includes commercially usable sound effects and music (CC0 1.0, no attribution required) and original wallpapers. You can also extract color and pacing from reference videos you have the rights to use, or build custom styles.
 

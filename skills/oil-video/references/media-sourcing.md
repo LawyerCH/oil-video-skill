@@ -8,30 +8,46 @@
 
 1. **用户自有真实素材（最高真实度）**：真实录屏、真人口播、自有实拍与品牌配乐。经 `node kit/oil.mjs assets add` 登记本地副本与 SHA-256；真实画面标 `layer: "product"` 绝不被风格包改色。
 2. **浏览器导航 + 2×/4× 高清多态抓拍（真实界面首选）**：
-   - 展示真实官网、文档、后台或公开免版权页面时，用 `node kit/oil.mjs capture-asset`（满幅 `--scale 2`，**需 2–3× 局部推近必须用 `--scale 3|4` 或 `--selector` 4× 局部裁图**；多步交互用 `--steps steps.json --proj <PROJ>` 一键完成 `goto/hide/fill/scroll/hover/click/shot` 并自动以 `layer: "product"` 入账）或在需要登录时通过已获授权的本地浏览器抓取。
-   - 仅限自有产品、开源项目、公开演示或 CC0/免版权页面，严禁截取第三方收费图库绕开授权。
+   - 展示真实官网、文档或后台时，用 `node kit/oil.mjs capture-asset`（满幅 `--scale 2`，**需 2–3× 局部推近必须用 `--scale 3|4` 或 `--selector` 4× 局部裁图**；多步交互用 `--steps steps.json --proj <PROJ>` 一键完成 `goto/hide/fill/scroll/hover/click/shot` 并自动以 `layer: "product"` 入账）或在需要登录时通过已获授权的本地浏览器抓取。
+   - 讲到哪个产品，要截就截它公开的页面，内容不改；别去截收费图库绕开授权。
    - 真实物理微运动（手指按键、街景车流等）仍配少量真实视频片段，不拿静态图硬充动态实拍。
 3. **免 Key 开源素材库（`node kit/oil.mjs stock`）**：
    - 免 Key 支持 Wikimedia / NASA / Internet Archive / Freesound CC0，配置 `PEXELS_API_KEY` / `PIXABAY_API_KEY` 自动增强；`node kit/oil.mjs stock fetch --normalize-video` 自动转为帧精确 H.264（`-g 15 -bf 0`）并入账。
    - **实拍严格服从产品本身**：只补 2–3 处有明确物理尺度或动作支点的镜头，严禁拿无关风景/火箭当全片壁纸；配乐优先走 [craft-and-flow.md](craft-and-flow.md) 的精选已实听乐库，严禁盲下未听的野曲。
 4. **自己拼的、本机软件渲的、生成的画面和配音**：杯子、台灯、电池这类物件可以在页面里直接拼，见[自己拼一个真材质的物件](effects.md)。Blender 等软件出成视频，或出序列帧再合成（`ffmpeg -framerate 30 -i 帧/%04d.png -c:v libx264 -pix_fmt yuv420p assets/镜头.mp4`），放进 `<PROJ>/assets/`，用 `assets add … --license 自制 --verify private` 登记。页面里放 `<video src="assets/镜头.mp4" muted>`，`renderAt` 里写 `OilKit.media.syncVideo(v, 片中秒数)`，画面就跟着时间走，慢放、定格、几个镜头接着切都行。动作的重音先定在谱上，再按这些秒数去软件里打关键帧，声音自然对得上。
 
-### 把照片里的东西抠出来
+### 透明底的实物、视频和 logo
 
-`node kit/oil.mjs cutout` 抠成带一圈白边的透明贴纸，不联网，不用装别的，一张一两秒。
+**先挑，再抠。** 先看光线和颜色，灰的、暗的抠下来也不好看；再看主体有没有拍全、挡住，边长够不够它在画面里的大小。不用认得出的真人脸。
 
 ```sh
-node kit/oil.mjs cutout 碗.jpg --grid 格子.jpg                      # 先印一张带百分格的，打开看
-node kit/oil.mjs cutout 碗.jpg --out 贴纸.png --points "6,40 9,28 18,20 …"   # 沿轮廓报二三十个点，线会自己往边上靠
+node kit/oil.mjs stock search --kind image --query "mechanical keyboard" --limit 12 --sheet 候选.jpg
 ```
 
-点大概准就行，拐弯和尖角处多点几个。底色干净的产品图用 `--plain`，圆的用 `--oval 圆心x,圆心y,半径x,半径y`，中间有洞再加 `--hole "x,y …"`，不要白边写 `--rim 0`。抠完一定打开看一眼，没贴好就补几个点。原图先按上面的办法登记，署名跟着原图走。
+打开候选图照着编号挑。用一两个常见的英文词，图库忙时它自己会放慢再试。换两次词还没有合适的就别找了，换一样东西，或者自己拼。
 
-抠不好时按顺序退，别留着半截没抠干净的边：
+```sh
+node kit/oil.mjs cutout 键盘.jpg --out 键盘.png                    # 自动认出主体，发丝也留得住
+node kit/oil.mjs cutout 猫.mp4 --out 猫.webm --from 2 --to 6       # 视频逐帧抠，出透明底，声音不带
+node kit/oil.mjs media-prep fetch-logo figma.com --out figma.svg   # 官网页头上的 logo
+```
 
-1. 毛发散、透明、和背景一个颜色：加 `--loose`，点得离主体远一点，连背景松松剪一块。
-2. 剪一块也看不清主体，或者背景本身有用：不抠，做成带白边的相片。
-3. 照片太小太糊：换一张；找不到就用 `OilKit.solid` 拼一个。
+抠完打开看一眼。认错了东西，用 `--pick 62,40` 点名它的中心。`cutOff` 说原片没拍全，那一侧就是平的，藏到画面边上或换一张。想要贴纸那样一圈白边，加 `--rim 1.4`。原图照上面的办法登记，署名跟着原图走。
+
+**放。** 照片和 logo 用 `<img>`，透明视频照上面第 4 条的 `<video>` 写法，换成 `.webm`。要像本来就在画面里：大小合常理，光的方向和旁边一致，站在台面上的，脚下补一小片贴地的软影；浮在白底上的不用影子。
+
+**界面用截图还是简化着画，看手机上读不读得清。** 要看的那一处能放大到读得清，就用真截图，裁到只剩那一处。读不清就别放，改用真 logo 加一小块简化的界面：只留这一步真会点、真会变的东西，照真实操作来动，旁边标“示意”。
+
+**logo 保持原样。** 不改颜色、不拉伸、不拆开重画；底色太深看不清，换官方的反白版。拿不到就去它的品牌素材页下 SVG（搜“名字 brand assets”）。讲到哪个产品才放哪个，别摆得像两家合作或官方出品。logo 和产品截图用 `assets add … --license 商标归原公司 --verify private` 登记，来源写官网。
+
+自动抠图要 macOS 14 以上；别的系统上照片改成沿轮廓报点，视频抠不了，找本来就是透明底的。认不准时也这样报点：
+
+```sh
+node kit/oil.mjs cutout 相机.jpg --grid 格子.jpg                      # 印一张带百分格的，打开看
+node kit/oil.mjs cutout 相机.jpg --out 相机.png --points "6,40 9,28 18,20 …"   # 二三十个点，大概准就行，线会自己往边上靠
+```
+
+底色干净的产品图用 `--plain`，圆的用 `--oval 圆心x,圆心y,半径x,半径y`，中间有洞加 `--hole "x,y …"`。毛发散、和背景一个颜色，加 `--loose` 连背景松松剪一块。还不行就不抠，做成带白边的相片；没有合适的照片，用 `OilKit.solid` 拼一个。
 
 ---
 

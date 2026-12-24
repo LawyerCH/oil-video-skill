@@ -1,8 +1,9 @@
 // Cached native macOS Vision helpers (OCR readability + Face screening) with graceful non-macOS fallback.
 // Zero third-party dependencies: compiles tiny Swift CLIs once into os.tmpdir().
 import {execFileSync} from "./run.cjs";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -77,17 +78,89 @@ for p in CommandLine.arguments.dropFirst() {
 }
 `;
 
+// 认出照片或一帧帧画面里的主体。still 出一张蒙版；frames 整段认同一样东西，蒙版和收拾过背景的画面各出一份。
+const SUBJECT_SWIFT = `
+import Foundation
+import Vision
+import CoreImage
+import ImageIO
+
+func say(_ o: [String: Any]) -> Never { print(String(data: try! JSONSerialization.data(withJSONObject: o), encoding: .utf8)!); exit(0) }
+let args = CommandLine.arguments
+guard #available(macOS 14.0, *) else { say(["unsupported": "macOS 14 以上才有主体识别"]) }
+let ci = CIContext(), gray = CGColorSpaceCreateDeviceGray(), rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+struct Thing { let id: Int; let x: Double; let y: Double; let share: Double }
+
+@available(macOS 14.0, *)
+func find(_ image: CIImage) throws -> (VNInstanceMaskObservation, VNImageRequestHandler, [Thing])? {
+    let request = VNGenerateForegroundInstanceMaskRequest(), handler = VNImageRequestHandler(ciImage: image)
+    try handler.perform([request])
+    guard let seen = request.results?.first else { return nil }
+    let map = seen.instanceMask
+    CVPixelBufferLockBaseAddress(map, .readOnly); defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+    let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map), row = CVPixelBufferGetBytesPerRow(map)
+    let px = CVPixelBufferGetBaseAddress(map)!.assumingMemoryBound(to: UInt8.self)
+    var n = [Int: (Double, Double, Double)]()
+    for y in 0..<h { for x in 0..<w { let v = Int(px[y * row + x]); if v > 0 { let o = n[v] ?? (0, 0, 0); n[v] = (o.0 + 1, o.1 + Double(x), o.2 + Double(y)) } } }
+    return (seen, handler, n.map { Thing(id: $0.key, x: $0.value.1 / $0.value.0 / Double(w) * 100, y: $0.value.2 / $0.value.0 / Double(h) * 100, share: $0.value.0 / Double(w * h)) }.sorted { $0.share > $1.share })
+}
+func near(_ list: [Thing], _ p: (Double, Double)) -> Thing { list.min { hypot($0.x - p.0, $0.y - p.1) < hypot($1.x - p.0, $1.y - p.1) }! }
+let spot = args[4].split(separator: ",").compactMap { Double($0) }
+
+if args[1] == "still" {
+    guard let image = CIImage(contentsOf: URL(fileURLWithPath: args[2]), options: [.applyOrientationProperty: true]) else { say(["error": "读不出这张照片"]) }
+    do {
+        guard let (seen, handler, list) = try find(image), !list.isEmpty else { say(["none": true]) }
+        let ids = args[4] == "all" ? IndexSet(list.map { $0.id }) : IndexSet(integer: (spot.count == 2 ? near(list, (spot[0], spot[1])) : list[0]).id)
+        let mask = CIImage(cvPixelBuffer: try seen.generateScaledMaskForImage(forInstances: ids, from: handler))
+        try ci.writePNGRepresentation(of: mask, to: URL(fileURLWithPath: args[3]), format: .L8, colorSpace: gray)
+        say(["things": list.map { ["at": "\\(Int($0.x)),\\(Int($0.y))", "share": ($0.share * 1000).rounded() / 1000, "taken": ids.contains($0.id)] as [String: Any] }])
+    } catch { say(["error": error.localizedDescription]) }
+}
+let dir = URL(fileURLWithPath: args[2]), names = try FileManager.default.contentsOfDirectory(atPath: args[2]).filter { $0.hasPrefix("in-") }.sorted()
+var last: Thing?, missed = 0, box = CGRect.null, full = CGRect.null
+for name in names {
+    try autoreleasepool {
+        let image = CIImage(contentsOf: dir.appendingPathComponent(name))!, whole = image.extent, n = name.dropFirst(3).dropLast(4)
+        full = whole
+        var mask = CIImage(color: .black).cropped(to: whole)
+        if let (seen, handler, list) = try find(image), !list.isEmpty {
+            let t = last.map { near(list, ($0.x, $0.y)) } ?? (spot.count == 2 ? near(list, (spot[0], spot[1])) : list[0])
+            last = t
+            let buffer = try seen.generateScaledMaskForImage(forInstances: IndexSet(integer: t.id), from: handler)
+            mask = CIImage(cvPixelBuffer: buffer)
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer), row = CVPixelBufferGetBytesPerRow(buffer) / 4, px = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: Float32.self)
+            var a = w, b = h, c = -1, d = -1
+            for y in stride(from: 0, to: h, by: 2) { for x in stride(from: 0, to: w, by: 2) where px[y * row + x] > 0.1 { a = min(a, x); c = max(c, x); b = min(b, y); d = max(d, y) } }
+            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+            if c >= 0 { box = box.union(CGRect(x: a, y: b, width: c - a + 2, height: d - b + 2)) }
+        } else { missed += 1 }
+        // 主体外面不留原来的背景，省体积；贴边留几像素原色，边上不发黑
+        let wide = mask.clampedToExtent().applyingFilter("CIMorphologyMaximum", parameters: ["inputRadius": 9]).cropped(to: whole)
+        let clean = image.applyingFilter("CIBlendWithMask", parameters: ["inputBackgroundImage": CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: whole), "inputMaskImage": wide])
+        try ci.writePNGRepresentation(of: mask, to: dir.appendingPathComponent("mask-\\(n).png"), format: .L8, colorSpace: gray)
+        try ci.writeJPEGRepresentation(of: clean, to: dir.appendingPathComponent("rgb-\\(n).jpg"), colorSpace: rgb, options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.96])
+    }
+}
+say(["frames": names.count, "missed": missed, "lost": box.isNull ? [] : [("上", box.minY <= 2), ("下", box.maxY >= full.height - 3), ("左", box.minX <= 2), ("右", box.maxX >= full.width - 3)].filter { $0.1 }.map { $0.0 }, "box": box.isNull ? [] : [box.minX, box.minY, box.width, box.height]])
+`;
+
 async function ensureSwiftBin(name, source) {
   if (process.platform !== "darwin") return { ok: false, reason: `macOS Vision unavailable on ${process.platform}` };
-  const binPath = join(tmpdir(), `oil-video-vision-${name}-v1`);
+  const binPath = join(tmpdir(), `oil-video-vision-${name}-${createHash("sha256").update(source).digest("hex").slice(0, 10)}`);
   if (existsSync(binPath)) return { ok: true, binPath };
-  const srcPath = `${binPath}.swift`;
+  // 同时跑几条命令时各编各的，编好再换上名字
+  const mine = `${binPath}-${process.pid}`, srcPath = `${mine}.swift`;
   try {
     await writeFile(srcPath, source, "utf8");
-    execFileSync("swiftc", ["-O", srcPath, "-o", binPath], { stdio: "pipe" });
+    execFileSync("swiftc", ["-O", srcPath, "-o", mine], { stdio: "pipe" });
+    await rename(mine, binPath);
     return { ok: true, binPath };
   } catch (err) {
-    return { ok: false, reason: `swiftc compile failed: ${err.message}` };
+    return { ok: false, reason: err.code === "ENOENT" ? "没有 swiftc，装 Xcode 命令行工具：xcode-select --install" : `swiftc compile failed: ${err.message}` };
+  } finally {
+    await rm(srcPath, { force: true });
   }
 }
 
@@ -107,4 +180,11 @@ export async function runVisionFaces(imagePaths) {
   const out = execFileSync(tool.binPath, imagePaths, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const results = out.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
   return { supported: true, results };
+}
+
+/** mode 是 still（照片、蒙版）或 frames（装着 in-*.jpg 的目录）。pick 写 "x,y" 百分比或 "all"。 */
+export async function runVisionSubject(mode, from, to = "-", pick = "-") {
+  const tool = await ensureSwiftBin("subject", SUBJECT_SWIFT);
+  if (!tool.ok) return { unsupported: tool.reason };
+  return JSON.parse(execFileSync(tool.binPath, [mode, from, to, pick], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 8 * 1024 * 1024 }));
 }

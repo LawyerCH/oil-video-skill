@@ -5,7 +5,7 @@
 //   node kit/oil.mjs media-prep split-shots <video.mp4> --out <dir> [--threshold 14] [--min-dur 1.2]
 //   node kit/oil.mjs media-prep clip <video.mp4> --range 12.5..24.0 --out <clip.mp4> [--crop W:H:X:Y] [--ratio 16:9|9:16|3:4|1:1] [--mute] [--source "YouTube · Author"] [--manifest clips.json] [--id demo-1]
 //   node kit/oil.mjs media-prep quote-shot <url-or-html> --find "<phrase>" --out <card.png> [--width 1280] [--pad 28] [--highlight "#FFE066"]
-//   node kit/oil.mjs media-prep fetch-logo <domain-or-url> --out <logo.png>
+//   node kit/oil.mjs media-prep fetch-logo <domain-or-url> --out <logo.svg|logo.png>
 //   node kit/oil.mjs media-prep probe-site <url> --out <dir> [--width 1440] [--height 900] [--timeout 25000] [--wait 600]
 //   node kit/oil.mjs media-prep fetch-video <url> --out <dir>
 import {execFileSync,spawnSync} from "./run.cjs";
@@ -30,7 +30,7 @@ const USAGE =
   "  node kit/oil.mjs media-prep split-shots <video.mp4> --out <dir> [--threshold 14] [--min-dur 1.2]\n" +
   "  node kit/oil.mjs media-prep clip <video.mp4> --range a..b --out <clip.mp4> [--crop W:H:X:Y] [--ratio 16:9] [--mute] [--source '...'] [--manifest clips.json] [--id name]\n" +
   "  node kit/oil.mjs media-prep quote-shot <url-or-html> --find '<phrase>' --out <card.png> [--width 1280] [--pad 28] [--highlight '#FFE066']\n" +
-  "  node kit/oil.mjs media-prep fetch-logo <domain-or-url> --out <logo.png>\n" +
+  "  node kit/oil.mjs media-prep fetch-logo <domain-or-url> --out <logo.svg|logo.png>\n" +
   "  node kit/oil.mjs media-prep probe-site <url> --out <dir> [--width 1440] [--height 900] [--timeout 25000] [--wait 600]\n" +
   "  node kit/oil.mjs media-prep fetch-video <url> --out <dir>\n\n" +
   "Options: --out, --step, --faces, --threshold, --min-dur, --find, --width, --height, --timeout, --wait, --pad, --highlight, --range, --crop, --ratio, --mute, --source, --manifest, --id, --fps, -h/--help";
@@ -421,59 +421,62 @@ if (mode === "inspect") {
   }
   console.log(JSON.stringify({ ok: true, mode: "clip", ...entry }));
 } else if (mode === "fetch-logo") {
-  const target = inputs[0];
-  if (!target || !opts.out) {
-    console.error("fetch-logo requires <domain-or-url> --out <logo.png>");
+  const target = inputs[0], svg = /\.svg$/i.test(opts.out ?? "");
+  if (!target || !(svg || /\.png$/i.test(opts.out ?? ""))) {
+    console.error("fetch-logo requires <domain-or-url> --out <logo.svg|logo.png>");
     process.exit(1);
   }
-  const outPath = resolve(opts.out);
+  const outPath = resolve(opts.out), page = /^https?:\/\//i.test(target) ? target : `https://${target}`;
   await mkdir(dirname(outPath), { recursive: true });
-  const isUrl = /^https?:\/\//i.test(target);
-  const domain = isUrl ? new URL(target).hostname : target.replace(/^https?:\/\//i, "").split("/")[0];
-  const candidates = isUrl
-    ? [target]
-    : [
-        `https://${domain}/apple-touch-icon.png`,
-        `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`,
-        `https://${domain}/favicon.ico`,
-      ];
-
-  let savedFrom = null;
-  let best = null;
-  for (const url of candidates) {
-    try {
-      const res = await fetch(url, { redirect: "follow" });
-      if (!res.ok) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 120) continue;
-      const tmpIn = join(tmpdir(), `oil-logo-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-      const tmpPng = `${tmpIn}.png`;
-      await writeFile(tmpIn, buf);
+  // 页头里挂着的那个最清楚，矢量的最好；没有再退到网站图标。
+  const pick = async () => {
+    const home = (h) => { try { const u = new URL(h, location.href); return u.host === location.host && u.pathname.split("/").filter(Boolean).length <= 1; } catch { return false; } };
+    const list = [...document.querySelectorAll("svg,img")].map((el) => {
+      const b = el.getBoundingClientRect(), link = el.closest("a"), src = el.currentSrc || el.src || "";
+      const words = [el, link, el.parentElement].map((e) => e && [e.id, e.getAttribute("class"), e.getAttribute("aria-label"), e.getAttribute("alt"), e.getAttribute("data-testid"), e.getAttribute("title")].join(" ")).join(" ") + " " + src + " " + (el.querySelector?.("title")?.textContent ?? "");
+      if (b.width < 16 || b.height < 12 || b.top > 260 || b.width > innerWidth * .6) return null;
+      const vector = el.tagName === "svg" || /\.svg(\?|$)|^data:image\/svg/i.test(src);
+      return { el, src, vector, w: b.width, h: b.height, score: (/logo|brand|wordmark/i.test(words) ? 5 : 0) + (link && home(link.href) ? 3 : 0) + (el.closest("header,nav") ? 1 : 0) + (vector ? 2 : 0) + (b.left < innerWidth * .3 ? 1 : 0) - (/menu|search|close|arrow|chevron|avatar|cookie/i.test(words) ? 6 : 0) };
+    }).filter((x) => x && x.score >= 5).sort((a, b) => b.score - a.score || b.w * b.h - a.w * a.h);
+    const top = list[0], icon = document.querySelector('link[rel~="icon"][type="image/svg+xml"],link[rel~="icon"][href$=".svg"]')?.href;
+    if (!top) return { icon };
+    if (top.el.tagName !== "svg") return { src: top.src, vector: top.vector, icon };
+    // 页面里的写法拆出来自己也能用：颜色写死，引用的零件带上
+    const copy = top.el.cloneNode(true), from = [top.el, ...top.el.querySelectorAll("*")], to = [copy, ...copy.querySelectorAll("*")];
+    from.forEach((e, k) => { const c = getComputedStyle(e); for (const n of ["fill", "stroke", "stroke-width", "fill-rule", "opacity"]) { const v = c.getPropertyValue(n); if (v) to[k].setAttribute(n, v); } to[k].removeAttribute("class"); to[k].removeAttribute("style"); });
+    for (const u of copy.querySelectorAll("use")) { const id = u.getAttribute("href") ?? u.getAttribute("xlink:href"), part = id?.startsWith("#") && document.querySelector(id); if (part) { const g = part.cloneNode(true); if (part.tagName === "symbol") { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", part.getAttribute("viewBox") ?? ""); s.append(...g.childNodes); u.replaceWith(s); if (!copy.getAttribute("viewBox")) copy.setAttribute("viewBox", part.getAttribute("viewBox") ?? ""); } else u.replaceWith(g); } }
+    if (!copy.getAttribute("viewBox")) copy.setAttribute("viewBox", `0 0 ${top.w} ${top.h}`);
+    copy.setAttribute("xmlns", "http://www.w3.org/2000/svg"); copy.setAttribute("width", top.w); copy.setAttribute("height", top.h);
+    return { code: new XMLSerializer().serializeToString(copy), vector: true, icon };
+  };
+  const chrome = await launchMutedChrome([]);
+  let got = {}, found = null;
+  try {
+    await chrome.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+    try { await chrome.call("Page.navigate", { url: page }); await new Promise((r) => setTimeout(r, Number(opts.wait ?? 600) + 3500)); got = await chrome.evaluate(`(${pick})()`); } catch {}
+    const tries = [got?.code && { code: got.code }, got?.src && { url: got.src }, got?.icon && { url: got.icon }, { url: new URL("/favicon.svg", page).href }, { url: new URL("/apple-touch-icon.png", page).href }].filter(Boolean);
+    for (const t of tries) {
       try {
-        execFileSync("ffmpeg", ["-y", "-v", "error", "-i", tmpIn, "-frames:v", "1", tmpPng]);
-        const p = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,pix_fmt", "-of", "json", tmpPng], { encoding: "utf8" })).streams?.[0] || {};
-        const score = (p.width || 0) * (p.height || 0);
-        if (!best || score > best.score) {
-          if (best?.tmpPng) await rm(best.tmpPng, { force: true });
-          best = { url, tmpPng, score, width: p.width, height: p.height, pixFmt: p.pix_fmt };
-        } else {
-          await rm(tmpPng, { force: true });
-        }
-        if ((p.width || 0) >= 128) break;
-      } finally {
-        await rm(tmpIn, { force: true });
-      }
-    } catch {}
-  }
-  if (!best) {
-    console.error(JSON.stringify({ ok: false, error: `Could not fetch official logo for ${target}` }));
+        let data = t.code && Buffer.from(t.code), type = "image/svg+xml";
+        if (!data && t.url.startsWith("data:")) { const m = t.url.match(/^data:([^;,]+)[^,]*?(;base64)?,(.*)$/s); type = m[1]; data = Buffer.from(m[2] ? m[3] : decodeURIComponent(m[3]), m[2] ? "base64" : "utf8"); }
+        if (!data) { const res = await fetch(t.url, { redirect: "follow" }); if (!res.ok) continue; type = (res.headers.get("content-type") ?? "").split(";")[0]; data = Buffer.from(await res.arrayBuffer()); }
+        const vector = /svg/.test(type) || /^\s*(<\?xml[^>]*>\s*)?(<!--[^]*?-->\s*)*<svg/i.test(data.subarray(0, 600).toString());
+        if (svg && !vector) continue;
+        await chrome.call("Page.navigate", { url: "about:blank" });
+        const r = await chrome.evaluate(`(async()=>{const i=new Image();i.src=${JSON.stringify(`data:${vector ? "image/svg+xml" : type};base64,${data.toString("base64")}`)};await i.decode();const w=i.naturalWidth,h=i.naturalHeight,k=${vector}?1024/Math.max(w,h):1,c=document.createElement("canvas");c.width=Math.round(w*k);c.height=Math.round(h*k);const x=c.getContext("2d");x.drawImage(i,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data;let on=0,lum=0;for(let q=0;q<d.length;q+=4)if(d[q+3]>40){on++;lum+=(d[q]*.3+d[q+1]*.59+d[q+2]*.11)}return {png:c.toDataURL("image/png"),w:c.width,h:c.height,cover:on/(d.length/4),light:on?lum/on/255:0}})()`);
+        if (!r || r.cover < .01) continue;
+        if (r.light > .9 && !found) { found = { ...r, data, vector, from: t.code ? page + " 页头" : t.url }; continue; } // 白色版先留着，看有没有深色的
+        if (r.light > .9) continue;
+        found = { ...r, data, vector, from: t.code ? page + " 页头" : t.url.startsWith("data:") ? page : t.url }; break;
+      } catch {}
+    }
+  } finally { await chrome.close(); }
+  if (!found) {
+    console.error(JSON.stringify({ ok: false, error: `${target} 上没找到${svg ? "矢量的" : ""} logo。去它的品牌素材页（搜“名字 brand assets”或“press kit”）下载 SVG` }));
     process.exit(1);
   }
-  execFileSync("ffmpeg", ["-y", "-v", "error", "-i", best.tmpPng, "-frames:v", "1", outPath]);
-  await rm(best.tmpPng, { force: true });
-  savedFrom = best.url;
-  const probe = { width: best.width, height: best.height, pix_fmt: best.pixFmt };
-  console.log(JSON.stringify({ ok: true, mode: "fetch-logo", sourceUrl: savedFrom, out: outPath, width: probe.width, height: probe.height, pixFmt: probe.pix_fmt }));
+  await writeFile(outPath, svg ? found.data : Buffer.from(found.png.split(",")[1], "base64"));
+  console.log(JSON.stringify({ ok: true, mode: "fetch-logo", sourceUrl: found.from, out: outPath, vector: found.vector, width: found.w, height: found.h, solidBackground: found.cover > .97, ...(found.light > .9 ? { note: "这是浅色版，放在深色底上，或去品牌素材页拿深色版" } : {}), next: "打开看一眼是不是它，颜色和形状别改" }));
 } else if (mode === "probe-site") {
   const rawUrl = inputs[0];
   if (!rawUrl || !opts.out) {

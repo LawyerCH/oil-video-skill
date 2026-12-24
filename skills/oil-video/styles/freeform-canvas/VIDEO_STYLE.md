@@ -18,6 +18,28 @@
 
 **按这件事的样子来摆，每件事换一种。** 有先后，拉一条时间线；照片有讲头，圈出来引便签；要取舍，画两条轴往格子里拖；有来有回，绕一圈。左中右三列连线，一条片子最多一次。
 
+## 换话题，就拖到画布的另一块
+
+**整条片子是一张画布，不是一页一页。** 观众一路跟着手走，记得刚才的东西还在那边，这是白板和幻灯片最大的不同。
+
+- **动手前先安排地方**：列出几个话题，每个占一块。接着讲的挨着放，往下是深入，往旁边是并列，方向跟着内容变。
+- **话题变了才拖。** 同一个话题就在原地接着添、接着改。
+- **旧的留在原处**，不清空，也不淡掉。
+- **那边先摆好主角。** 标题和这一块最要紧的那样东西先放着，画布一拖就露出来，像本来就在那儿，讲到哪样再由手添哪样。那边要是只有标题，刚到就放的第一样会自动跟着画布进来。
+- **后面用得上前面，就拖回去看一眼。** 几块合起来才说明一件事，就退远一起看。
+- 字幕和工具条放在画布外面，画布走，它们不动。
+
+```js
+const b = paper.board({t:12, by:me})      // 自己找块空地方，12 秒起手拖过去。要指定方向写 side:"down"
+b.el.innerHTML = "<b>第二个话题</b>"        // 坐标从这一块的左上角算，正好一屏
+S.sticker(b, {x, y, w, src:"主角.png"})    // b 当 paper 用。不写 t，就跟着画布一起进来
+S.note(b, {x, y, w, text:"结论", t:b.land + .2, by:me})   // 讲到了再添。b.land 是手腾出来的那一秒
+paper.go([{t:40, to:b, by:me}])           // 拖回去看。第一块是 paper
+paper.go([{t:52, to:[paper, b]}])         // 退远，几块一起看
+```
+
+不用自己写翻页。每个话题一个容器、到点换掉，看着就是幻灯片。
+
 ## 画得好看
 
 - 讲到一半时，一屏四到七样东西，大小要拉开。主要的字不小于 40。
@@ -29,23 +51,23 @@
 
 ## 贴上来的东西
 
-难写对的带好了五样，用得上才用，别的照同样的道理自己写。
+**主角用真东西。** 实物的照片、视频抠成透明底，产品用官网的 logo，都交给 `S.sticker`（怎么找、怎么抠见底座 `references/media-sourcing.md`）。主角放大到占画面三四成高，圈、连线、字都围着它走。白纸上不用影子，实物想要贴纸感就留一圈白边，logo 写 `tilt:0` 摆正。没有合适的照片，再用 `S.solid` 拼一个，见下面的台灯。
+
+别的难写对的也带好了，用得上才用。
 
 ```js
-S.torn(paper, {x, y, w, text:"面粉 500 克", t:1, by:me})  // 撕下来的纸条
-S.sticker(paper, {x, y, w, src:"assets/碗.png", t:3, by:me})  // 抠好的图
+S.torn(paper, {x, y, w, text:"提示词 1200 字", t:1, by:me})  // 撕下来的纸条
+S.sticker(paper, {x, y, w, src:"assets/键盘.png", t:3, by:me})  // 抠好的图、logo，或透明底视频 .webm
 S.tape(paper, {x, y, w, sec:4, t:4, by:me})  // 录音条
 S.film(paper, {x, y, w, frames:[图1, 图2], t:6, by:me})  // 胶片
-S.note(paper, {x, y, w, text:"等它胀到两倍", t:8, by:me})  // 便签
+S.note(paper, {x, y, w, text:"先给三个例子", t:8, by:me})  // 便签
 ```
 
 `x y w` 是贴好以后的位置，不写 `t` 就是已经贴着。可加 `h` `tilt` `color` `from:"right"`。返回 `el` 和贴牢那一秒 `land`。
 
-优先用真照片，抠成贴纸（`node kit/oil.mjs cutout`，见 `references/media-sourcing.md`），或做成白边相片。没有照片，用 `S.solid` 拼一个，见下面的台灯和 `references/effects.md`，认得出就停。
-
 ## 动作与节奏
 
-手只有一只，**新东西不许自己冒出来**，由手拖、点，或被旁边带动。拿起先按一下，慢起快走，贴上一下到位，跟着变的慢半拍。画布拖多远、往哪边跟着内容走，别回回整一屏往左，拖到一半总留一样看得见。
+手只有一只，**新东西不许自己冒出来**，由手拖、点，或被旁边带动。拿起先按一下，慢起快走，贴上一下到位，跟着变的慢半拍。
 
 **东西被碰到，要有反应。** 就是它，`paper.poke(卡片, {t, by:me})` 点一下，陷下去再弹回来，旁边的跟着晃。不要了，`paper.toss(纸条, {t, by:me})` 揪住甩开。要挪过去，`paper.tow(纸条, {t, by:me, to:[x,y]})` 咬住一头叼走，长条软软地跟着弯。一条片用一两处，用在答案或转折上。
 
@@ -65,7 +87,11 @@ paper.put(D.el, {t:L.sweep, dur:land - L.sweep, by:me, from:"right"})
 const far = t => 220 * flow(Math.max(0, Math.min(1, (t - from) / (L.hit - from))))
 me.path([{t:from, until:L.hit, to:t => paper.toScreen([X + 500 + far(t), Y + 120], t)}])
 paper.poke(tip.el, {t:L.hit + .7, by:me, rx:.8, ry:.7})   // 就是这个数，点一下
-window.DURATION = 5
+const b = paper.board({t:L.hit + 1.6, by:me})   // 换话题，拖到旁边那块空地方
+b.el.innerHTML = `<b style="left:${X}px;top:${Y - 260}px;font:600 100px 'Board Italic','Board Serif',serif">那就挪近一半</b>
+<i style="left:${X}px;top:${Y}px;width:250px;height:330px;border:2px solid #D9D3C4;background:#FFF3C4;rotate:-1.5deg;text-align:center;line-height:330px">这一页</i>`   // 主角先摆好，拖过去就露出来
+S.note(b, {x:X + 330, y:Y + 60, w:430, h:170, size:64, text:"亮到四倍", t:b.land + .2, by:me})
+window.DURATION = b.land + 2.2
 window.renderAt = t => {
   const d = far(t); paper.render(t); D.el.style.transform = `translateX(${d}px)`; D.render()
   $("line").setAttribute("d", t < land ? "" : `M${X + 253} ${Y + 165}H${X + 400 + d}`); $("num").textContent = (t < land ? "?" : Math.round(100 * (220 / (220 + d)) ** 2) + "%"); me.render(t)
@@ -76,7 +102,7 @@ renderAt(0)
 
 `me.path` 的 `to` 可以是元素、`[x,y]` 或随时间走的函数，`press:true` 是点一下，`mood:"unsure"` 会犹豫，`"stunned"` 会愣住，讲故事时才用，一幕一处。
 
-**拖画布**：`paper.go([{t:4, x:1500, y:120, by:me}])`。抓着不打滑，松手顺着劲滑停，太远会自己再拖一把。手抓在空白处，`hold:[.89,.66]` 是从屏幕哪里抓起。不写 `by` 是镜头自己走，`z` 是远近。
+**自己定去哪**：`paper.go([{t:4, x:1500, y:120, by:me}])`。抓着不打滑，松手顺着劲滑停，太远会自己再拖一把。手自己找空白处抓，想指定就写 `hold:[.89,.66]`，是从屏幕哪里抓起。不写 `by` 是镜头自己走，`z` 是远近。
 
 **东西怎么上画布**：先在 `paper.el` 里摆在最后的位置，再说它怎么来，返回的 `land` 是落下那一秒。
 
@@ -86,7 +112,7 @@ renderAt(0)
 
 ## 做完这样看
 
-截任何一帧，像不像有人正在画布上干活？有没有一排一样的圆角框？几幕缩成小图，像不像同一张？
+截任何一帧，像不像有人正在画布上干活？有没有一排一样的圆角框？缩成小图从头连着看，是一路走过一张画布，还是一页页翻？
 
 ## 红线
 

@@ -18,8 +18,8 @@ function url(s){
  if(!s)return '';
  try{
   const u=new URL(s);
-  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.search||u.hash||/[()<>]|%2f/i.test(s))return '';
-  return u.href;
+  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.search||u.hash||/[<>]|%2f/i.test(s))return '';
+  return u.href.replaceAll('(','%28').replaceAll(')','%29');
  }catch{return ''}
 }
 function clean(s){
