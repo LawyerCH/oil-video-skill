@@ -357,6 +357,9 @@ export function findTracks(track,map,s,info){
   // Appearances count only when the pixels jump too. A swap of twins does not.
   const groups=[];
   for(const p of pops.sort((a,b)=>a.f-b.f)){
+    // A subtitle line can change instantly. Keep checking position, occlusion
+    // and cursor contacts, and never exempt a whole overlay or a large panel.
+    if(items[p.id].caption&&p.box[1]>.7&&p.box[3]<.25)continue;
     const g=groups.at(-1);if(g&&p.f===g[0].f)g.push(p);else groups.push([p]);
   }
   for(const g of groups){

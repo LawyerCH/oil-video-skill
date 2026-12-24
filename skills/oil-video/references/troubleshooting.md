@@ -30,7 +30,7 @@ window.__oilCanvasCoverage = t => visibleLabelsAt(t).map(item => ({
 
 在同一文件登记 `stateChanges:[{id:"chart",roi:[0.2,0.2,0.4,0.4],before:[0.1,0.4],after:[1,1.3]}]`。ROI 为归一化左、上、宽、高，仅圈定应变化的主体，排除字幕和浮层。两个稳定窗口使用输出秒，左闭右开。事件可放在 `attributes.stateChange`。用 `data-oil-overlay` 标记叠层，或用 `overlayRegions` 登记原始舞台像素范围。小目标可用稳定的 `selector:"#status"` 替代 roi，也可用 `anchor:[0,0,0.25,0.5]` 指定框内相对子区。首份无豁免审计保留在 `out/audit.unexempted.json`。
 
-画面 DURATION 决定帧数。事件结束不得越界，预混、配音与 cues 时长超差时先调整画面或音源。私有音源在清单登记为 private。外部预混显式用 `--premix`，与 cues 和 `--vo` 互斥。审计的音轨计划支持 `voice`、`allow-silence` 和 `none`。数字静音口播和明确错位会阻断，包络不唯一时 `unverified` 需回听。坏图和坏视频会阻断，占位元素标 `data-oil-placeholder="true"`。
+画面 DURATION 决定帧数。事件结束不得越界，预混、配音与 cues 时长超差时先调整画面或音源。已有清单时，工程内的 `--vo` 音频自动登记为 private，其他私有音源自行登记。外部预混显式用 `--premix`，与 cues 和 `--vo` 互斥。审计的音轨计划支持 `voice`、`allow-silence` 和 `none`。数字静音口播和明确错位会阻断，包络不唯一时 `unverified` 需回听。坏图和坏视频会阻断，占位元素标 `data-oil-placeholder="true"`。
 
 ## 底层 CLI 索引
 

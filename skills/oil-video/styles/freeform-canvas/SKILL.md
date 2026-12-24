@@ -7,12 +7,12 @@ metadata:
   oil_video_extension: true
   style_id: "freeform-canvas"
   base_skill: oil-video-v2
-  min_base_version: "9.6.0"
+  min_base_version: "9.7.0"
 ---
 
 # 无边白板
 
-从空画布开始，讲到什么就添一样什么。题目里的东西各用各的样子贴上来，手一拖，相关的当场跟着变。换话题就把画布拖到另一块地方，旧的留在原处。画面为每道题现写，这里带了光标、拖画布、手感曲线，和几样难写对的材料。
+开场就让手拖进主角，讲到什么再添什么。拖一样，相关的当场跟着变。换话题就把画布拖到另一块，换个摆法，旧的留在原处。
 
 先看 [steps.jpg](steps.jpg) 和 `signature.mp4`，再读 [VIDEO_STYLE.md](VIDEO_STYLE.md)，然后想画面。参考数值在 [style.tokens.json](style.tokens.json)。真实产品保持原貌。
 

@@ -8,14 +8,16 @@ import {createHash} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {local,hash} from './local-assets.cjs';
 import {setTimeout as wait} from 'node:timers/promises';
-import {launchMutedChrome} from './chrome-muted.mjs';
+import {pictureSheet} from './picture-sheet.mjs';
+import {extra as module} from './extras.mjs';
+import {LOOKS,makeSticker} from './sticker.mjs';
 
 const usage=`node kit/oil.mjs stock providers
 node kit/oil.mjs stock search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|pexels|pixabay|commons|nasa|archive|freesound] [--sheet 候选.jpg]
 node kit/oil.mjs stock fetch PROJ --id ID --url URL --kind image|video|music|sfx --license LICENSE --author NAME --title TITLE --source URL [--license-url URL] [--normalize-video]
 node kit/oil.mjs stock take PROJ --sheet 候选.jpg --no 3 --as camera
 node kit/oil.mjs stock batch PROJ --kind image --query TEXT --count N [--prefix wall] [--provider auto]
-take downloads number 3 of that sheet, cuts the subject out to assets/camera.png and credits both files. --pick 62,40 names the subject, --whole keeps the photo uncut.
+take downloads number 3 of that sheet, cuts the subject out to assets/camera.png and credits both files. --name 相机 is what people call it, --pick 62,40 names the subject, --fine cuts it with the finer model, --look outline makes it a sticker, --whole keeps the photo uncut.
 --sheet saves one numbered picture of all candidates. A busy library is retried slowly, about 20 s at most.
 Existing local PROJ. JSON stdout, diagnostics stderr. Limits 1..100. HTTP(S) downloads up to 512 MiB.
 CC0, Public Domain, CC BY [version], Pexels License, Pixabay Content License.
@@ -183,11 +185,7 @@ async function* candidates({kind,query:q,provider='auto'},n){
 async function sheet(items,out){
  const pics=[];
  for(const x of items){let d=null;try{const res=await request(x.thumb);d='data:'+(res.headers.get('content-type')??'image/jpeg').split(';')[0]+';base64,'+Buffer.from(await res.arrayBuffer()).toString('base64')}catch{}pics.push(d);await wait(120)}
- const b=await launchMutedChrome([]);
- try{
-  const jpg=await b.evaluate(`(async pics=>{const w=330,h=270,c=document.createElement("canvas"),x=c.getContext("2d");c.width=w*Math.min(4,pics.length);c.height=h*Math.ceil(pics.length/4);x.fillStyle="#e9ebef";x.fillRect(0,0,c.width,c.height);for(const [i,p] of pics.entries()){const X=i%4*w,Y=(i/4|0)*h;if(p)try{const m=new Image();m.src=p;await m.decode();const k=Math.min((w-10)/m.width,(h-10)/m.height);x.drawImage(m,X+(w-m.width*k)/2,Y+(h-m.height*k)/2,m.width*k,m.height*k)}catch{}x.fillStyle="#111";x.fillRect(X,Y,46,34);x.fillStyle="#fff";x.font="700 24px sans-serif";x.fillText(i+1,X+8,Y+26)}return c.toDataURL("image/jpeg",.86)})(${JSON.stringify(pics)})`);
-  fs.writeFileSync(out,Buffer.from(jpg.split(',')[1],'base64'));
- }finally{await b.close()}
+ await pictureSheet(pics,out);
 }
 const ff=(cmd,args)=>execFileSync(cmd,['-v','error',...args],{encoding:'utf8',stdio:'pipe',maxBuffer:32*1024*1024,timeout:600000});
 const input=p=>['-protocol_whitelist','file','-format_whitelist','mov,matroska,webm,avi,mpeg,mpegts,ogg,mp3,flac,wav,aac,aiff,jpeg_pipe,png_pipe,webp_pipe','-i',p];
@@ -254,7 +252,7 @@ async function acquire(dir,o,seen){
   fs.linkSync(p,dst);
   let result;
   try{
-   result=execFileSync(process.execPath,[fileURLToPath(new URL('./assets.mjs',import.meta.url)),'add',root,'--file',path.relative(root,dst),'--verify','verified','--id',id,'--kind',kind==='sfx'||kind==='music'?'audio':kind,'--role',kind,'--source',source,'--license='+lic.license,'--license-url='+lic.licenseUrl,'--author='+author,'--title='+title,'--edits='+edits],{encoding:'utf8',stdio:'pipe'});
+   result=execFileSync(process.execPath,[fileURLToPath(new URL('./assets.mjs',import.meta.url)),'add',root,'--file',path.relative(root,dst),'--verify','verified','--id',id,'--kind',kind==='sfx'||kind==='music'?'audio':kind,'--role',kind,'--source',source,'--license='+lic.license,'--license-url='+lic.licenseUrl,'--author='+author,'--title='+title,'--edits='+edits,'--origin=stock',...['name','query'].flatMap(k=>o[k]?['--'+k+'='+o[k]]:[]),...(o.person?['--person']:[])],{encoding:'utf8',stdio:'pipe'});
   }catch(e){fs.unlinkSync(dst);throw Error(e.stdout||e.message)}
   seen?.add(digest);
   return JSON.parse(result).item;
@@ -266,16 +264,24 @@ async function take(dir,o){
  let rows;try{rows=JSON.parse(fs.readFileSync(o.sheet+'.json','utf8'))}catch{throw Error('找不到 '+o.sheet+'.json，先用 stock search --sheet '+o.sheet+' 搜一次')}
  const x=rows.find(r=>r.no===Number(o.no));
  if(!x)throw Error('候选图上没有 '+o.no+' 号');
+ if(x.library)return module('take',x,dir,o);
  if(x.kind!=='image')throw Error('take 只拿照片，视频用 fetch 再 cutout');
+ if(o.look&&(o.whole||!LOOKS[o.look]))throw Error('--look 写 '+Object.keys(LOOKS).join('、')+'，不和 --whole 一起用');
  const root=local(dir,'.','dir'),kit=f=>fileURLToPath(new URL(f,import.meta.url)),out='assets/'+o.as+'.png';
  fs.mkdirSync(path.join(root,'assets'),{recursive:true});local(root,out,'output');if(fs.existsSync(path.join(root,out)))throw Error(out+' 已经有了，换个 --as');
- const item=await acquire(dir,{...x,id:o.as+'-photo',url:x.downloadUrl,source:x.sourceUrl,'license-url':x.licenseUrl});
+ // 上次下好了、没抠成的，接着用那张，不重下
+ const list=path.join(root,'assets.manifest.json'),had=fs.existsSync(list)&&JSON.parse(fs.readFileSync(list,'utf8')).items.find(i=>i.id===o.as+'-photo'&&i.title===x.title&&i.author===x.author&&fs.existsSync(path.join(root,i.localPath)));
+ const item=had||await acquire(dir,{...x,name:o.name,person:o.person,id:o.as+'-photo',url:x.downloadUrl,source:x.sourceUrl,'license-url':x.licenseUrl});
  const photo=item.localPath,done={ok:true,photo,license:x.license,author:x.author};
  if(o.whole)return {...done,file:photo};
- let cut;try{cut=JSON.parse(execFileSync(process.execPath,[kit('./cutout.mjs'),path.join(root,photo),'--out',path.join(root,out),...(o.pick?['--pick',o.pick]:[])],{encoding:'utf8',stdio:'pipe'}))}
+ let cut;try{cut=JSON.parse(execFileSync(process.execPath,[kit('./cutout.mjs'),path.join(root,photo),'--out',path.join(root,out),...(o.pick?['--pick',o.pick]:[]),...(o.fine?['--fine']:[])],{encoding:'utf8',stdio:'pipe'}))}
  catch(e){let why=e.message;try{why=JSON.parse(e.stdout).error}catch{}return {...done,file:photo,cut:false,note:'照片拿到了，没抠成：'+why}}
- execFileSync(process.execPath,[kit('./assets.mjs'),'add',root,'--file',out,'--verify','verified','--id',o.as,'--kind','image','--role','image','--source',x.sourceUrl,'--license='+x.license,'--license-url='+x.licenseUrl,'--author='+x.author,'--title='+x.title,'--edits=background removed from '+item.id],{encoding:'utf8',stdio:'pipe'});
- return {...done,file:out,width:cut.width,height:cut.height,...(cut.cutOff?{cutOff:cut.cutOff}:{}),...(cut.things?{things:cut.things}:{}),next:'打开看一眼。抠错了东西就换个 --as，用 --pick 点名它的中心'};
+ // 要贴图效果的，干净的那张另存一份，以后还能换别的效果
+ let look=null;if(o.look){const clean='assets/'+o.as+'-cut.png';fs.renameSync(path.join(root,out),path.join(root,clean));const r=await makeSticker(path.join(root,clean),o.look);fs.writeFileSync(path.join(root,out),r.bytes);look={file:clean,...r}}
+ const enter=(id,file,edits,more)=>execFileSync(process.execPath,[kit('./assets.mjs'),'add',root,'--file',file,'--verify','verified','--id',id,'--kind','image','--role','image','--source',x.sourceUrl,'--license='+x.license,'--license-url='+x.licenseUrl,'--author='+x.author,'--title='+x.title,'--edits='+edits,'--origin=stock','--cut-of='+item.id,...(o.name?['--name='+o.name]:[]),...(x.query?['--query='+x.query]:[]),...(o.person?['--person']:[]),...more],{encoding:'utf8',stdio:'pipe'});
+ if(look)enter(o.as+'-cut',look.file,'background removed from '+item.id,['--unused']);
+ enter(o.as,out,'background removed from '+item.id+(look?', '+o.look+' sticker':''),look?['--styled-of='+o.as+'-cut']:[]);
+ return {...done,file:out,width:look?.width??cut.width,height:look?.height??cut.height,...(cut.cutOff?{cutOff:cut.cutOff}:{}),...(cut.things?{things:cut.things}:{}),look:cut.look,next:'打开 look 看一眼。抠错了东西就换个 --as，用 --pick 点名它的中心；边上留着旧背景或缺了一块，换个 --as 加 --fine'};
 }
 // Open libraries match every word, so a careful description finds nothing where one plain noun finds plenty.
 export function shorter(q=''){
@@ -284,8 +290,8 @@ export function shorter(q=''){
 }
 async function main(){
  const {values:o,positionals:[cmd,dir,...extra]}=parseArgs({allowPositionals:true,options:{
-  ...Object.fromEntries('kind query provider limit id url license author title source license-url count prefix sheet no as pick'.split(' ').map(k=>[k,{type:'string'}])),
-  help:{type:'boolean',short:'h'},'normalize-video':{type:'boolean'},whole:{type:'boolean'}
+  ...Object.fromEntries('kind query provider limit id url license author title source license-url count prefix sheet no as pick name look'.split(' ').map(k=>[k,{type:'string'}])),
+  help:{type:'boolean',short:'h'},'normalize-video':{type:'boolean'},whole:{type:'boolean'},fine:{type:'boolean'},person:{type:'boolean'},outside:{type:'boolean'}
  }});
  if(o.help)return usage;
  if(cmd==='providers')return providers;
@@ -295,12 +301,18 @@ async function main(){
  const batch=cmd==='batch',n=Number(batch?o.count:o.limit??8),prefix=o.prefix??'wall';
  if(!Number.isInteger(n)||n<1||n>100||(batch?(!dir||o.kind!=='image'||!/^[a-zA-Z0-9][\w.-]{0,110}$/.test(prefix)):cmd!=='search'||dir))throw Error(usage);
  if(batch)local(dir,'.','dir');
+ const own=!batch&&!o.outside&&await module('search',{kind:o.kind,query:o.query,limit:n});
+ if(own){
+  console.error(own.say);const rows=own.rows.map((x,i)=>({no:i+1,...x}));
+  if(o.sheet){await pictureSheet(own.pics,o.sheet);fs.writeFileSync(o.sheet+'.json',JSON.stringify(rows,null,1));console.error('候选图 '+o.sheet)}
+  return rows;
+ }
  const items=[],seen=new Set(),thumbs=[];
  if(o.sheet&&(batch||!['image','video'].includes(o.kind)))throw Error('--sheet 只用在 search 图片或视频');
  for(const q of batch||!['image','video'].includes(o.kind)?[o.query]:shorter(o.query)){
  if(q!==o.query)console.error('「'+o.query+'」没有，改搜「'+q+'」');
  for await(const {thumb,...x} of candidates({...o,query:q},batch?Math.min(100,n*3):n)){
-  if(!batch){items.push(o.sheet?{no:items.length+1,...x}:x);thumbs.push({thumb})}
+  if(!batch){items.push(o.sheet?{no:items.length+1,...x,query:o.query}:x);thumbs.push({thumb})}
   else try{
    const item=await acquire(dir,{...x,id:prefix+'-'+String(items.length+1).padStart(3,'0'),url:x.downloadUrl,source:x.sourceUrl,'license-url':x.licenseUrl},seen);
    items.push({...item,provider:x.provider});

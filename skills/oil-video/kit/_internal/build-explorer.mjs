@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import {absolute,inspect,entries,inside} from "./local-path.mjs";
 import style from "./style.js";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { randomUUID } from "node:crypto";
+import {embedMedia} from "./offline-media.mjs";
 
 const usage = `node kit/oil.mjs build-explorer <explore-dir|manifest.json|--manifest manifest.json> [--out <path>] [--title <text>] [--catalog <path-or-url|false>] [--force]
 node kit/oil.mjs build-explorer --build-catalog [--styles-dir <dir>] [--out <path>] [--title <text>] [--force]
@@ -126,28 +126,38 @@ function main() {
   if(catalog&&!local.length) fail("这里没有风格："+(v["styles-dir"]??"运行 style list 看看能找到什么"));
   const {out,data}=catalog ? {out:absolute(v.out||"catalog.html"),data:{catalog:true,title:v.title||"风格画廊",
     items:local.sort((a,b)=>Number(!!b.isDefault)-Number(!!a.isDefault))}} : explorer(p[0],v);
+  const files=[];
+  // Carry videos and stills in the page. HTML candidates retain their base URL
+  // for project resources inside the sandbox.
+  if(!catalog){
+    const media=url=>{
+      const path=absolute(dirname(out),decodeURIComponent(url));
+      if(!files.includes(path))files.push(path);
+      return files.indexOf(path);
+    };
+    for(const item of data.items){
+      if(item.kind!=="html"){item.file=media(item.src);delete item.src}
+      if(item.poster){item.cover=media(item.poster);delete item.poster}
+    }
+  }
   const logo=readFileSync(file(join(root,"brand.png"))).toString("base64");
-  const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>${asset("engineering.css")}${asset("view.css")}${catalog?asset("packs.css"):""}</style><body>
-<header>
+  const html=`<!doctype html><html lang="zh-CN" class="oil-page"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>${asset("ui.css")}${asset("view.css")}${catalog?asset("packs.css"):""}</style><body>
+<header class="oil-bar">
   <div class="bar" id="heading">
-    <div class="brand"><img width="32" height="32" alt="" src="data:image/png;base64,${logo}">Oil Video</div>
+    <div class="brand oil-brand"><img width="32" height="32" alt="" src="data:image/png;base64,${logo}">Oil Video</div>
   </div>
-  <nav class="bar" id="controls" aria-label="${catalog?"筛选与预览":"同步播放控制"}"></nav>
+  <nav class="bar ${catalog?"oil-tabs":"oil-tools"}" id="controls" aria-label="${catalog?"筛选与预览":"同步播放控制"}"></nav>
 </header>
-<main></main><footer><span></span><i aria-hidden="true"></i><small></small></footer><output role="status" hidden></output>
+<main class="rails"></main>${catalog?"<footer><small></small></footer>":""}<output class="oil-toast" role="status" hidden></output>
 <script>const data=${JSON.stringify(data).replaceAll("<","\\u003c")};
 ${asset("view.js")}
-${asset(catalog?"packs.js":"explorer.js")}</script></body></html>\n`;
+${asset(catalog?"packs.js":"explorer.js")}</script><!--MEDIA--></body></html>\n`;
   if (!/\.html?$/i.test(out)||inputs.has(out)||!inspect(dirname(out))?.isDirectory()) fail("Expected separate HTML output in an existing directory");
   const existing=inspect(out);
   if(existing && !v.force) fail("Output exists. Use --force to replace "+out);
   if(existing && !existing.isFile()) fail("Expected file output");
-  if(existing){
-    const tmp=out+"."+randomUUID();
-    writeFileSync(tmp,html,{flag:"wx"});
-    try { renameSync(tmp,out); } catch(e) { unlinkSync(tmp); throw e; }
-  } else writeFileSync(out,html,{flag:"wx"});
+  embedMedia(out,html,files);
   console.log(out);
 }
 try {main();} catch(e) {console.error(e.message);process.exitCode=1;}

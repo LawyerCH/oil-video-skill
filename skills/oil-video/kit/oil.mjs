@@ -8,6 +8,7 @@ import { absolute, inspect } from "./_internal/local-path.mjs";
 import { classify } from "./_internal/policy.mjs";
 import { mergedStyle, resolveStyle } from "./_internal/style-paths.mjs";
 import { ask, tell } from "./_internal/update-check.mjs";
+import { extra, extraCommand } from "./_internal/extras.mjs";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
 
 process.env.OIL_KIT_ROOT=import.meta.dirname;
@@ -16,10 +17,10 @@ ask();
 if(/^(look|deliver)$/.test(process.argv[2]))process.on("exit",code=>{if(!code)tell()});
 const routes=new Map(["style-spec","audio-kit","preview","assets","dom-render","dom-check","audit","build-explorer","build-review","capture-asset","media-prep","analyze-ref","style-pack","cmp","stock","cutout","timing-from-srt","look"].map(name=>[name,name]));
 routes.set("export","deliver");routes.set("style","style-spec");routes.set("audio","audio-kit");routes.set("render","dom-render");routes.set("try","look");
-routes.set("chapters","chapters");routes.set("board","build-board");
+routes.set("chapters","chapters");routes.set("sticker","sticker");routes.set("board","build-board");
 // Sound follows the page itself and needs no style.
 if(process.argv[2]==="cues")process.argv.splice(2,1,"style","cues");
-const sub=routes.get(process.argv[2]);
+const own=routes.has(process.argv[2])?null:extraCommand(process.argv[2]),sub=own??routes.get(process.argv[2]);
 // Every command accepts --style as a name or a path. Resolve it once, here.
 // A style that has become part of the others: say so. Asking about it ends there, making a film goes on without it.
 {
@@ -48,7 +49,7 @@ if(sub==="style-pack"&&["-h","--help"].includes(process.argv[3])){
   console.log("node kit/oil.mjs style init | validate | validate-all | learn-video (see style --help)");process.exit(0);
 }
 if(sub){
-  const child=spawnSync(process.execPath,[join(import.meta.dirname,"_internal",sub+".mjs"),...process.argv.slice(3)],{stdio:"inherit"});
+  const child=spawnSync(process.execPath,[own??join(import.meta.dirname,"_internal",sub+".mjs"),...process.argv.slice(3)],{stdio:"inherit"});
   if(child.error)console.error(child.error.message);
   process.exit(child.status??1);
 }
@@ -57,7 +58,7 @@ const usage = [
   "          先看半尺寸、原帧率的小样。不写 --range 就看整条粗片，修改后原样再跑",
   "排声音    node kit/oil.mjs cues <PROJ>",
   "          按节奏谱或画面里的点击、拖放等动作写好 cues.json，保留手写清单",
-  "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--vo <WAV> | --premix <audio>] [--fresh]",
+  "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--vo <WAV> | --premix <audio>] [--workers 1..8] [--fresh]",
   "          成片、审片页和署名。再出一次时，上一版自动收进 versions/，没变的片段接着用，--fresh 整条重画",
   "",
   "画幅 16:9 / 9:16 / 3:4 / 4:3 / 4:5 / 1:1，默认 16:9。原声路径相对当前工作目录。",
@@ -101,9 +102,9 @@ function run(script, argv) {
   return data;
 }
 
-function main() {
+async function main() {
   const {values, positionals} = parseArgs({args,allowPositionals:true,options:{
-    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style"]
+    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers"]
       .map(name=>[name,{type:"string",multiple:true}]))
   }});
   if (values.help || !positionals.length) return console.log(usage);
@@ -119,6 +120,10 @@ function main() {
   const argv = [root,"--ratio",ratio];
   if (command==="draft") argv.push("--draft-check");
   if (values.fresh) argv.push("--fresh");
+  if (values.workers) {
+    if (!/^[1-8]$/.test(values.workers[0])) throw Error("--workers 要填 1 到 8 的整数");
+    argv.push("--workers",values.workers[0]);
+  }
   // The page already says which style it uses.
   if (!values.style) {
     const id = existsSync(join(root,"oil-style.js")) && /\(window\.OilKit,\{"id":"([a-z0-9-]+)"/.exec(readFileSync(join(root,"oil-style.js"),"utf8"))?.[1];
@@ -134,6 +139,10 @@ function main() {
     stage = "audio";
     const vo = absolute(values.vo[0]);
     if (!inspect(vo)?.isFile()) throw Error("找不到原声文件");
+    if (values.premix) throw Error("--vo 和 --premix 只能选一个");
+    stage = "assets";
+    const {registerVoice}=await import("./_internal/assets.mjs");
+    registerVoice(root,vo);
     argv.push("--vo",vo);
   }
   if(values.premix)argv.push("--premix",absolute(values.premix[0]));
@@ -159,13 +168,15 @@ function main() {
     const receipt = run("assets.mjs",["credits",root]);
     result.outputs.credits = join(root,receipt.out);
     result.privateAssets = receipt.private;
+    // The film is done. Whatever an added module does next must not turn it into a failure.
+    try { result.kept = await extra("delivered",root,result.assetCoverage?.used) } catch (e) { result.kept = {notSaved:[e.message]} }
   }
   const {mode,look,audioStatus,outputs,advisories,warnings,auditExemptions} = result;
   console.log(JSON.stringify({ok:result.ok,incomplete:result.incomplete,mode,look,audioStatus,exportId:result.exportId,sha256:result.sha256,assets:result.assets,assetCoverage:result.assetCoverage,plan:result.plan,outputs,
-    auditExemptions,segments:result.segments,privateAssets:result.privateAssets,blocking:result.blocking,advisory:result.advisory,advisories,warnings},null,2));
+    auditExemptions,segments:result.segments,privateAssets:result.privateAssets,kept:result.kept,blocking:result.blocking,advisory:result.advisory,advisories,warnings},null,2));
 }
 
-try { main(); }
+try { await main(); }
 catch (e) {
   if (!completed) undo?.();
   const d = e.detail??{};

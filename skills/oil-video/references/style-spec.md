@@ -1,9 +1,9 @@
 # 可插拔风格拓展包协议与自建/视频学习指南（style-spec.md）
 
-> 上级入口：[SKILL.md](../SKILL.md)。Oil Video 坚持**「底座管通用下限，拓展包管视觉风格」**：任何风格（内置默认、线上经典、从 X/小红书视频学出的风格、或用户自建品牌风格）都遵循同一套文件契约，适配同一个底座引擎，互不污染。
+> 上级入口：[SKILL.md](../SKILL.md)。Oil Video 坚持**「底座管通用下限，拓展包管视觉风格」**：任何风格（自带的、从 X/小红书视频学出的风格、或用户自建品牌风格）都遵循同一套文件契约，适配同一个底座引擎，互不污染。
 
 - 已指定风格，直接按指定风格制作。
-- 未指定时按题材主推一种，最多另给两种备选，不铺开整张风格表。
+- 用户没提风格就不套，画面照主流程自己定。用户想挑时，按题材主推一种，最多另给两种备选，不铺开整张风格表。
 - 想看图挑选，打开风格目录里的 `catalog.html`（没有就运行 `node kit/oil.mjs build-explorer --build-catalog` 生成）。拿不准时按需做三个方向的样段，在 `style-explorer.html` 对比。
 ---
 
@@ -18,7 +18,7 @@
 ├── style.tokens.json   # 机器唯一真源（schemaVersion: 1，通过 node kit/oil.mjs style validate 校验）
 ├── preview.jpg         # 真实渲染/提取的代表预览图（宽 960px，严禁拿粗糙简笔画占位）
 ├── motion.js           # 这套风格自己的动作，自建风格可以没有。用 style use 写进工程，页面里从 OilKit.styled 调用
-├── signature.mp4       # 有 motion.js 就必须有：3 到 12 秒的招牌动作样片，要有起有落
+├── signature.mp4       # 有 motion.js 就必须有：3 到 12 秒的招牌动作样片，要有起有落。有两种底、两样都要看的，最长 20 秒
 ├── evidence.json       # 可选：从视频/工程实测抽取的色板、切点、运动与音频客观依据
 └── ref/                # 可选（learn-video 自动生成）：ref-analysis.json、ref-hotspots.jpg、ref-grid-*.jpg
 ```

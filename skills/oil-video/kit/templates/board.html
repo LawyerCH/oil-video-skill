@@ -6,22 +6,19 @@
 <title>__TITLE__ · 脚本画布</title>
 <link rel="icon" href="data:image/png;base64,__LOGO__">
 <style>
-:root{--ink:#0F1215;--blue:#0A66FF;--line:#D0D8E0;--soft:#5B6672;--want:#B4480F;--yellow:#FFE68A;--fold:#F0CB55}
+:root{--ink:#0F1215;--blue:var(--oil-focus);--line:#D0D8E0;--soft:#5B6672;--want:#B4480F;--yellow:#FFE68A;--fold:#F0CB55}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#fff}
 body{font:17px/1.65 -apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-/* 画布外面只浮着三样：名字、复制、远近 */
-.float{position:fixed;z-index:30;display:flex;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:14px;height:48px}
-#who{left:18px;top:16px;gap:10px;padding:0 16px 0 10px;font-weight:650;font-size:16px}
-#who img{width:30px;height:30px;display:block}
-#send{position:fixed;z-index:30;right:18px;top:16px;height:48px;border-radius:14px;background:var(--ink);color:#fff;display:flex;align-items:center;gap:8px;padding:0 20px;font-size:16px;font-weight:600}
-#send:hover{background:#262C33}
-#send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/*UI*/
+.float{position:fixed;z-index:30;display:flex;align-items:center;height:48px}
+#send{position:relative;max-width:min(40vw,calc(50vw - 150px))}
+#send.pending::after{content:"";position:absolute;right:-3px;top:-3px;width:7px;height:7px;background:var(--oil-accent);outline:2px solid white}
 #zoom{left:50%;bottom:18px;transform:translateX(-50%);padding:0 6px;font-size:15px;font-weight:550}
-#zoom button{height:36px;min-width:36px;padding:0 10px;border-radius:9px;display:grid;place-items:center;white-space:nowrap}
-#zoom button:hover{background:#EEF3FA}
+#zoom button{height:36px;min-width:36px;padding:0 10px;border-radius:4px;display:grid;place-items:center;white-space:nowrap}
+#zoom button:hover{background:var(--oil-wash)}
 #zoom button:active{background:#DFEBFA}
 #zoom svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #zoom #pct{width:60px;padding:0;text-align:center;color:var(--soft);font-variant-numeric:tabular-nums}
@@ -35,28 +32,28 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #world>*{position:absolute;left:0;top:0}
 #ways{overflow:visible;width:1px;height:1px;pointer-events:none}
 #ways path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-#ways .way{stroke:var(--blue);stroke-width:5}
+#ways .way{stroke:var(--oil-accent);stroke-width:5}
 #ways .near{stroke:#9DB0C4;stroke-width:2.5}
-#ways .hot{stroke:var(--blue);stroke-width:3.5}
+#ways .hot{stroke:#009FCC;stroke-width:3.5}
 #name{font:900 64px/1.2 "Songti SC","Noto Serif SC","STSong",serif;letter-spacing:-.01em;white-space:nowrap}
 .count{font-size:20px;color:var(--soft);font-weight:500;white-space:nowrap}
 
 .scene{user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:var(--fw) var(--sw);grid-template-rows:84px auto auto;column-gap:26px;align-items:start;width:max-content}
 .head{grid-column:1/3;justify-self:start;display:flex;align-items:center;gap:14px;height:60px;white-space:nowrap;max-width:calc(var(--fw) + var(--sw) + 26px);cursor:grab}
-.head .n{flex:none;min-width:58px;height:58px;padding:0 10px;border-radius:15px;background:var(--blue);color:#fff;font-size:34px;font-weight:700;line-height:58px;text-align:center;font-variant-numeric:tabular-nums}
+.head .n{flex:none;min-width:58px;height:58px;padding:0 10px;border-radius:12px;background:var(--oil-accent);color:#052635;font-size:34px;font-weight:700;line-height:58px;text-align:center;font-variant-numeric:tabular-nums}
 .head .t{overflow:hidden;text-overflow:ellipsis;font-size:40px;line-height:1.35;font-weight:690;letter-spacing:-.025em;min-width:44px}
 .frame{position:relative;width:var(--fw);border:2px solid #B0C0D0;border-radius:8px;background:#fff;cursor:crosshair}
- .scene.drop .frame{border-color:var(--blue);background:#F2F7FF;box-shadow:0 0 0 3px var(--blue)}
+ .scene.drop .frame{border-color:var(--blue);background:var(--oil-wash);box-shadow:0 0 0 3px var(--blue)}
 .scene.land::after{content:"";position:absolute;inset:-14px;border:4px solid var(--blue);border-radius:20px;pointer-events:none}
 .scene.moving{z-index:19}
 .scene.held{z-index:20;opacity:.88}
-.scene.drop .frame{box-shadow:0 0 0 2px #0A66FF40}
-.put.grouped{box-shadow:inset 0 0 0 1px #1687F66B;background:#1687F609;border-radius:2px}
+.scene.drop .frame{box-shadow:0 0 0 2px #00C4FF40}
+.put.grouped{box-shadow:inset 0 0 0 1px #00BAF06B;background:#00BAF009;border-radius:2px}
 #snap{stroke:#EE479B;stroke-width:1;stroke-dasharray:4 3}
-#marquee{fill:#1687F619;stroke:#1687F6;stroke-width:1.2}
+#marquee{fill:#00BAF019;stroke:#00BAF0;stroke-width:1.2}
 #handles{position:absolute;inset:0 auto auto 0;pointer-events:none}
 #handles i{display:grid;place-items:center;position:absolute;width:22px;height:22px;translate:-50% -50%;pointer-events:auto;cursor:nwse-resize;touch-action:none}
-#handles i::before{content:"";background:white;border:1.8px solid #0074F5;border-radius:3px;width:7px;height:7px}
+#handles i::before{content:"";background:white;border:1.8px solid #009FCC;border-radius:3px;width:7px;height:7px}
 #handles i:hover::before{background:#D7F0FF}
 #handles [data-grip*=e]{left:100%}#handles [data-grip*=s]{top:100%}
 #handles [data-grip=ne],#handles [data-grip=sw]{cursor:nesw-resize}
@@ -77,7 +74,7 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .need{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px dashed #E3A27E;border-radius:8px;color:var(--want);font-size:16px;line-height:1.4;font-weight:600;text-align:center;padding:2px 8px;background:#FFFBF8}
 .need small{font-size:13px;font-weight:500;flex:none}
 .need.thin{flex-direction:row;gap:6px;font-size:14px;line-height:1.25;overflow:hidden}
-.need.drop{background:#F2F7FF;border-color:var(--blue);color:var(--blue)}
+.need.drop{background:var(--oil-wash);border-color:var(--blue);color:var(--blue)}
 .sounds{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px}
 .sounds .put{position:static;display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1.5px solid var(--line);background:#fff;border-radius:15px;font-size:14px}
 .sounds .put svg{width:11px;height:11px}
@@ -133,11 +130,11 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #rest b{position:absolute;left:24px;top:14px;font-size:20px;font-weight:650;color:var(--soft)}
 /* 指示线在屏幕坐标绘制。它不参与画布排版，也不接管命中。 */
 #guides{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke-linejoin:round;stroke-linecap:round}
-#hover{stroke:#1687F6;stroke-width:1.4;opacity:.65}
-#edge{stroke:#0074F5;stroke-width:1.8}
+#hover{stroke:#00BAF0;stroke-width:1.4;opacity:.65}
+#edge{stroke:#009FCC;stroke-width:1.8}
 #guides use:not(#edge){stroke:white;stroke-width:4.5;opacity:.92}
 #view.pan+#editTool{pointer-events:none}
-#editTool{position:fixed;left:0;top:0;z-index:25;display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;font-size:13px;line-height:1;font-weight:600;border:1px solid #DCE4EE;border-radius:10px;background:white;box-shadow:0 2px 4px #182B4210,0 5px 16px #182B4214;white-space:nowrap;translate:-50% -100%;touch-action:manipulation;transition:opacity .12s ease}
+#editTool{position:fixed;left:0;top:0;z-index:25;display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;font-size:13px;line-height:1;font-weight:600;white-space:nowrap;translate:-50% -100%;touch-action:manipulation;transition:opacity .12s ease}
 #editTool[hidden]{display:none}
 #editTool.distant{opacity:0;pointer-events:none}
 #editTool svg{width:16px;height:16px;stroke:var(--blue);fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
@@ -149,7 +146,7 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #carry{position:fixed;left:0;top:0;z-index:40;pointer-events:none;will-change:transform}
 #carry img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 10px 14px rgba(16,25,37,.2))}
 #carry .sound{display:block;padding:8px 14px;background:#fff;border:1.5px solid var(--line);border-radius:18px;white-space:nowrap}
-#preview{position:fixed;z-index:31;right:18px;bottom:18px;border:1px solid #D5DFEA;background:white;border-radius:15px;padding:6px 9px 9px;width:min(368px,calc(100vw - 24px));box-shadow:0 4px 22px #12233A1A}
+#preview{position:fixed;z-index:31;right:18px;bottom:18px;padding:6px 9px 9px;width:min(368px,calc(100vw - 24px));animation:oil-enter 200ms var(--oil-ease)}
 #preview header{display:flex;align-items:center;gap:8px;padding:0 0 5px 6px}
 #preview strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
 #preview button{color:#526278;display:grid;place-items:center;width:30px;height:30px;border-radius:8px}
@@ -160,21 +157,32 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #preview [hidden]{display:none}
 @media(max-width:1170px){#preview{right:12px;bottom:calc(82px + env(safe-area-inset-bottom))}}
 #zoom button[hidden],#history[hidden]{display:none}
-#history{position:absolute;right:calc(100% + 10px);display:flex;align-items:center;border:1px solid var(--line);border-radius:14px;padding:5px;background:white}
+#history{position:absolute;right:calc(100% + 10px);display:flex;align-items:center;padding:5px}
 #history hr{display:none}
 #zoom button:disabled{opacity:.32;cursor:default;background:none}
 @media(max-width:560px){#history{left:50%;right:auto;translate:-50%;bottom:60px;padding:0}}
-#toast{pointer-events:none;position:fixed;left:50%;bottom:82px;transform:translateX(-50%);z-index:50;background:var(--ink);color:#fff;padding:10px 18px;border-radius:12px;width:max-content;max-width:calc(100vw - 32px);font-size:15px}
+#toast{pointer-events:none;position:fixed;left:50%;bottom:82px;transform:translateX(-50%);z-index:50;background:var(--ink);color:#fff;padding:10px 18px;border-radius:5px;animation:oil-enter 180ms var(--oil-ease);width:max-content;max-width:calc(100vw - 32px);font-size:15px}
 #toast[hidden]{display:none}
-#library{position:fixed;inset:0;z-index:31;background:white;overflow:auto;padding-top:76px}
-#switcher{top:16px;left:50%;transform:translateX(-50%);z-index:32;height:44px;padding:4px;gap:3px}
-#switcher[hidden]{display:none}
-#switcher button{padding:0 16px;height:34px;font-size:14px;font-weight:600;border-radius:10px;color:var(--soft)}
-#switcher [aria-pressed=true]{background:#EBF4FF;color:#0863DA}
-@media(max-width:540px){#switcher{top:64px}#library{padding-top:116px}}
+#library{position:fixed;inset:var(--oil-head) 0 0;z-index:32;background:white;overflow:auto;overscroll-behavior:contain;transition:opacity 180ms var(--oil-ease),transform 210ms var(--oil-ease),display 210ms allow-discrete}
+#library[hidden]{opacity:0;transform:translateY(5px);pointer-events:none}
+@starting-style{#library:not([hidden]){opacity:0;transform:translateY(5px)}}
+#switcher{position:absolute;left:50%;translate:-50% 0}
+#switcher .oil-cursor{width:calc(50% - 2px)}
+#switcher:has(button:last-child[aria-pressed=true]) .oil-cursor{transform:translateX(calc(100% + 4px))}
+#switcher button{width:104px}
+@media(max-width:760px){
+  #switcher button{width:90px}
+  #send{max-width:calc(50vw - 120px)}
+}
+@media(max-width:530px){
+  body:has(#switcher:not([hidden])) #send span{display:none}
+  body:has(#switcher:not([hidden])) #send{width:42px;max-width:none;padding:0}
+  #send{max-width:calc(100vw - 86px)}
+}
+@media(max-width:340px){#switcher button{width:72px}#switcher svg{display:none}}
+/*LIBRARY_CSS*/
 .phone-only{display:none!important}
 @media(max-width:760px){
-  #who{left:12px;top:12px;height:44px;font-size:0;padding:0 7px;gap:0}#send{right:12px;top:12px;height:44px;padding:0 15px;font-size:15px}
   #zoom{bottom:calc(14px + env(safe-area-inset-bottom));height:52px}#zoom button{height:44px;min-width:44px}
   .desk-only{display:none!important}.phone-only{display:grid!important}
   .scene{grid-template-columns:var(--fw)}.head{grid-column:1;max-width:var(--fw)}.head .n{height:42px;min-width:42px;line-height:42px;font-size:24px;border-radius:10px}.head .t{font-size:25px}
@@ -188,12 +196,14 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 <svg id="guides" aria-hidden="true"><defs><path id="outline"/></defs><path id="hover"/><use href="#outline"/><use id="edge" href="#outline"/><path id="snap"/><path id="marquee"/></svg>
 <div id="handles" hidden><i data-grip="nw"></i><i data-grip="ne"></i><i data-grip="sw"></i><i data-grip="se"></i></div></main>
 <section id="library" aria-label="素材库" hidden></section>
-<nav id="switcher" class="float" aria-label="工作区" hidden><button aria-pressed="true">分镜</button><button aria-pressed="false">素材库</button></nav>
-<button id="editTool" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pencil" d="M14 5l5 5M4 20l5-1L21 7q1-1 0-2l-2-2q-1-1-2 0L5 15Z"/><path class="finish" d="M4 12l5 5L20 6"/></svg><span></span><kbd></kbd></button>
-<div id="who" class="float"><img src="data:image/png;base64,__LOGO__" alt="">Oil Video</div>
-<button id="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg><span></span></button>
-<div id="zoom" class="float"><div id="history" hidden><button id="undo" aria-label="撤销" title="撤销"><svg viewBox="0 0 24 24"><path d="M9 5L3 11l6 6M4 11h10q6 0 6 7"/></svg></button><button id="redo" aria-label="重做" title="重做"><svg viewBox="0 0 24 24"><path d="M15 5l6 6-6 6m5-6H10q-6 0-6 7"/></svg></button><hr></div><button id="prev" aria-label="上一幕" title="上一幕  ←"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="all" title="看全部  Ctrl / ⌘ 0">看全部</button><button id="next" aria-label="下一幕" title="下一幕  →"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><hr class="desk-only"><button id="out" class="desk-only" aria-label="缩小" title="缩小  Ctrl / ⌘ −"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="pct" class="desk-only" aria-label="还原到 100%" title="还原到 100%"></button><button id="in" class="desk-only" aria-label="放大" title="放大  Ctrl / ⌘ +"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>
-<aside id="preview" hidden><header><strong></strong><button aria-label="关闭预览"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M4 4l10 10M4 14L14 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></header><video controls playsinline preload="none" hidden></video><audio controls preload="none" hidden></audio></aside>
+<header class="oil-bar">
+  <div id="who" class="oil-brand"><img src="data:image/png;base64,__LOGO__" alt="">Oil Video</div>
+  <nav id="switcher" class="oil-tabs" aria-label="工作区" hidden><i class="oil-cursor"></i><button aria-pressed="true" aria-controls="view"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="1"/><path d="M14 5v14M14 12h7"/></svg>分镜</button><button aria-pressed="false" aria-controls="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>素材库</button></nav>
+  <button id="send" class="oil-btn primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg><span></span></button>
+</header>
+<button id="editTool" class="oil-pop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pencil" d="M14 5l5 5M4 20l5-1L21 7q1-1 0-2l-2-2q-1-1-2 0L5 15Z"/><path class="finish" d="M4 12l5 5L20 6"/></svg><span></span><kbd></kbd></button>
+<div id="zoom" class="float oil-tools oil-pop"><div id="history" class="oil-pop" hidden><button id="undo" aria-label="撤销" title="撤销"><svg viewBox="0 0 24 24"><path d="M9 5L3 11l6 6M4 11h10q6 0 6 7"/></svg></button><button id="redo" aria-label="重做" title="重做"><svg viewBox="0 0 24 24"><path d="M15 5l6 6-6 6m5-6H10q-6 0-6 7"/></svg></button><hr></div><button id="prev" aria-label="上一幕" title="上一幕  ←"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="all" title="看全部  Ctrl / ⌘ 0">看全部</button><button id="next" aria-label="下一幕" title="下一幕  →"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><hr class="desk-only"><button id="out" class="desk-only" aria-label="缩小" title="缩小  Ctrl / ⌘ −"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="pct" class="desk-only" aria-label="还原到 100%" title="还原到 100%"></button><button id="in" class="desk-only" aria-label="放大" title="放大  Ctrl / ⌘ +"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>
+<aside id="preview" class="oil-pop" hidden><header><strong></strong><button aria-label="关闭预览"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M4 4l10 10M4 14L14 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></header><video controls playsinline preload="none" hidden></video><audio controls preload="none" hidden></audio></aside>
 <div id="toast" role="status" hidden></div>
 <script>
 const B=/*DATA*/null;
@@ -211,8 +221,38 @@ function asURL(src){
 }
 for(const i of B.items)if(i.src&&i.kind!=="sound")i.src=asURL(i.src);
 // 素材库只建索引。未使用的库素材不进“没用上”、不进复制结果，也不提前解码。
-const library=new Map(),projectItems=B.items;
-for(const i of B.library??[])if(i.id&&!item.has(i.id)){library.set(i.id,i);item.set(i.id,i)}
+const library=new Map(),projectItems=B.items,originals=new Map(),pictures=new Map();
+let libraryUI;
+for(const i of B.library??[])if(i.id&&!item.has(i.id)){
+  i.group??="素材库";library.set(i.id,i);item.set(i.id,i);originals.set(i.id,i.src);
+}
+// 效果归这一幕所有。历史和草稿只存编号与效果，不反复拷贝图片，刷新后从原图重做。
+const firstUse=id=>S.scenes.find(s=>s.use.some(u=>u.id===id))?.use.find(u=>u.id===id);
+const pictureKey=u=>u.id+"/"+u.look;
+const picture=u=>u.look&&pictures.get(pictureKey(u))||originals.get(u.id)||item.get(u.id).src;
+function placement(id,from,external=false){
+  const i=library.get(id);if(!i)return {id};
+  const look=external?i.look:from?sceneOf(from).use.find(u=>u.id===id)?.look:firstUse(id)?.look;
+  const u=look?{id,look}:{id};
+  if(external&&look&&i.src!==originals.get(id))pictures.set(pictureKey(u),i.src);
+  return u;
+}
+const pendingPictures=new Set();
+function restorePicture(u){
+  const key=pictureKey(u);
+  if(!u.look||!libraryUI?.source||pictures.has(key)||pendingPictures.has(key))return;
+  pendingPictures.add(key);
+  libraryUI.source(u.id,u.look).then(src=>{
+    if(!src)return;
+    pictures.set(key,src);
+    for(const img of $$("[data-item] img",world)){
+      const parent=img.closest("[data-item]"),sid=parent.closest(".scene")?.dataset.scene;
+      if(parent.dataset.item!==u.id)continue;
+      const current=sid?sceneOf(sid).use.find(v=>v.id===u.id):firstUse(u.id);
+      if(current?.look===u.look)img.src=src;
+    }
+  }).finally(()=>pendingPictures.delete(key));
+}
 const base={scenes:copy(B.scenes)},KEY="oil-canvas:"+B.key,num=n=>String(n+1).padStart(2,"0"),WORDS=[["say","口播"],["text","画面上的字"],["see","看到"],["move","在动"]];
 let S=(()=>{try{return JSON.parse(localStorage.getItem(KEY))??copy(base)}catch{return copy(base)}})(),past=[],future=[],pick=null,cam={x:0,y:0,z:1};
 // 旧草稿引用的素材被移走时保留位置和文字，留下可识别、可删除的缺图。
@@ -292,11 +332,11 @@ const pct=r=>`left:${r.x/CW*100}%;top:${r.y/CH*100}%;width:${r.w/CW*100}%;height
 function sceneHTML(s,n){
   const spots=arrange(s),old=was(s.id),part=(k,label,cls,hint)=>`<div class="part ${cls}${s[k]!==old[k]?" changed":""}"><h3>${label}</h3><p ${EDIT} data-text="${k}" data-hint="${hint}" aria-label="第 ${n+1} 幕${label}">${esc(s[k])}</p></div>`;
   return `<div class="head"><span class="n">${n+1}</span><span class="t${s.title!==old.title?" changed":""}" ${EDIT} data-text="title" aria-label="第 ${n+1} 幕标题">${esc(s.title)}</span></div>
-  <div class="frame" style="aspect-ratio:${B.ratio[0]}/${B.ratio[1]}">${s.use.map(u=>{const i=item.get(u.id);return i.kind==="sound"?"":`<button class="put ${i.kind}" data-item="${esc(u.id)}" style="${pct(spots.get(u.id))}" aria-label="${esc(i.name)}"><img src="${esc(i.src)}" alt="" draggable="false"></button>`}).join("")}${s.need.map((x,i)=>`<div class="need${spots.get("need:"+i).h<60?" thin":""}" data-need="${i}" style="${pct(spots.get("need:"+i))}"><small>还缺</small>${esc(x)}</div>`).join("")}<div class="sounds">${s.use.map(u=>item.get(u.id)).filter(i=>i.kind==="sound").map(i=>`<button class="put sound" data-item="${esc(i.id)}">${PLAY}${esc(i.name)}</button>`).join("")}</div>${s.use.length||s.need.length?"":`<div class="empty"><span>${esc(s.see||"还没有素材")}</span></div>`}</div>
+  <div class="frame" style="aspect-ratio:${B.ratio[0]}/${B.ratio[1]}">${s.use.map(u=>{const i=item.get(u.id);return i.kind==="sound"?"":`<button class="put ${i.kind}" data-item="${esc(u.id)}" style="${pct(spots.get(u.id))}" aria-label="${esc(i.name)}"><img src="${esc(picture(u))}" alt="" draggable="false"></button>`}).join("")}${s.need.map((x,i)=>`<div class="need${spots.get("need:"+i).h<60?" thin":""}" data-need="${i}" style="${pct(spots.get("need:"+i))}"><small>还缺</small>${esc(x)}</div>`).join("")}<div class="sounds">${s.use.map(u=>item.get(u.id)).filter(i=>i.kind==="sound").map(i=>`<button class="put sound" data-item="${esc(i.id)}">${PLAY}${esc(i.name)}</button>`).join("")}</div>${s.use.length||s.need.length?"":`<div class="empty"><span>${esc(s.see||"还没有素材")}</span></div>`}</div>
   <div class="side">${part("say","口播","say paper memo","这一幕不说话")}<div class="words">${part("text","画面上的字","text","没有字")}${part("see","看到","minor","还没写")}${part("move","在动","minor","还没写")}<div class="part note paper${s.note?"":" bare"}"><p ${EDIT} data-text="note" data-hint="写意见" aria-label="第 ${n+1} 幕的意见">${esc(s.note)}</p></div></div></div>`;
 }
 const usageHTML=w=>`<span class="where">${w.map(n=>`<span data-jump="${n}">${n+1}</span>`).join("·")}</span>`;
-const chipHTML=i=>{const w=where(i.id),all=B.all.includes(i.id);return `<div class="chip ${i.kind}" role="button" tabindex="0" data-item="${esc(i.id)}" aria-label="${esc(i.name)}"><span class="pic">${i.kind==="sound"?wave(i):`<img src="${esc(i.src)}" alt="" draggable="false">`}</span><span class="name">${esc(i.name)}</span>${all?'<span class="where idle">全片</span>':w.length?usageHTML(w):""}</div>`};
+const chipHTML=i=>{const w=where(i.id),all=B.all.includes(i.id);return `<div class="chip ${i.kind}" role="button" tabindex="0" data-item="${esc(i.id)}" aria-label="${esc(i.name)}"><span class="pic">${i.kind==="sound"?wave(i):`<img src="${esc(library.has(i.id)?picture(firstUse(i.id)):i.src)}" alt="" draggable="false">`}</span><span class="name">${esc(i.name)}</span>${all?'<span class="where idle">全片</span>':w.length?usageHTML(w):""}</div>`};
 const chipOf=id=>chipsById.get(id),sceneEl=id=>scenesById.get(id);
 let P={scene:new Map(),chip:new Map()},box={x:0,y:0,w:1,h:1},fresh=true;
 const rendered=new Map(),chipsById=new Map(),scenesById=new Map();
@@ -308,13 +348,27 @@ function syncLibrary(){
   }
   B.items=projectItems.concat([...used].map(id=>library.get(id)));
   if(!world.childElementCount)return;
-  for(const id of used)if(!chipOf(id)){
-    world.insertAdjacentHTML("beforeend",chipHTML(item.get(id)));chipsById.set(id,world.lastElementChild);
+  for(const id of used){
+    if(!chipOf(id)){
+      world.insertAdjacentHTML("beforeend",chipHTML(item.get(id)));chipsById.set(id,world.lastElementChild);
+    }else{
+      const img=$("img",chipOf(id)),src=picture(firstUse(id));if(img&&img.getAttribute("src")!==src)img.src=src;
+    }
   }
+  for(const s of S.scenes)for(const u of s.use)if(library.has(u.id))restorePicture(u);
 }
 function draw(){
+  const count=B.items.length,before=fresh?null:P;
   syncLibrary();
-  const before=fresh?null:P;
+  // 新的素材列会把分镜挤开。近看时锁住视口中心附近的那一幕，撤销时同样处理。
+  let anchor,dx=0,dy=0;
+  if(before&&count!==B.items.length&&cam.z>frameAll().z*1.04){
+    let best=Infinity;
+    for(const [id,p] of before.scene){
+      const d=Math.hypot(cam.x+(p.x+p.w/2)*cam.z-innerWidth/2,cam.y+(p.y+p.h/2)*cam.z-innerHeight/2);
+      if(d<best){anchor=id;best=d}
+    }
+  }
   if(!world.childElementCount){
     world.innerHTML=`<svg id="ways"></svg><h1 id="name">${esc(gap(B.title))}</h1><div id="rest" hidden><b></b></div>`+B.items.map(chipHTML).join("");
     for(const chip of $$(".chip",world))chipsById.set(chip.dataset.item,chip);
@@ -338,9 +392,17 @@ function draw(){
     }
     chip.dataset.used=key;
   }
-  closeMedia();field=null;select(null);place();ways();paint(false);
+  closeMedia();field=null;select(null);place();
+  if(anchor){
+    const a=before.scene.get(anchor),b=P.scene.get(anchor);
+    dx=b.x-a.x;dy=b.y-a.y;cam.x-=dx*cam.z;cam.y-=dy*cam.z;
+  }
+  ways();paint(false);
   // 换了位置的东西走过去，不是跳过去
-  if(before&&!calm.matches)for(const [kind,el] of [["scene",sceneEl],["chip",chipOf]])for(const [id,p] of P[kind]){const o=before[kind].get(id);if(o&&Math.hypot(o.x-p.x,o.y-p.y)>2)el(id)?.animate([{transform:`translate(${o.x}px,${o.y}px)`},{transform:`translate(${p.x}px,${p.y}px)`}],{duration:320,easing:"cubic-bezier(.2,.8,.2,1)"})}
+  if(before&&!calm.matches)for(const [kind,el] of [["scene",sceneEl],["chip",chipOf]])for(const [id,p] of P[kind]){
+    const o=before[kind].get(id);if(!o||Math.hypot(o.x+dx-p.x,o.y+dy-p.y)<2)continue;
+    el(id)?.animate([{transform:`translate(${o.x+dx}px,${o.y+dy}px)`},{transform:`translate(${p.x}px,${p.y}px)`}],{duration:320,easing:"cubic-bezier(.22,1,.36,1)"});
+  }
   fresh=false;look();
 }
 const set=(el,p)=>{el.style.transform=`translate(${p.x}px,${p.y}px)`};
@@ -459,13 +521,13 @@ function showSelection(){
   if(!field)return;
   const {x,y,z}=cam,p=selected,l=x+p.x*z,t=y+p.y*z,b=t+p.h*z,r=l+p.w*z;
   // 贴着选区走，给顶上的复制按钮留空。退远只淡出操作，不动纸上的字。
-  const cx=clamp((l+r)/2,90,innerWidth-90),above=t>54&&(t>116||cx>250&&cx<innerWidth-250);
+  const cx=clamp((l+r)/2,90,innerWidth-90),above=t>116;
   const top=above?t-8:b+54;
   tool.hidden=r<0||l>innerWidth||b<0||t>innerHeight;
   if(tool.hidden)return;
   const distant=!editing&&(z<.5||top>innerHeight-2);
   if(tool.inert!==distant){tool.classList.toggle("distant",distant);tool.inert=distant}
-  tool.style.transform=top>innerHeight-2?`translate(${innerWidth/2}px,60px)`:`translate(${cx}px,${top}px)`;
+  tool.style.transform=top>innerHeight-2?`translate(${innerWidth/2}px,116px)`:`translate(${cx}px,${top}px)`;
 }
 function select(el){
   selected?.el.classList.remove("chosen");
@@ -497,7 +559,8 @@ function paint(refreshLinks=true){
     for(const p of $$("[data-item]",el))chipOf(p.dataset.item)?.classList.add("related");
   }
   select(field?target(field):el);
-  $("#send span").textContent=!pick?"复制给 AI":pick.ids?.length>1?`复制 ${pick.ids.length} 项`:pick.item?`复制“${nameOf(pick.item)}”`:`复制第 ${at(pick.scene)+1} 幕`;
+  $("#send").ariaLabel=$("#send").title=$("#send span").textContent=!pick?"复制给 AI":pick.ids?.length>1?`复制 ${pick.ids.length} 项`:pick.item?`复制“${nameOf(pick.item)}”`:`复制第 ${at(pick.scene)+1} 幕`;
+  if(libraryUI)libraryChanged();
   if(refreshLinks)links();
 }
 function choose(next,word=null){
@@ -614,27 +677,41 @@ $("#pct").onclick=()=>scaleStep(1/cam.z);
 // 可选的 Pro 入口。外部卡片长按/拖动沿用画布素材的命中、补缺与落点逻辑。
 const host=$("#library"),switcher=$("#switcher"),[boardTab,libraryTab]=$$("button",switcher);
 function showLibrary(open){
+  if(open===!host.hidden)return;
   if(open){rest();leaveField();choose(null);hint(null)}
-  host.hidden=!open;view.inert=open;
-  for(const el of [$("#zoom"),$("#who"),$("#send")])el.inert=open;
+  host.hidden=host.inert=!open;view.inert=$("#zoom").inert=open;
   boardTab.setAttribute("aria-pressed",String(!open));libraryTab.setAttribute("aria-pressed",String(open));
+  if(open)dispatchEvent(new Event("oil:library"));
 }
 boardTab.onclick=()=>showLibrary(false);libraryTab.onclick=()=>showLibrary(true);
+function libraryChanged(){
+  const changed=!pick&&!!libraryUI?.changes?.();
+  $("#send").classList.toggle("pending",changed);
+  $("#send").title=changed&&!pick?"复制整份分镜和素材库的改动":$("#send").ariaLabel;
+}
 window.OilBoard=Object.freeze({
+  scenes:()=>S.scenes.map(s=>({id:s.id,title:s.title,has:s.use.map(u=>u.id)})),
+  libraryChanged,
   mountLibrary(render){
     if(!library.size||typeof render!=="function")return false;
-    host.replaceChildren();render(host,[...library.values()]);switcher.hidden=false;return true;
+    host.replaceChildren();libraryUI=render(host,[...library.values()]);switcher.hidden=false;
+    libraryChanged();syncLibrary();return true;
   },
   beginDrag(e,id){
     if(host.hidden||act||e.button!==0||!library.has(id))return false;
-    e.preventDefault();
-    const el=e.currentTarget instanceof Element?e.currentTarget:e.target;
-    act={external:true,id,el,kind:"item",from:null,x:e.clientX,y:e.clientY,trail:[],go:false};
+    const el=e.target.closest("[data-id]")??(e.currentTarget===host?e.target:e.currentTarget);
+    if(!el||!host.contains(el))return false;
+    if(e.pointerType!=="touch")e.preventDefault();
+    act={external:true,id,el,kind:"item",from:null,x:e.clientX,y:e.clientY,cam:{...cam},trail:[],go:false};
     return true;
   },
   addToScene(id,sid){
     if(!library.has(id)||!sceneOf(sid)||act)return false;
-    showLibrary(false);return placeItem(id,sid);
+    return placeItem(id,sid,{external:true});
+  },
+  removeFromScene(id,sid){
+    if(!library.has(id)||!sceneOf(sid)?.use.some(u=>u.id===id)||act)return false;
+    change(()=>leave(id,sid),`从第 ${at(sid)+1} 幕拿掉了${nameOf(id)}`);return true;
   }
 });
 const touch=new Map();let act=null;
@@ -736,15 +813,15 @@ function finishMove(a,stop){
   if(a.grip||a.over===a.from)return applyGeometry(a,...a.delta);
   const ids=idsOf(),dst=sceneOf(a.over),source=a.alt?null:a.from;
   if(ids.some(id=>dst.use.some(u=>u.id===id))){select(a.nodes[0]);return toast("目标画面已有相同素材")}
-  if(a.slot&&ids.length===1){choose(null);return fill(ids[0],a.over,+a.slot.dataset.need,source)}
+  if(a.slot&&ids.length===1){choose(null);return fill(placement(ids[0],a.from),a.over,+a.slot.dataset.need,source)}
   const f=frameRect(a.over),g=a.group;
   const x=clamp((a.p[0]-f.x)/f.w-g.w/(2*CW),0,Math.max(0,1-g.w/CW));
   const y=clamp((a.p[1]-f.y)/f.h-g.h/(2*CH),0,Math.max(0,1-g.h/CH));
   choose(null);
   change(()=>{
     for(const id of ids){
-      const q=a.spots.get(id);if(source)leave(id,source);
-      dst.use.push({id,x:x+(q.x-g.x)/CW,y:y+(q.y-g.y)/CH,w:q.w/CW});
+      const q=a.spots.get(id),u=placement(id,a.from);if(source)leave(id,source);
+      dst.use.push({...u,x:x+(q.x-g.x)/CW,y:y+(q.y-g.y)/CH,w:q.w/CW});
     }
   },`${source?"移":"复制"}到了第 ${at(a.over)+1} 幕`);
 }
@@ -784,7 +861,7 @@ view.addEventListener("pointerdown",e=>{
   // 手指拖默认是走画布，素材和分镜要先按住一会儿
   const placed=it&&sc&&!it.classList.contains("sound"),frame=e.target.closest(".frame");
   act={middle:e.button===1,shift:e.shiftKey,alt:e.altKey,kind:e.button===1||finger?"pan":placed?"move":it?"item":frame?"box":sc&&e.target.closest(".head")?"scene":"pan",tap:it?"item":sc?"scene":"pan",word,x:e.clientX,y:e.clientY,go:false,el:it??sc,id:it?.dataset.item,from:it?sc?.dataset.scene??null:null,scene:sc?.dataset.scene,cam:{...cam},trail:[[performance.now(),e.clientX,e.clientY]]};
-  if(finger&&(it||sc&&e.target.closest(".head,.frame"))){const mine=act;mine.wait=setTimeout(()=>{if(act===mine&&!mine.go){mine.kind=placed?"move":it?"item":frame?"box":"scene";mine.ready=true;navigator.vibrate?.(12);mine.el.animate?.([{opacity:1},{opacity:.55},{opacity:1}],{duration:220})}},360)}
+  if(finger&&(it||sc&&e.target.closest(".head,.frame"))){const mine=act;mine.wait=setTimeout(()=>{if(act===mine&&!mine.go){mine.kind=placed?"move":it?"item":frame?"box":"scene";mine.ready=true;navigator.vibrate?.(12);if(!calm.matches)mine.el.animate?.([{opacity:1},{opacity:.55},{opacity:1}],{duration:220})}},360)}
 });
 addEventListener("pointermove",e=>{
   if(touch.has(e.pointerId))touch.set(e.pointerId,[e.clientX,e.clientY]);if(!act)return;
@@ -813,7 +890,16 @@ addEventListener("pointermove",e=>{
   act.trail.push([performance.now(),e.clientX,e.clientY]);if(act.trail.length>12)act.trail.shift();
   if(act.kind==="pan"){cam.x=act.cam.x+dx;cam.y=act.cam.y+dy;look()}else{drift();edge()}
 });
-function lift(){const i=item.get(act.id),pic=act.from?act.el:$(".pic img",act.el)??act.el,r=pic.getBoundingClientRect(),c=document.createElement("div");c.id="carry";act.size=[r.width,r.height];act.grab=[act.x-r.x,act.y-r.y];if(i.kind==="sound")c.innerHTML=`<span class="sound">♪ ${esc(i.name)}</span>`;else{c.style.width=r.width+"px";c.style.height=r.height+"px";c.innerHTML=`<img src="${esc(i.src)}">`}document.body.append(c);act.ghost=c;act.el.classList.add("ghosted")}
+function lift(){
+  const i=item.get(act.id),pic=act.from?act.el:$("img",act.el)??act.el,r=pic.getBoundingClientRect(),c=document.createElement("div");
+  const src=act.external?i.src:picture(placement(act.id,act.from)),k=act.external?Math.min(1,180/Math.max(1,r.width,r.height)):1;
+  const w=(r.width||120)*k,h=(r.height||100)*k;
+  act.grab=act.external?[w/2,h/2]:[act.x-r.x,act.y-r.y];c.id="carry";
+  if(i.kind==="sound")c.innerHTML=`<span class="sound">♪ ${esc(i.name)}</span>`;
+  else{c.style.width=w+"px";c.style.height=h+"px";c.innerHTML=`<img src="${esc(src)}">`}
+  document.body.append(c);act.ghost=c;act.el.classList.add("ghosted");
+  if(!calm.matches)c.firstElementChild.animate([{scale:".92"},{scale:"1"}],{duration:180,easing:"cubic-bezier(.22,1,.36,1)"});
+}
 function drift(){
   const [x,y]=act.p;$$(".drop,.land").forEach(d=>d.classList.remove("drop","land"));const under=document.elementsFromPoint(x,y);
   if(act.kind==="item"){act.ghost.style.transform=`translate(${x-act.grab[0]}px,${y-act.grab[1]}px) scale(1.06) rotate(-1.5deg)`;const need=under.map(n=>n.closest?.(".need")).find(Boolean),s=under.map(n=>n.closest?.(".scene")).find(Boolean);act.over=s?.dataset.scene??null;act.slot=need&&item.get(act.id).kind!=="sound"?need:null;(act.slot??s)?.classList.add("drop")}
@@ -822,8 +908,9 @@ function drift(){
 let nudge=0;function edge(){cancelAnimationFrame(nudge);const go=()=>{if(!act?.go||!act.p||act.kind==="pan"||act.kind==="pinch")return;const m=70,[x,y]=act.p,f=(v,L)=>v<m?(m-v)/m:v>L-m?(L-m-v)/m:0,vx=f(x,innerWidth),vy=f(y,innerHeight);if(!vx&&!vy)return;cam.x+=clamp(vx,-1,1)*15;cam.y+=clamp(vy,-1,1)*15;look();drift();nudge=requestAnimationFrame(go)};nudge=requestAnimationFrame(go)}
 const inWorld=(x,y)=>[(x-cam.x)/cam.z,(y-cam.y)/cam.z];
 function end(stop){
-  const a=act;act=null;view.classList.remove("pan","boxing","transforming");cancelAnimationFrame(nudge);if(!a)return;clearTimeout(a.wait);a.ghost?.remove();$$(".drop,.land,.ghosted,.held").forEach(d=>d.classList.remove("drop","land","ghosted","held"));
-  if(a.external&&(!a.go||stop||!a.over)){showLibrary(true);return}
+  const a=act,origin=!stop&&a?.over&&!calm.matches?a.ghost?.getBoundingClientRect():null;
+  act=null;view.classList.remove("pan","boxing","transforming");cancelAnimationFrame(nudge);if(!a)return;clearTimeout(a.wait);a.ghost?.remove();$$(".drop,.land,.ghosted,.held").forEach(d=>d.classList.remove("drop","land","ghosted","held"));
+  if(a.external&&(!a.go||stop||!a.over)){if(a.go){cam=a.cam;look()}showLibrary(true);return}
   if(a.kind==="move"&&a.go)return finishMove(a,stop);
   if(a.kind==="box"&&a.go){
     marquee.setAttribute("d","");if(stop)return choose(a.before);
@@ -852,26 +939,39 @@ function end(stop){
   if(a.kind==="scene"){
     if(a.over){const n=at(a.scene),m=at(a.over);return change(()=>{S.scenes.splice(m,0,S.scenes.splice(n,1)[0]);if(S.at)delete S.at[a.scene]},`挪到了第 ${m+1} 幕`)}
     return change(()=>{(S.at??={})[a.scene]=a.to.map(Math.round)})}
-  if(a.slot)return placeItem(a.id,a.over,{slot:a.slot,from:a.from});
   if(!a.over){if(a.from)return;const p=P.chip.get(a.id),[x,y]=inWorld(a.p[0]-(a.x-a.cam.x-p.x*a.cam.z),a.p[1]-(a.y-a.cam.y-p.y*a.cam.z));return change(()=>{(S.at??={})[a.id]=[Math.round(x),Math.round(y)]})}
-  return placeItem(a.id,a.over,{from:a.from,point:a.p});
+  if(!placeItem(a.id,a.over,{slot:a.slot,from:a.from,point:a.p,external:a.external})||!origin)return;
+  const img=$(`.put[data-item="${CSS.escape(a.id)}"] img`,sceneEl(a.over));if(!img)return;
+  const r=img.getBoundingClientRect(),x=(origin.x-r.x+(origin.width-r.width)/2)/cam.z,y=(origin.y-r.y+(origin.height-r.height)/2)/cam.z;
+  const scale=clamp(Math.min(origin.width/r.width,origin.height/r.height),.3,3);
+  img.animate([{transform:`translate(${x}px,${y}px) scale(${scale})`},{transform:"none"}],{duration:260,easing:"cubic-bezier(.22,1,.36,1)"});
 }
-function placeItem(id,to,{slot,from,point}={}){
-  const i=item.get(id),s=sceneOf(to);
-  if(slot){fill(id,to,+slot.dataset.need,from);return true}
+function placeItem(id,to,{slot,from,point,external}={}){
+  const i=item.get(id),s=sceneOf(to),u=placement(id,from,external);
+  if(slot){fill(u,to,+slot.dataset.need,from);return true}
   if(from===to)return false;
-  if(s.use.some(u=>u.id===id)){toast(`第 ${at(to)+1} 幕已经有${i.name}了`);return false}
+  const current=s.use.find(v=>v.id===id);
+  const missing=external&&!current?s.need.findIndex(n=>n.trim()===i.name):-1;
+  if(missing>=0){fill(u,to,missing,from);return true}
+  if(external&&current&&current.look!==u.look){
+    change(()=>{current.look=u.look},`换好了第 ${at(to)+1} 幕的${i.name}`);return true;
+  }
+  if(current){toast(`第 ${at(to)+1} 幕已经有${i.name}了`);return false}
   let pos={};
   if(point&&i.kind!=="sound"&&s.use.some(u=>u.x!=null)){
     const f=frameRect(to),w=Math.min(.3,CH*i.w/(CW*i.h)),h=w*CW*i.h/(CH*i.w);
     pos={x:+clamp((point[0]-f.x)/f.w-w/2,0,1-w).toFixed(3),y:+clamp((point[1]-f.y)/f.h-h/2,0,1-h).toFixed(3),w};
   }
   choose(null);
-  change(()=>{if(from)leave(id,from);s.use.push({id,...pos})},from?`${i.name}换到了第 ${at(to)+1} 幕`:`${i.name}放进了第 ${at(to)+1} 幕`);
+  change(()=>{if(from)leave(id,from);s.use.push({...u,...pos})},from?`${i.name}换到了第 ${at(to)+1} 幕`:`${i.name}放进了第 ${at(to)+1} 幕`);
   return true;
 }
-const leave=(id,from)=>{const f=sceneOf(from);f.use=f.use.filter(u=>u.id!==id)};
-function fill(id,to,k,from){const s=sceneOf(to),what=s.need[k];change(()=>{if(from&&from!==to)leave(id,from);s.need.splice(k,1);(s.filled??=[]).push([what,id]);if(!s.use.some(u=>u.id===id))s.use.push({id})},`用${nameOf(id)}补上了“${what}”`)}
+function leave(id,from){
+  const f=sceneOf(from);f.use=f.use.filter(u=>u.id!==id);
+  // 放进缺口再拿走，缺口也跟着恢复。
+  if(f.filled)f.filled=f.filled.filter(([what,used])=>{if(used!==id)return true;f.need.push(what);return false});
+}
+function fill(u,to,k,from){const {id}=u,s=sceneOf(to),what=s.need[k];change(()=>{if(from&&from!==to)leave(id,from);s.need.splice(k,1);(s.filled??=[]).push([what,id]);if(!s.use.some(v=>v.id===id))s.use.push(u)},`用${nameOf(id)}补上了“${what}”`)}
 addEventListener("blur",()=>{touch.clear();end(true)});
 for(const n of ["pointerup","pointercancel"])addEventListener(n,e=>{touch.delete(e.pointerId);if(act?.kind==="pinch"&&touch.size)return;end(n==="pointercancel")});
 view.addEventListener("wheel",e=>{e.preventDefault();if(act)return;rest();near=-1;if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*(e.deltaMode?.05:.01)),e.clientX,e.clientY);else{const k=e.deltaMode?20:1;cam.x-=(e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX)*k;cam.y-=(e.shiftKey&&!e.deltaX?0:e.deltaY)*k;look()}},{passive:false});
@@ -960,13 +1060,14 @@ world.addEventListener("keydown",e=>{
 function inFrame(s,u,spots=arrange(s)){const r=spots.get(u.id),x=r.x/CW,y=r.y/CH,w=r.w/CW,h=r.h/CH,p=v=>Math.round(v*100)+"%",side=(v,l)=>l[clamp(v*3|0,0,2)],a=side(x+w/2,["左","中","右"]),b=side(y+h/2,["上","间","下"]);return {say:`${a+b==="中间"?"正中":b==="间"?a+"边":a==="中"?b+"方":a+b}，左边 ${p(x)}、上边 ${p(y)}，宽 ${p(w)}、高 ${p(h)}`,auto:u.x==null||!!u.auto}}
 const span=t=>t<10?t.toFixed(1)+" 秒":t<60?Math.round(t)+" 秒":`${t/60|0} 分 ${Math.round(t%60)} 秒`,tag=n=>`第 ${n+1} 幕《${S.scenes[n].title}》`,GUESS="页面随手排的，不是定稿";
 const folder=()=>location.protocol==="file:"?decodeURIComponent(location.pathname).replace(/\/[^/]*$/,"").replace(/^\/([A-Za-z]:)/,"$1"):"";
-const file=i=>i.file?`${i.name}：${i.file}`:`${i.name}：还没有文件，画出来或去找`;
+const credit=(i,u)=>library.has(i.id)?`（素材库编号 ${i.id.replace(/^lib[:-]/,"")}${u?.look?"，look="+u.look:""}）`:"";
+const file=(i,u)=>i.file?`${i.name}${credit(i,u)}：${i.file}`:`${i.name}${credit(i,u)}：还没有文件，画出来或去找`;
 function sceneText(s,n){
   const b=was(s.id),m=base.scenes.indexOf(b),order=S.scenes.map(x=>x.id),line=(k,label)=>{const v=(s[k]||"没有").replace(/\n/g," ／ "),o=(b[k]||"没有").replace(/\n/g," ／ ");return `${label}：${v}`+(v===o?"":`【改过，原来是：${o}】`)},L=[`第 ${n+1} 幕《${s.title}》`+(s.title===b.title?"":`【改过，原来是：${b.title}】`)+(m===n||order.filter(i=>i!==s.id).join()===base.scenes.map(x=>x.id).filter(i=>i!==s.id).join()&&m===n?"":m!==n?`【原来是第 ${m+1} 幕】`:"")];
   for(const [k,label] of WORDS)L.push(line(k,label));
   const got=new Map((s.filled??[]).map(([w,id])=>[id,w])),mark=u=>{const o=b.use.find(x=>x.id===u.id);const put=u.x!=null&&!u.auto&&(!o||o.x!==u.x||o.y!==u.y||o.w!==u.w)?"我摆的位置":"",how=got.has(u.id)?"补上原来缺的："+got.get(u.id):o?"":"新加的",say=[how,put].filter(Boolean).join("，");return say?`【${say}】`:""};
   const spots=arrange(s);
-  L.push(s.use.length?"素材：":"素材：没有");for(const u of s.use){const i=item.get(u.id),q=i.kind==="sound"?null:inFrame(s,u,spots);L.push(`- ${file(i)}${q&&!q.auto?`，摆在${q.say}`:""}${mark(u)}`)}
+  L.push(s.use.length?"素材：":"素材：没有");for(const u of s.use){const i=item.get(u.id),q=i.kind==="sound"?null:inFrame(s,u,spots);L.push(`- ${file(i,u)}${q&&!q.auto?`，摆在${q.say}`:""}${mark(u)}`)}
   for(const u of b.use)if(!s.use.some(x=>x.id===u.id))L.push(`- 【拿掉了】${file(item.get(u.id))}`);
   if(s.need.length)L.push("还缺："+s.need.join("、"));if(s.note||b.note)L.push(line("note","我的意见"));if(s.at)L.push(`成片画布上的位置：[${s.at.join(", ")}]`);
   return L.join("\n")}
@@ -975,16 +1076,16 @@ function letter(){
   if(pick?.ids?.length>1){
     const s=sceneOf(pick.from);
     return [`视频《${B.title}》${tag(at(s.id))}，选中 ${pick.ids.length} 样素材。${shape}。`,where_,...pick.ids.map(id=>{
-      const q=inFrame(s,s.use.find(u=>u.id===id));
-      return `- ${file(item.get(id))}，${q.say}（${q.auto?GUESS:"已经摆定"}）`;
+      const u=s.use.find(u=>u.id===id),q=inFrame(s,u);
+      return `- ${file(item.get(id),u)}，${q.say}（${q.auto?GUESS:"已经摆定"}）`;
     })].join("\n");
   }
-  if(pick?.item){const i=item.get(pick.item),w=where(i.id),s=pick.from&&sceneOf(pick.from),T=[`视频《${B.title}》脚本里的一样素材，我说的就是它。`,where_,"","名字："+i.name,i.file?"文件："+i.file:"还没有文件，画出来或去找"];
+  if(pick?.item){const i=item.get(pick.item),w=where(i.id),s=pick.from&&sceneOf(pick.from),T=[`视频《${B.title}》脚本里的一样素材，我说的就是它。`,where_,"","名字："+i.name+credit(i,s?s.use.find(u=>u.id===i.id):firstUse(i.id)),i.file?"文件："+i.file:"还没有文件，画出来或去找"];
     if(i.w&&i.file)T.push(/\.svg$/i.test(i.file)?"尺寸：矢量图，可以随意放大":`尺寸：${i.w} × ${i.h} 像素`);if(i.sec)T.push("时长："+span(i.sec));T.push("用在："+(B.all.includes(i.id)?"全片":w.length?w.map(tag).join("、"):"还没用上"));
     if(s){T.push("我选中的是："+tag(at(s.id))+"里的这一份");if(i.kind!=="sound"){const q=inFrame(s,s.use.find(x=>x.id===i.id));T.push(`在画面里：${q.say}（${q.auto?GUESS:"已经摆定"}）`)}}return T.filter((x,k)=>x||k===2).join("\n")}
   if(pick){const n=at(pick.scene);return [`视频《${B.title}》脚本里的一幕，一共 ${S.scenes.length} 幕，我说的就是这一幕。${shape}。`,where_,A,"",sceneText(S.scenes[n],n)].filter((x,k)=>x||k===3).join("\n")}
-  const entries=S.scenes.map(sceneText),n=entries.reduce((total,line)=>total+(line.match(/【(?:改过，原来是：|原来是第 |我摆的位置|新加的|补上原来缺的：|拿掉了】)/g)??[]).length,0),un=B.items.filter(idle),all=B.all.map(id=>item.get(id)),need=S.scenes.flatMap((s,k)=>s.need.map(x=>gap(`第 ${k+1} 幕的${x}`)));
-  return [`这是视频《${B.title}》的脚本和分镜，我看过了，请用 Oil Video 照着接着做。`,`${shape}，一共 ${S.scenes.length} 幕，按顺序放。`,where_,n?`我改了 ${n} 处，都用【】或“我的意见”标在那一幕里，以现在写的为准。先把这些改进同一个文件夹里的 ${B.source}，已经做好的部分只动跟着变的那几幕。`:"我没有改动，照现在写的做。",all.length?"全片都在用："+all.map(file).join("、"):"",need.length?`还缺 ${need.length} 样：${need.join("、")}。先去找，找不到再问我。`:"","素材分这几组："+[...new Set(B.items.map(i=>i.group))].join("、")+"。没写摆在哪的，位置由你来定。"+A,"",entries.join("\n\n"),un.length?"\n没用上的素材，不用硬塞："+un.map(i=>`${i.name}（${i.file}）`).join("、"):""].filter((x,k)=>x||k===7).join("\n");
+  const changes=libraryUI?.changes?.()||"",entries=S.scenes.map(sceneText),n=entries.reduce((total,line)=>total+(line.match(/【(?:改过，原来是：|原来是第 |我摆的位置|新加的|补上原来缺的：|拿掉了】)/g)??[]).length,0),un=B.items.filter(idle),all=B.all.map(id=>item.get(id)),need=S.scenes.flatMap((s,k)=>s.need.map(x=>gap(`第 ${k+1} 幕的${x}`)));
+  return [`这是视频《${B.title}》的脚本和分镜，我看过了，请用 Oil Video 照着接着做。`,`${shape}，一共 ${S.scenes.length} 幕，按顺序放。`,where_,n?`我改了 ${n} 处，都用【】或“我的意见”标在那一幕里，以现在写的为准。先把这些改进同一个文件夹里的 ${B.source}，已经做好的部分只动跟着变的那几幕。`:changes?"分镜照现在写的做，素材库的改动见文末。":"我没有改动，照现在写的做。",all.length?"全片都在用："+all.map(file).join("、"):"",need.length?`还缺 ${need.length} 样：${need.join("、")}。先去找，找不到再问我。`:"","素材分这几组："+[...new Set(B.items.map(i=>i.group))].join("、")+"。没写摆在哪的，位置由你来定。"+A,"",entries.join("\n\n"),un.length?"\n没用上的素材，不用硬塞："+un.map(i=>`${i.name}（${i.file}）`).join("、"):"",changes?"\n"+changes:""].filter((x,k)=>x||k===7).join("\n");
 }
 async function clip(text){try{await navigator.clipboard.writeText(text);return true}catch{const a=document.createElement("textarea");a.value=text;a.style.cssText="position:fixed;opacity:0";document.body.append(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();return ok}}
 // 复制出去仍是一段给 AI 的话。只有粘贴回同一页、内容也吻合时，才复用刚选的素材。
@@ -993,7 +1094,7 @@ async function send(){
   const text=letter(),ids=idsOf(),from=pick?.from;
   const payload=ids.length?{text,objects:ids.map(id=>{
     const u=from&&sceneOf(from).use.find(u=>u.id===id);
-    return u?copy(u):{id};
+    return u?copy(u):placement(id);
   })}:null;
   const label=!pick?"整份":ids.length>1?ids.length+" 项":ids.length?nameOf(ids[0]):`第 ${at(pick.scene)+1} 幕`;
   const ok=await clip(text);if(ok)reusable=payload;
@@ -1013,6 +1114,7 @@ $("#send").onclick=()=>{document.activeElement?.blur?.();send()};
 
 addEventListener("keydown",e=>{
   if(!host.hidden){
+    if(e.key==="Escape"&&e.target.matches?.("input[type=search]")&&e.target.value)return;
     if(e.key==="Escape"){if(act)end(true);else showLibrary(false)}
     return;
   }
@@ -1044,5 +1146,6 @@ phone.addEventListener("change",()=>{leaveField();fresh=true;draw();cam=frameAll
 draw();cam=frameAll();look();
 
 </script>
+<script>/*LIBRARY_JS*/</script>
 </body>
 </html>

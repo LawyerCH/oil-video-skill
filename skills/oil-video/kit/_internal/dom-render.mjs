@@ -183,35 +183,41 @@ const MIME = {
 };
 
 async function buildPreviewHtml(entry, w, h, fps) {
-  const [css,logo]=await Promise.all(["engineering.css","brand.png"].map((name,i)=>
+  const [css,logo]=await Promise.all(["ui.css","brand.png"].map((name,i)=>
     readFile(new URL("../templates/"+name,import.meta.url),i?"base64":"utf8")));
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="oil-page">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Oil Video · 实时预览</title>
 <style>
   ${css}
-  .rails{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column}
-  header,.bar,.scrub{display:flex;align-items:center;gap:12px;padding:16px var(--gutter);flex-wrap:wrap}
-  header{padding-block:22px;gap:18px}
-  header strong{border-left:var(--rule);padding-left:18px;font-size:16px;font-weight:550}
-  .readout{font:13px/1.5 var(--mono);color:var(--muted);margin-left:auto}
+  .rails{padding-top:var(--oil-head);height:100vh;height:100dvh;display:flex;flex-direction:column}
+  header.oil-bar{background:white var(--oil-rule) bottom/100% 1px no-repeat}
+  header.oil-bar::before{width:5px;height:5px;bottom:-2px;left:calc(var(--oil-gutter) - 2px);background:var(--accent)}
+  header.oil-bar::after{left:auto;width:5px}
+  .readout{font:13px/1.5 var(--oil-mono);color:var(--oil-gray);margin-left:auto;text-align:right}
   .stage-wrap{min-height:90px;flex:1;display:grid;place-items:center;padding:16px;overflow:hidden;background:var(--stage)}
-  .frame-box{position:relative;overflow:hidden;background:white;outline:1px solid var(--line)}
+  .frame-box{position:relative;overflow:hidden;background:white;outline:1px solid var(--oil-line)}
   iframe{border:0;display:block;transform-origin:0 0}
-  .scrub{padding-bottom:0}
-  .bar{gap:8px}
-  #reloadBtn{margin-left:auto}
-  input[type=range]{width:100%;margin:0}
-  @media(max-width:740px){header,.bar,.scrub{gap:6px 10px;padding:12px}.readout{margin-left:0;font-size:11px}.bar button{padding:5px 8px;font-size:12px}.scrub{padding-bottom:0}}
+  .oil-scrub,.bar{margin-inline:var(--oil-gutter)}
+  .bar{flex-wrap:wrap;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  #playBtn{min-width:68px}#reloadBtn{margin-left:auto}
+  @media(max-width:740px){
+    .readout{font-size:11px;max-width:46%;overflow-wrap:anywhere}
+    .oil-page .bar{gap:4px}.oil-page .bar button{padding:0 6px;font-size:13px}
+    .oil-scrub,.bar{margin-inline:9px}#playBtn{min-width:50px}
+  }
+  @media(max-width:430px){
+    .oil-page .bar{display:grid;grid-template-columns:repeat(3,1fr) auto}
+    #reloadBtn{grid-area:1/4/2/5}
+  }
 </style>
 </head>
 <body class="rails">
-  <header class="junction">
-    <div class="brand"><img src="data:image/png;base64,${logo}" alt="">Oil Video</div>
-    <strong>实时预览</strong>
+  <header class="oil-bar">
+    <div class="brand oil-brand"><img src="data:image/png;base64,${logo}" alt="">Oil Video<span>实时预览</span></div>
     <span class="readout" id="readout">t=0.000s · f=0 · ${w}×${h}</span>
   </header>
   <div class="stage-wrap junction" id="wrap">
@@ -219,16 +225,16 @@ async function buildPreviewHtml(entry, w, h, fps) {
       <iframe id="fr" src="/${encodeURIComponent(entry)}" width="${w}" height="${h}"></iframe>
     </div>
   </div>
-  <div class="scrub">
+  <div class="oil-scrub">
     <input aria-label="时间线" id="slider" type="range" min="0" max="16" step="0.001" value="0" />
   </div>
-  <div class="bar">
+  <div class="bar oil-tools">
     <button id="playBtn" class="primary" title="空格键播放或暂停">播放</button>
     <button id="prevBtn" title="左方向键">← 1 帧</button>
     <button id="nextBtn" title="右方向键">1 帧 →</button>
     <button class="spd" data-s="0.25">0.25×</button>
     <button class="spd" data-s="0.5">0.5×</button>
-    <button class="spd on" data-s="1">1×</button>
+    <button class="spd on" aria-pressed="true" data-s="1">1×</button>
     <button id="reloadBtn">刷新 R</button>
   </div>
 <script>
@@ -246,8 +252,9 @@ async function buildPreviewHtml(entry, w, h, fps) {
   function seek(t){
     curT=Math.max(0, Math.min(dur, t));
     slider.value=curT.toFixed(4);
+    slider.parentElement.style.setProperty("--progress",100*curT/dur+"%");
     const f=Math.round(curT*FPS);
-    readout.textContent="t="+curT.toFixed(3)+"s · f="+f+" / "+Math.round(dur*FPS)+" · "+W+"×"+H;
+    readout.textContent=curT.toFixed(3)+" s · "+f+" / "+Math.round(dur*FPS)+" 帧 · "+W+"×"+H;
     const cw=fr.contentWindow;
     if(cw && typeof cw.renderAt==="function"){ cw.__OIL_T__=curT; cw.renderAt(curT,{globalFrame:f+${offset},frameIndex:f,totalFrames:Math.round(dur*FPS),fps:FPS,fpsNum:${fpsNum},fpsDen:${fpsDen},width:W,height:H,duration:dur}); }
   }
@@ -258,6 +265,8 @@ async function buildPreviewHtml(entry, w, h, fps) {
     dur=Number(cw.DURATION||16);
     slider.max=String(dur);
     seek(curT);
+    if(!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      box.animate([{opacity:.6,translate:"0 4px"},{opacity:1,translate:"0 0"}],{duration:220,easing:getComputedStyle(box).getPropertyValue("--oil-ease").trim()});
   });
   function tick(ts){
     if(playing){
@@ -273,7 +282,7 @@ async function buildPreviewHtml(entry, w, h, fps) {
   playBtn.onclick=()=>{ playing=!playing; playBtn.textContent=playing?"暂停":"播放"; playBtn.classList.toggle("on", playing); };
   function step(t){ playing=false; playBtn.textContent="播放"; playBtn.classList.remove("on"); seek(t); }
   slider.oninput=()=>step(Number(slider.value));
-  document.querySelectorAll(".spd").forEach(b=>b.onclick=()=>{ speed=Number(b.dataset.s); document.querySelectorAll(".spd").forEach(x=>x.classList.toggle("on",x===b)); });
+  document.querySelectorAll(".spd").forEach(b=>b.onclick=()=>{ speed=Number(b.dataset.s); document.querySelectorAll(".spd").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",String(x===b))}); });
   document.getElementById("prevBtn").onclick=()=>{ step(curT-1/FPS); };
   document.getElementById("nextBtn").onclick=()=>{ step(curT+1/FPS); };
   document.getElementById("reloadBtn").onclick=()=>fr.contentWindow.location.reload();
@@ -541,6 +550,8 @@ try {
 
   if(opts.inspect){
     const request=JSON.parse(opts.inspect);
+    // Only positions are read here. A page whose light is slow to draw may skip drawing it.
+    await primary.browser.evaluate("window.__OIL_TRACK__=1");
     const {inspect}=await import("./inspect.cjs");
     const info=await manifestKit.manifest(root,openBrowsers,{duration,fps:FPS});
     const result=await inspect({request,primary,info,W,H,FPS,root});

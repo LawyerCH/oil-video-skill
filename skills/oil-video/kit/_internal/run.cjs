@@ -3,6 +3,7 @@
 //    input has ended. It waits, node waits, and nothing moves again. Input goes in as a file instead.
 // 2. Nothing may wait forever. Past its limit a program is stopped, with whatever it started, and the
 //    error says which one it was.
+require("./patient.cjs");
 const cp=require("node:child_process"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),{promisify}=require("node:util");
 const MIN=60000,HOUR=60*MIN,LIMIT={ffprobe:5*MIN,ffmpeg:30*MIN,node:60*MIN,stat:MIN,which:MIN,ruby:MIN,sips:5*MIN};
 const nameOf=cmd=>cmd===process.execPath?"node":path.basename(String(cmd)).replace(/\.exe$/i,"");

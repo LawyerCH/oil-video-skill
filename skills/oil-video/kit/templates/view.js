@@ -11,6 +11,7 @@ function el(parent,tag,cls="",text) {
 function button(parent,text,action,cls=""){
   const b=el(parent,"button",cls,text);
   b.type="button";
+  if(parent.closest(".actions,.commands,dialog,aside"))b.classList.add("oil-btn");
   b.onclick=action;
   return b;
 }
@@ -18,11 +19,8 @@ const number=i=>String(i+1).padStart(2,"0");
 document.title=data.title;
 document.body.className=data.catalog?"catalog":"explorer";
 const title=el(heading,"div","title");
-el(title,"small","",data.catalog?"MOTION CATALOG":data.round);
-el(title,"h1","",data.title);
-const total=number(data.items.length-1);
-$("footer span").textContent=data.catalog?"OIL VIDEO   /   MOTION CATALOG":"OIL VIDEO   /   STYLE EXPLORER";
-$("footer small").textContent=total+" 个候选";
+if(!data.catalog)el(title,"small","",data.round);
+el(title,"h1","",data.title).title=data.title;
 function caption(card,c,i){
   const cap=el(card,"div","cap");
   const index=el(cap,"small","index");
@@ -73,8 +71,8 @@ async function copy(command){
 function details(card,c,i){
   const body=el(card,"section","details");
   const name=el(body,"div","name");
-  el(name,"h2","",c.name);
-  if(c.concept)el(body,"p","concept",c.concept);
+  el(name,"h2","",c.name).title=[c.name,c.concept].filter(Boolean).join(" · ");
+  if(c.concept)el(body,"p","concept",c.concept).title=c.concept;
   const more=el(body,"details","specs");
   el(more,"summary","","细节");
   const swatches=el(more,"div","palette");

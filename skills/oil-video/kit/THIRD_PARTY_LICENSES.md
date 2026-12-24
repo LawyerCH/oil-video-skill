@@ -22,6 +22,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## 精细抠图用到的模型（不在包里，第一次用到时下载）
+
+- BEN2 Base，Prama LLC，MIT。用的是 [onnx-community/BEN2-ONNX](https://huggingface.co/onnx-community/BEN2-ONNX) 转好的 ONNX 文件。
+- ONNX Runtime Web 1.31.1，Microsoft Corporation，MIT，https://github.com/microsoft/onnxruntime 。
+
 ## Audio
 
 内置音频按各自目录记录来源和许可。详见 [21 条音效](sound-library/LICENSES.md) 和 [6 首配乐](music-library/LICENSES.md)。

@@ -32,10 +32,24 @@ function clean(s){
 export const slash=(p,sep=path.sep)=>sep==='\\'?String(p).replaceAll('\\','/'):p;
 export const registered=(i,name,sep)=>slash(i.localPath,sep)===slash(name,sep);
 const outside=rel=>slash(rel).startsWith('../')||path.isAbsolute(rel);
-function run(){
- const {values:o,positionals:[cmd,dir,...extra]}=parseArgs({allowPositionals:true,options:{
-  ...Object.fromEntries('id kind file role layer license author title source license-url in out edits verify'.split(' ').map(k=>[k,{type:'string'}])),
-  help:{type:'boolean',short:'h'},strict:{type:'boolean'},unused:{type:'boolean'},force:{type:'boolean'},stdout:{type:'boolean'}
+// An explicit project-local VO can fill a missing private entry:
+// do not change existing rights, revive unused files, or import outside audio.
+export function registerVoice(root,vo){
+ const file=local(root,"assets.manifest.json","output");
+ if(!fs.existsSync(file))return;
+ const rel=path.relative(root,vo);
+ if(path.isAbsolute(rel)||rel.split(path.sep)[0]==="..")return;
+ const data=JSON.parse(fs.readFileSync(file,"utf8"));
+ if(data.schemaVersion!==1||!Array.isArray(data.items))throw Error("Invalid manifest");
+ if(!/\.(wav|aif|aiff|ogg|flac|m4a|mp3|opus|aac)$/i.test(rel)||data.items.some(i=>registered(i,rel)))return;
+ const digest=hash(local(root,rel)),id="vo-"+digest.slice(0,16);
+ if(data.items.some(i=>i.id===id||i.sha256===digest&&(i.usedInFinal===false||i.verifyStatus==="unverified")))return;
+ run(["add",root,"--file="+rel,"--id",id,"--kind","audio","--role","vo","--license","本地原声，授权未核验","--verify","private"]);
+}
+function run(args=process.argv.slice(2)){
+ const {values:o,positionals:[cmd,dir,...extra]}=parseArgs({args,allowPositionals:true,options:{
+  ...Object.fromEntries('id kind file role layer license author title source license-url in out edits verify origin cut-of styled-of name query'.split(' ').map(k=>[k,{type:'string'}])),
+  help:{type:'boolean',short:'h'},strict:{type:'boolean'},unused:{type:'boolean'},person:{type:'boolean'},force:{type:'boolean'},stdout:{type:'boolean'}
  }});
  if(o.help)return {usage};
  if(!dir||extra.length)throw Error(usage);
@@ -65,7 +79,7 @@ function run(){
    }
   }else p=local(root,o.file);
   const item={id,kind,role,layer:o.layer,localPath:slash(path.relative(root,p)),sha256:hash(p),sourceUrl:url(o.source),author,title,license,
-   licenseUrl:url(o['license-url']),acquiredAt:new Date().toISOString(),inSec,outSec,edits,usedInFinal:!o.unused,verifyStatus};
+   licenseUrl:url(o['license-url']),acquiredAt:new Date().toISOString(),inSec,outSec,edits,usedInFinal:!o.unused,verifyStatus,origin:o.origin,cutOf:o['cut-of'],styledOf:o['styled-of'],name:o.name,query:o.query,person:o.person};
   items.push(item);
   const tmp=file+'.'+process.pid;
   fs.writeFileSync(tmp,JSON.stringify(data,null,2)+'\n',{flag:'wx'});fs.renameSync(tmp,file);

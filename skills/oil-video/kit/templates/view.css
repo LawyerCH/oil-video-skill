@@ -1,147 +1,154 @@
-body{width:min(94%,1480px);margin:auto;overflow-wrap:anywhere;border-inline:var(--rule);min-height:100vh}
-.catalog{max-width:1280px}
-header{position:sticky;top:0;background:var(--paper);z-index:3;padding:22px var(--gutter) 20px}
-.bar,.name,.actions,.solo,.tags,.badges,.palette,.cap,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#heading{gap:10px}
-.title{border-left:1px dashed var(--line);padding-left:20px;margin:0 auto 0 10px;min-width:0;flex:1 1 150px}
-h1{font-size:19px;line-height:1.4;font-weight:600}
-small,.badges span,.solo button,footer{font:12px/1.5 var(--mono);color:var(--muted)}
-.title small{display:block;font-size:11px;letter-spacing:.11em;text-transform:uppercase}
-.catalog #heading{flex-wrap:nowrap}
-.catalog header{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
-.catalog #controls{gap:4px}
-.catalog #controls button:not(.motion){border-color:transparent}
-.catalog #controls button:not(.motion)[aria-pressed=true]{background:var(--wash);color:var(--blue);border-color:var(--accent)}
-.catalog #controls button:hover{color:var(--blue)}
-.index strong{font-variant-numeric:tabular-nums}
-.card:hover{background:var(--stage)}
-.card.audible{background:var(--wash)}
-.motion{margin-left:15px}
-.motion::before{content:"Ⅱ";margin-right:7px;font:bold 12px var(--mono)}
-.paused .motion::before{content:"▶"}
-.explorer #controls{margin-top:20px;padding-top:18px;border-top:1px dashed var(--line)}
-.play{min-width:105px}
-input{flex:1;min-width:120px;margin:0 10px}
-.time{font-variant-numeric:tabular-nums}
-.solo{margin-left:10px;color:var(--muted);font-size:12px}
-.solo button{padding:7px 10px}
-.explorer #controls button[aria-pressed=true]{color:var(--blue);background:var(--wash);border-color:var(--accent)}
-.explorer #heading a,.shotlist{border-color:transparent;color:var(--muted)}
-.explorer #heading a:hover,.shotlist:hover{color:var(--blue)}
-.specs{color:var(--muted);font-size:12px}
-.specs summary{cursor:pointer;width:fit-content}
-.specs[open] .palette{margin:10px 0}
+body{overflow-wrap:anywhere;--gap:clamp(16px,1.6vw,28px);--rule:1px dashed var(--oil-line);min-height:100vh}
+header.oil-bar{position:sticky;height:auto;min-height:var(--oil-head);padding-block:12px;flex-wrap:wrap;gap:12px 20px}
+.bar,.name,.actions,.solo,.tags,.badges,.palette,.cap,footer,.title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#heading{gap:14px;min-width:0;flex:1;flex-wrap:nowrap}
+.brand{flex:none}
+.title{min-width:0;gap:14px;margin-right:auto;flex-wrap:nowrap}
+.title::before{content:"/";color:#a5a5ad}
+h1{font-size:15px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .title small{display:none}
-main{display:grid;grid-template-columns:repeat(var(--count,3),minmax(0,1fr));border:1px dashed var(--line);border-width:1px 0 0;margin-inline:-1px;border-left:var(--rule)}
-.card{
-  position:relative;display:flex;flex-direction:column;min-width:0;
-  border:1px dashed var(--line);border-width:0 1px 1px 0;padding:0 clamp(15px,1.45vw,26px) 18px
-}
-/* Registration marks share the grid intersections, including filtered rows. */
-.card::before,.card::after,.cap::before,.cap::after{
-  content:"";position:absolute;width:5px;height:5px;z-index:1;pointer-events:none;
-  background:var(--accent)
-}
-.card::before,.cap::before{left:-3px}
-.card::after,.cap::after{right:-3px}
-.card::before,.card::after{top:-3px}
-.cap::before,.cap::after{bottom:-3px}
-.cap{justify-content:space-between;min-height:42px;padding:8px 0}
+h2{font-size:18px;line-height:1.45;letter-spacing:-.015em;font-weight:600}
+small,.badges span,.solo button,footer{font:13px/1.5 var(--oil-mono);color:var(--oil-gray)}
+a,.shotlist{color:var(--oil-gray);text-decoration:none;white-space:nowrap;font-size:14px}
+a:hover,.shotlist:hover,.shotlist[aria-expanded=true]{color:var(--oil-focus)}
+.oil-page main.rails{display:grid;grid-template-columns:repeat(var(--count,3),minmax(0,1fr));border-right:0}
+.card{position:relative;display:flex;flex-direction:column;min-width:0;border-right:var(--rule);border-bottom:var(--rule);padding:0 var(--gap) var(--gap)}
+.card::before,.card::after{content:"";position:absolute;width:5px;height:5px;bottom:-3px;background:var(--oil-accent);pointer-events:none;z-index:1}
+.card::before{left:-3px}.card::after{right:-3px}
+.cap{justify-content:space-between;min-height:52px;padding:10px 0}
 .index{white-space:pre;letter-spacing:.04em}
-.index strong{font-size:14px;color:var(--ink)}
-.tags{font-size:12px;color:var(--muted)}
-.tags span+span::before{content:"/";margin-right:8px;color:var(--line)}
-.tags b,.audible .index strong{color:var(--blue)}
-.audible{background:var(--wash)}
-.audible .index::after{content:"独听";margin-left:8px;color:var(--blue)}
-.stage{position:relative;overflow:hidden;background:var(--stage);outline:1px solid #10192512;outline-offset:-1px}
-.stage{max-height:58vh;width:100%;align-self:center}
+.index strong{font-size:14px;color:var(--oil-ink)}
+.tags{font-size:13px;color:var(--oil-gray)}
+.tags span+span::before{content:"/";margin-right:8px;color:var(--oil-line)}
+.tags b,.audible .index strong{color:var(--oil-focus)}
+.audible .index::after{content:"独听";margin-left:8px;color:var(--oil-focus)}
+.explorer{--dock:98px;--space:calc(100dvh - var(--oil-head) - var(--dock));padding-bottom:var(--dock)}
+.explorer #heading{height:36px;gap:14px}
+.explorer #controls{z-index:40;position:fixed;inset:auto var(--oil-gutter) 0;border-inline:var(--rule);border-top:var(--rule);background:white;padding:0 var(--gap) max(18px,env(safe-area-inset-bottom));gap:2px 12px}
+.explorer .oil-tools button{font-size:15px;height:42px;min-width:42px;padding-inline:13px}
+.explorer .oil-tools .play{min-width:127px}
+.oil-scrub{flex-basis:100%;order:-1;height:36px}
+.time{font-size:14px;white-space:nowrap;margin-inline:12px auto}
+.solo{gap:6px;font-size:14px;color:var(--oil-gray)}
+.solo button:first-child{margin-left:8px}
+.oil-page .solo button[aria-pressed=true]{background:var(--oil-ink);color:white}
+.explorer .oil-toast{bottom:calc(var(--dock) + 12px)}
+.explorer .card{justify-content:center}
+.explorer main.rails{min-height:var(--space)}
+.explorer .details{flex:none}
+.stage{position:relative;overflow:hidden;background:var(--stage);outline:1px solid #10192512;outline-offset:-1px;max-height:max(200px,calc(var(--space) - 156px));width:100%;transform-origin:0 0;align-self:center}
 .viewport{position:absolute;inset:0;width:100%;height:100%}
 .viewport>*{display:block;object-fit:contain;width:100%;height:100%;border:none}
 video{cursor:pointer}
 .badges{position:absolute;top:10px;left:10px;right:10px;pointer-events:none;gap:5px}
-.badges>span,.badges>button{background:#181a1fbd;color:white;border:none;padding:5px 9px;font-size:12px}
-.badges button{pointer-events:auto}
-.badges button:hover{background:#202227}
+.badges>span,.badges>button{background:#181a1fcd;color:white;padding:6px 10px;font-size:13px;border-radius:4px}
+.badges button{pointer-events:auto;transition:opacity var(--oil-fast),background var(--oil-fast)}
+.badges button:hover{background:var(--oil-ink)}
 .actual,.actual[hidden]+button{margin-left:auto}
 .stage:not(.zoom) .zoom-index{display:none}
 @media(hover:none){.stage:not(.zoom) .badges{top:auto;bottom:8px}}
-@media(hover:hover){
-  .stage:not(.zoom,:hover,:focus-within) .expand{opacity:0}
-}
+@media(hover:hover){.stage:not(.zoom,:hover,:focus-within) .expand{opacity:0}}
 .zooming{overflow:hidden}
-.zooming header{z-index:6;padding:12px}
-.zooming #heading,.zooming:has(#controls[hidden]) header{display:none}
-.zooming #controls{margin:0;padding:0;border:0}
-.explorer main:has(.card:only-child){max-width:850px;margin:auto}
-.stage.zoom{position:fixed;height:100%;inset:0;z-index:5;aspect-ratio:auto!important;max-height:none}
-.zoom .viewport{top:120px;height:calc(100% - 120px);overflow:auto;display:flex}
-.zoom .badges{top:76px}
+.zooming header{visibility:hidden}
+.explorer main.rails:has(.card:only-child){grid-template-columns:1fr}
+.stage.zoom{position:fixed;inset:0 0 var(--dock);height:calc(100dvh - var(--dock));z-index:37;aspect-ratio:auto!important;max-height:none;animation:oil-appear .24s var(--oil-ease)}
+.zoom .viewport{top:54px;height:calc(100% - 54px);overflow:auto;display:flex}
+.zoom .badges{top:10px}
 .native .viewport>*{flex:none;width:var(--w);height:var(--h);margin:auto}
-.details{display:flex;flex:1;flex-direction:column;padding-top:13px;gap:8px}
+.details{display:flex;flex:1;flex-direction:column;padding-top:14px;gap:7px}
 .name,.actions{justify-content:space-between}
-h2{font-size:19px;line-height:1.4;letter-spacing:-.02em;font-weight:600}
 .palette{gap:2px}
 .swatch{width:18px;height:13px;border:1px solid #0001}
-.concept{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.6;color:var(--muted);font-size:13px}
+.concept{color:var(--oil-gray);font-size:14px}
+.specs{color:var(--oil-gray);font-size:13px}
+summary{cursor:pointer;width:fit-content}
+summary:hover{color:var(--oil-focus)}
+details[open]>:not(summary){animation:oil-enter .22s var(--oil-ease)}
+.specs[open] .palette{margin:10px 0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:3px 16px;font-size:13px;padding:2px 0 5px}
 dl:empty{display:none}
-dt{color:var(--muted)}
+dd{margin:0}
 .actions{gap:6px}
-.card .actions .primary{background:var(--paper);color:var(--ink);border-color:var(--line)}
-.card .actions .primary:hover{background:var(--wash);color:var(--blue);border-color:var(--accent)}
-.card .actions button{padding:5px 13px;font-size:13px}
-.actions .choose+button{border-color:transparent;color:var(--muted);padding-inline:4px}
-footer{padding:19px var(--gutter) 25px;gap:18px;font-size:11px;letter-spacing:.07em;white-space:pre}
-footer i{flex:1;height:10px;background:repeating-linear-gradient(90deg,#93a6bd 0 1px,transparent 1px 50px),repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 10px) bottom/100% 5px no-repeat}
-output,aside{position:fixed;bottom:0;z-index:8}
-output{left:50%;transform:translateX(-50%);bottom:26px;color:white;background:var(--ink);padding:12px 20px;max-width:90vw;pointer-events:none}
-aside{left:0;width:100%;background:var(--paper);z-index:4;border-top:1px dashed var(--line);height:34vh;display:flex;flex-direction:column}
-aside .bar{justify-content:space-between;padding:10px 4vw;border-bottom:1px dashed var(--line)}
-.script{padding:15px 4vw 40px;overflow:auto;white-space:pre-wrap;font-size:15px;line-height:1.8}
+.card .actions button{height:34px;padding-inline:14px;font-size:14px}
+.actions .choose+button{border-color:transparent;color:var(--oil-gray);padding-inline:6px}
+footer{margin-inline:var(--oil-gutter);padding:18px 0 28px;gap:18px;font-size:11px}
+output{pointer-events:none}
+aside{position:fixed;bottom:var(--dock);left:0;width:100%;background:white;z-index:36;border-top:var(--rule);height:36vh;display:flex;flex-direction:column;animation:oil-enter .23s var(--oil-ease)}
+aside .bar{justify-content:space-between;padding:10px var(--oil-gutter);border-bottom:var(--rule)}
+.script{padding:15px var(--oil-gutter) 40px;overflow:auto;white-space:pre-wrap;line-height:1.8}
 .script h3{margin:8px 0}
-.script>div{font-family:var(--mono)}
 .reading main{padding-bottom:38vh}
-.reading .stage{max-height:40vh}
-dialog{background:var(--paper);border:1px dashed var(--line);width:min(440px,94vw);padding:24px}
-dialog::backdrop{background:#14171b80}
-textarea{width:100%;resize:vertical;min-height:120px;border:1px solid var(--line);padding:12px;margin:14px 0}
+.reading .stage:not(.zoom){max-height:32vh}
+dialog{background:white;border:1px solid var(--oil-line);width:min(440px,94vw);padding:24px;border-radius:5px;animation:oil-enter .22s var(--oil-ease)}
+dialog::backdrop{background:#14171b65}
+textarea{width:100%;resize:vertical;min-height:120px;border:1px solid var(--oil-line);padding:12px;margin:14px 0}
 .fallback{position:fixed;top:0;left:-200vw}
+/* Three landscape directions share a large main screen and two live alternatives. */
+@media(min-width:901px){
+  .explorer main.trio{grid-template-columns:minmax(0,1.84fr) minmax(304px,1fr);grid-template-rows:repeat(2,minmax(0,auto))}
+  .trio .card.audible{grid-column:1;grid-row:1/3}
+  .trio .audible h2{font-size:22px}
+  .trio .card:not(.audible){padding:0 clamp(14px,1.3vw,22px) 12px}
+  .trio .card:not(.audible) .cap{min-height:34px;padding:6px 0}
+  .trio .card:not(.audible) .stage:not(.zoom){max-height:max(140px,calc(var(--space)/2 - 98px))}
+  .trio .card:not(.audible) .details{padding-top:9px;gap:4px}
+  .trio .card:not(.audible) .concept{display:none}
+  .trio .card:not(.audible) h2{font-size:16px}
+  .trio .card:not(.audible) .choose{background:white;color:var(--oil-ink);border-color:var(--oil-line)}
+  .trio .card:not(.audible) .choose:hover{background:var(--oil-wash)}
+  .trio .card:not(.audible) .stage:not(.zoom):hover{outline-color:var(--oil-accent)}
+}
 @media(max-width:1120px){
-  main{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .explorer main:has(.card:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
-  .catalog #controls{flex:1 1 100%}
-  .motion{margin-left:auto}
+  .oil-page .packs main.rails,.explorer main:not(.trio):has(.card:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .explorer #controls{gap:2px 6px}
+  .explorer .oil-tools button{padding-inline:9px}
 }
-@media(max-width:940px){
-  .explorer main:has(.card:nth-child(3):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
-  .zoom .badges{top:124px}
-  .zoom .viewport{top:164px;height:calc(100% - 164px)}
+@media(max-width:950px){
+  .explorer .oil-tools button{min-width:34px;padding-inline:7px;font-size:14px}
+  .explorer .oil-tools .play{min-width:106px}
+  .time{font-size:12px;margin-left:6px}.solo{gap:2px;font-size:13px}
 }
-/* Reserve the same caption height when all three candidates share a narrow row. */
-@media(min-width:941px) and (max-width:1210px){
-  .explorer .cap{min-height:66px;gap:3px}
-  .explorer .tags{flex-basis:100%}
+@media(max-width:900px){
+  .explorer main.trio{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .trio .card.audible{grid-column:1/-1;grid-row:1}
+  .trio .card:not(.audible) .concept,.trio .card:not(.audible) .tags{display:none}
+  .trio .card:not(.audible) .cap{min-height:34px;padding:6px 0}
+  .trio .card:not(.audible) .details{padding-top:9px}
+  .explorer .card{justify-content:flex-start}
+  .trio .card:not(.audible) .stage:not(.zoom){max-height:26vh}
+  .trio .audible .stage:not(.zoom){max-height:41vh}
+}
+@media(max-width:790px){
+  .explorer #controls{justify-content:space-between;gap:2px 6px;padding:0 12px max(8px,env(safe-area-inset-bottom))}
+  .explorer .time{margin:0;order:2}.explorer .solo{order:3}
+  .explorer #controls::after{content:"";order:1;flex-basis:100%}
+  .explorer .oil-tools button{height:37px}
+  .explorer .oil-scrub{height:30px}
 }
 @media(max-width:690px){
-  main,.explorer main:has(.card:nth-child(3):last-child){grid-template-columns:1fr}
-  header{padding:16px 12px;gap:12px}
-  .title{margin:0;padding-left:12px;flex-basis:135px}
-  .title small{font-size:10px}
-  h1{font-size:16px}
-  #controls{gap:4px}
-  button,.solo button{padding:7px 9px}
-  .catalog #controls button:not(.motion){padding-inline:5px;font-size:12px}
-  .catalog .motion{position:absolute;right:12px;top:19px;font-size:12px;padding:5px 8px}
-  .catalog .title{flex:1 1 85px;padding-left:8px}
-  .catalog #heading{padding-right:90px;gap:7px}.catalog .brand{font-size:19px}.catalog .title small{font-size:9px}.catalog h1{font-size:14px}
-  .catalog .title small{letter-spacing:.04em}
-  .explorer #heading a{margin-left:auto}
-  .explorer #controls{margin-top:10px;padding-top:10px}
-  .solo{margin:0;gap:4px}
-  .time{font-size:10px}
-  input{margin:0;min-width:70px}
-  .zoom .badges{top:145px}
-  .zoom .viewport{top:180px;height:calc(100% - 180px)}
-  footer{font-size:10px;gap:8px;letter-spacing:0}
+  .oil-page main.rails:not(.trio){grid-template-columns:minmax(0,1fr)}
+  header.oil-bar{padding-block:10px;gap:7px}
+  #heading,.title,.explorer #heading{gap:8px}
+  .shotlist,a{font-size:12px}
+  footer{font-size:10px;gap:8px}
+  .trio .cap{min-height:38px;padding:8px 0}
+  .trio .card{padding-inline:12px;padding-bottom:12px}
+  .trio .card:not(.audible) .name{gap:6px}
+  .trio .card:not(.audible) h2{font-size:15px;width:100%}
+  .trio .card:not(.audible) .actions button{font-size:13px;padding-inline:8px}
+  .trio .card:not(.audible) .badges .expand{padding:4px;font-size:11px}
+  .trio .card:not(.audible) .actual[hidden]+button{margin-left:auto}
+  .trio .card:not(.audible) .stage:not(.zoom) .badges{right:4px;bottom:4px}
+  .trio .card:not(.audible) .stage:not(.zoom) .expand{color:transparent;background:none;font-size:0}
+  .trio .card:not(.audible) .stage:not(.zoom) .expand::after{content:"⛶";color:white;background:#181a1fcc;font-size:14px;padding:4px;border-radius:3px}
 }
+@media(max-width:510px){
+  .explorer .oil-tools button{min-width:32px;padding-inline:6px;font-size:13px}
+  .explorer .oil-tools .play{min-width:88px}
+  .explorer #controls{gap:2px 3px;padding-inline:9px}
+  .explorer .solo{font-size:0;gap:2px}
+  .explorer .solo::before{content:"独听";font-size:12px;margin-right:4px}
+  .solo button:first-child{margin:0}.explorer .time{font-size:11px}
+}
+@media(max-width:365px){.explorer{--oil-gutter:9px}.explorer #controls{padding-inline:5px}.explorer .time{font-size:10px}}
+@media(max-height:500px){header.oil-bar{position:relative}.explorer #controls{position:sticky;bottom:0}.explorer{padding-bottom:0}}

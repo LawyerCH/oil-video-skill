@@ -41,10 +41,11 @@ export function listenActions(){
   }});
 }
 
+export const captionSelector='[data-subtitle],[data-oil-subtitle],[data-layer="subtitle"],[data-role="subtitle"],[data-role="caption"],.subtitle,.subtitle-text,.subtitle-lane,.caption,.caption-text,#subtitle,#subtitles,#caption,#captions,#cap,#subs,.subtitles,.subs';
+
 // Runs inside the page. Measure actual text runs, not the full subtitle lane.
 // SVG paths or images are more precise than the zero-size OilKit tip anchor.
-export function installContacts(){
-  const captions='[data-subtitle],[data-oil-subtitle],[data-layer="subtitle"],[data-role="subtitle"],[data-role="caption"],.subtitle,.subtitle-text,.subtitle-lane,.caption,.caption-text,#subtitle,#caption,#cap';
+export function installContacts(captions){
   const cursors='[data-oil-cursor],[data-cursor-mode],[data-role="cursor"],#cursor,.cursor,.mouse-pointer,.cursor-sprite';
   const visible=el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true});
   const inside=r=>r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;
@@ -86,7 +87,7 @@ export async function actionScan({browser,duration},request,info,W,H,fps){
     const marks=await browser.evaluate('window.__oilMarks.concat([...document.querySelectorAll("[data-oil-action][data-start]")].map(el=>({kind:el.dataset.oilAction,at:Number(el.dataset.start)})))');
     return {duration,events:info?.events??[],marks};
   }
-  await browser.evaluate("("+installContacts.toString()+")()");
+  await browser.evaluate("("+installContacts.toString()+")("+JSON.stringify(captionSelector)+")");
   const first=Math.max(0,Math.round((request.start??0)*fps)),last=Math.min(Math.round(duration*fps),Math.round((request.end??duration)*fps));
   if(last<=first)throw Error("所选区间没有画面");
   const contacts=[];let labels=0,pointers=0,both=0;

@@ -191,7 +191,8 @@ function installGround(){
 }
 async function track({browser,duration},frames,fps,W,H){
   const total=Math.round(duration*fps),out={fps,duration,width:W,height:H,items:{},rows:[],texts:[],covers:[],early:[]};
-  await browser.evaluate("("+installTracker+")()");
+  const {captionSelector}=await import("./action-marks.mjs");
+  await browser.evaluate("("+installTracker+")("+JSON.stringify(captionSelector)+")");
   for(let i=0;i<frames.length;i+=40){
     const list=frames.slice(i,i+40).filter(f=>f>=0&&f<total).map(f=>[f,Math.min(duration-1e-4,f/fps),
       {globalFrame:f,frameIndex:f,totalFrames:total,fps,fpsNum:fps,fpsDen:1,width:W,height:H,duration}]);
@@ -201,7 +202,7 @@ async function track({browser,duration},frames,fps,W,H){
   }
   return out;
 }
-function installTracker(){
+function installTracker(captions){
   const ids=new Map(),last=new Map(),said=new Map(),nodes=[];
   const items={};
   const isCursor=el=>el.dataset?.oilCursor||/(^|[-_ ])(cursor|mouse|pointer-?icon)([-_ ]|$)/i.test((el.id||"")+" "+(typeof el.className==="string"?el.className:""));
@@ -216,7 +217,7 @@ function installTracker(){
   }
   function idOf(el,parent,cursor){
     if(!ids.has(el)){ids.set(el,ids.size);nodes.push(el);
-      items[ids.size-1]={name:describe(el,cursor),parent,cursor:!!cursor,text:false,tag:el.localName,over:!!el.closest("[data-oil-overlay]")};}
+      items[ids.size-1]={name:describe(el,cursor),parent,cursor:!!cursor,text:false,tag:el.localName,caption:!!el.closest(captions),over:!!el.closest("[data-oil-overlay]")};}
     return ids.get(el);
   }
   const meet=(a,b)=>{const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]);

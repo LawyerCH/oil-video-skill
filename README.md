@@ -12,7 +12,7 @@ English · [中文](README.zh-CN.md)
 
 [![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
 
-A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **all official styles** (adding **Notion Style**, **Retro Windows Style**, **Color 3D**, **Piko**, plus future updates) and voiceover visuals with subtitles.
+A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **all official styles** (adding **Notion Style**, **Retro Windows Style**, **Abstract 3D**, **Piko**, plus future updates), voiceover visuals with subtitles, auto rough-cut, and a reusable media library.
 
 **[Styles](#included-free-styles)** · **[Quick Start](#quick-start)** · **[Core Capabilities](#core-capabilities)** · **[Free vs. Pro](#free-vs-pro)** · **[Website](https://video.oiloil.org)**
 
@@ -91,10 +91,10 @@ Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus *
 1. **Motion that feels natural.** Elements ease smoothly with realistic acceleration instead of popping in or moving robotically.
 2. **Seamless match cuts.** An element from one shot carries directly into the next—no black gaps or jarring cuts.
 3. **A cursor that actually moves things.** Across cursor-driven styles like Infinite Whiteboard, macOS Style, and Piko, the cursor can grab and carry items away, flick them aside, or click and press them—and whatever it touches moves and reacts with it.
-4. **Synced to your voiceover (Pro).** Camera zooms, visuals, and subtitles arrive on the word, with line-by-line re-renders.
+4. **Synced to your voiceover (Pro).** Camera zooms, visuals, and subtitles arrive on the word, with line-by-line re-renders. Delete a sentence from the finished video and the subtitles, visuals, and sound after it move up to match.
 5. **Automatic video review.** Automatically catches and fixes tiny text, rushed captions, and mistimed audio before delivery—also works on existing videos.
 
-Each shot starts with one real object or photo as the subject, with text and interface elements built around it. Finding photos, cutting them out onto transparent backgrounds, and recording their credits happen in one step—and real video clips can also be cut out automatically.
+Each shot starts with one real object or photo as the subject, with text and interface elements built around it. Finding photos, cutting them out onto transparent backgrounds, and recording their credits happen in one step, on both macOS and Windows. Cutouts can become stickers with a white border, torn-paper edge, single-color print, or soft lift. Video clips can be cut out automatically on macOS 14 or later.
 
 Exports directly in **4K**, and after edits only re-renders the changed parts instead of rebuilding the whole video from scratch. Topic changes can drag smoothly across the canvas, and longer videos can be reviewed on a script canvas before full rendering.
 
@@ -110,11 +110,15 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
 | Direct 4K export & partial re-render for changed parts only | ✓ | ✓ |
 | Automatic video review: catch and fix tiny text, rushed captions & mistimed sound | ✓ | ✓ |
 | Extract color & pacing from reference videos you have the rights to use, or build custom styles | ✓ | ✓ |
+| Automatic photo cutouts & four sticker looks | ✓ | ✓ |
 | Commercial use (skill code & exported videos) | ✓ | ✓ (exported videos) |
-| Official styles (name a style in your prompt to apply it) | **3 styles** (Infinite Whiteboard, macOS Style, iOS Style) | **All official styles** (+Notion Style, Retro Windows Style, Color 3D, **Piko** — bold black type on pure white, bright lake-blue highlights brushed across key words, tilted camera pushing in — & future updates) |
-| **Voiceover visuals & subtitles:** import an edited video or audio track for word-synced visuals, subtitles & speaker layouts, with line-by-line re-renders | | ✓ |
+| Official styles (name a style in your prompt to apply it) | **3 styles** (Infinite Whiteboard, macOS Style, iOS Style) | **All official styles** (+Notion Style, Retro Windows Style, Abstract 3D, **Piko** — bold black type on pure white, bright lake-blue highlights brushed across key words, tilted camera pushing in — & future updates) |
+| **Voiceover visuals & subtitles:** import a video or audio track for word-synced visuals, subtitles & speaker layouts, with line-by-line re-renders | | ✓ |
+| **Auto rough-cut:** finds long pauses, filler words, and repeated takes in unedited recordings; preview or restore every cut | | ✓ |
+| **Delete a sentence, the rest follows:** subtitles, visuals, speaker footage, and sound effects move up together, and you can restore it | | ✓ |
+| **Media library:** outside images used in finished videos are saved automatically with their sources, ready for the next one | | ✓ |
 
-> **Voiceover note (Pro):** Edit out mistakes and long silences before importing (auto rough-cut is not included). Audio and video stay local; transcribed text goes only to your configured AI model. Currently verified on macOS with Chinese narration.
+> **Voiceover note (Pro):** Unedited recordings can be imported directly. Auto rough-cut suits single-speaker videos and may miss some spots, so review the cut list before rendering. Audio and video are processed on your computer; your AI model reads the transcript and check screenshots, and may open the finished video when reviewing it. Verified on macOS and Windows 11 with Chinese narration.
 
 **Pro pricing:** **¥99 one-time** (no subscription). **[Buy Pro →](https://video.oiloil.org/en/buy)** After payment, run `npx github:oil-oil/oil-cli install oil-video-pro` and follow the prompt to verify and install, or download the package from the website.
 

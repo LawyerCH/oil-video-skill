@@ -26,16 +26,45 @@ const cards=data.items.map((c,i)=>{
   return card;
 });
 const present=new Set(cards.map(card=>card.dataset.group));
-for(const label of ["全部",...order.filter(g=>present.delete(g)),...present]){
-  const b=button(controls,label,()=>{
-    for(const item of controls.children)item.setAttribute("aria-pressed",String(item===b));
-    cards.forEach(card=>card.hidden=label!=="全部"&&card.dataset.group!==label);
-    const count=cards.filter(c=>!c.hidden).length;
-    main.classList.toggle("single",count===1);
-    $("footer small").textContent=count+" 款风格";
-  });
+const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+const ease=getComputedStyle(main).getPropertyValue("--oil-ease").trim();
+function position(){
+  const b=controls.querySelector('[aria-pressed="true"]');
+  marker.style.width=b.offsetWidth+"px";marker.style.height=b.offsetHeight+"px";
+  marker.style.transform="translate("+b.offsetLeft+"px,"+b.offsetTop+"px)";
 }
+function filter(b,label){
+  if(b.ariaPressed==="true")return;
+  const from=new Map();
+  if(!reduced.matches){
+    for(const card of cards)if(!card.hidden)from.set(card,card.getBoundingClientRect());
+  }
+  for(const item of controls.querySelectorAll("button"))item.setAttribute("aria-pressed",String(item===b));
+  position();
+  let count=0;
+  for(const card of cards){
+    card.getAnimations().forEach(a=>a.cancel());
+    card.hidden=label!=="全部"&&card.dataset.group!==label;
+    if(!card.hidden)count++;
+  }
+  main.classList.toggle("single",count===1);
+  $("footer small").textContent=count+" 款风格";
+  if(reduced.matches||!from.size)return;
+  // Capture before cancelling a previous move, then measure the final grid in one pass.
+  const targets=cards.filter(c=>!c.hidden).map(c=>[c,c.getBoundingClientRect()]);
+  for(const [card,to] of targets){
+    if(to.top>innerHeight||to.bottom<0)continue;
+    const old=from.get(card);
+    const x=old?old.left-to.left:0,y=old?old.top-to.top:8;
+    if(x||y)card.animate([{translate:x+"px "+y+"px",opacity:old?1:0},{translate:"0 0",opacity:1}],{duration:old?280:200,easing:ease});
+  }
+}
+for(const label of ["全部",...order.filter(g=>present.delete(g)),...present]){
+  const b=button(controls,label,()=>filter(b,label));
+}
+const marker=el(controls,"i","oil-cursor");
 controls.firstChild.click();
+new ResizeObserver(position).observe(controls);
 const commands=el($("footer"),"details","commands");
 el(commands,"summary","","创建与导入");
 for(const [label,cmd] of [["新建风格","node kit/oil.mjs style init --name my-style"],["从视频学习","node kit/oil.mjs style learn-video ref.mp4 --name study"]]){

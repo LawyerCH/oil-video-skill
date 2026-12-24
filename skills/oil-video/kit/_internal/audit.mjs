@@ -228,6 +228,8 @@ async function runLint(absDir) {
       if (/\.(min|umd|module|bundle)\.m?js$/i.test(base)) continue;
 
       const raw = await readFile(full, "utf8");
+      // Generated review boards can be renamed with --out. A movie may itself use board.html.
+      if(ext===".html"&&raw.includes(" · 脚本画布</title>")&&raw.includes("const B={\"title\":")&&raw.includes("B.items.map("))continue;
       // Importing a bundled library alone is not evidence that the scene uses its cameras.
       if(base==="oil-runtime.js"&&raw.startsWith("// Oil Video browser runtime."))continue;
       const src = stripComments(raw, ext);

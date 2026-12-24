@@ -7,7 +7,8 @@ import {basename,dirname,extname,join,relative,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import external from "./run.cjs";
-import {browserPath} from "./chrome-muted.mjs";
+import {showPage} from "./open-page.mjs";
+import {extra} from "./extras.mjs";
 
 const IMAGE=/\.(png|jpe?g|webp|gif|avif)$/i,VIDEO=/\.(mp4|mov|webm|m4v)$/i,SOUND=/\.(wav|mp3|m4a|aac|ogg|flac)$/i,LABEL={cut:"抠好的图",logo:"Logo",shot:"图片和截图",alpha:"透明视频",clip:"视频和录屏",sound:"声音"};
 const run=(cmd,args)=>external.execFileSync(cmd,args,{maxBuffer:64*1024**2,stdio:["ignore","pipe","ignore"],timeout:60000});
@@ -46,24 +47,6 @@ function plan(root){
   const lines=existsSync(join(root,"lines.txt"))?[...readFileSync(join(root,"lines.txt"),"utf8").matchAll(/^(U\d+)\s+(.*)$/gm)].map(m=>[m[1],m[2].replace(/\s*\/\s*/g,"").trim()]):[];
   if(lines.length)for(const s of said.scenes)if(/^U\d+(\s*[-–—~～到、,，]\s*U\d+)*$/.test(s.say??"")){const at=u=>lines.findIndex(l=>l[0]===u);s.say=s.say.split(/[、,，]/).map(p=>{const u=p.match(/U\d+/g),a=at(u[0]),b=at(u.at(-1));return a<0||b<0?p:lines.slice(a,b+1).map(l=>l[1]).join("")}).join("")}
   return said;
-}
-// 在用户眼前打开。打不开不算错，把原因说清楚就行
-function blocked(){
-  const e=process.env;if(e.OIL_NO_OPEN&&e.OIL_NO_OPEN!=="0")return "OIL_NO_OPEN 关掉了";if(e.CI&&e.CI!=="false")return "自动任务里没有人看";
-  if(e.SSH_CONNECTION||e.SSH_TTY)return "这是远程连接";if(process.platform==="linux"&&!e.DISPLAY&&!e.WAYLAND_DISPLAY)return "这台机器没有图形界面";return "";
-}
-// Windows 的 .html 关联不可靠，常会弹出“选取应用”，所以直接用出片时找得到的 Chrome 或 Edge。都没有才交给系统。
-export function opener(page,platform=process.platform,env=process.env,exists=existsSync){
-  if(platform==="darwin")return {cmd:"open",args:[page]};
-  if(platform!=="win32")return {cmd:"xdg-open",args:[page]};
-  const url=pathToFileURL(page).href;
-  try{return {cmd:browserPath(platform,env,exists,false),args:[url],stays:true}}catch{return {cmd:"rundll32",args:["url.dll,FileProtocolHandler",url],unsure:true}}
-}
-function show(page){
-  const why=blocked();if(why)return why;const {cmd,args,stays,unsure}=opener(page),failed="浏览器没有打开";
-  // 浏览器会一直开着，不能等它结束
-  if(stays){const c=external.spawn(cmd,args,{limit:0,detached:true,stdio:"ignore"});c.on("error",()=>{});c.unref();return c.pid?"":failed}
-  const r=external.spawnSync(cmd,args,{stdio:"ignore",timeout:10000});return r.error||r.status!==0?failed:unsure?"没找到 Chrome 或 Edge，交给系统打开了，可能只弹出一个选应用的框":"";
 }
 const OPENED="<!-- opened -->";
 
@@ -109,7 +92,7 @@ function savePage(page,html,media,opened){
     renameSync(tmp,page);
   }catch(e){try{unlinkSync(tmp)}catch{}throw e}
 }
-export function buildBoard(project,out="board.html",{open="first",library=[]}={}){
+export function buildBoard(project,out="board.html",{open="first",library=[],css="",js=""}={}){
   const root=resolve(project),page=resolve(root,out),said=plan(root);
   const listed=existsSync(join(root,"assets.manifest.json"))?JSON.parse(readFileSync(join(root,"assets.manifest.json"),"utf8")).items??[]:[],told=new Map(listed.map(i=>[resolve(root,i.localPath??""),i]));
   const seen=new Map(),items=[],unreadable=[],media=[];
@@ -149,9 +132,11 @@ export function buildBoard(project,out="board.html",{open="first",library=[]}={}
   if(Array.isArray(library)&&library.length)data.library=library;
   data.key=createHash("sha256").update(JSON.stringify([data.title,scenes])).digest("hex").slice(0,16);
   const here=f=>readFileSync(new URL("../templates/"+f,import.meta.url)),safe=s=>s.replaceAll("<","\\u003c").replaceAll("\u2028","\\u2028");
-  const html=here("board.html").toString("utf8").replaceAll("__LOGO__",()=>here("brand.png").toString("base64")).replace("__TITLE__",()=>data.title.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c])).replace("/*DATA*/null",()=>safe(JSON.stringify(data)));
+  const html=here("board.html").toString("utf8").replaceAll("__LOGO__",()=>here("brand.png").toString("base64")).replace("__TITLE__",()=>data.title.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c])).replace("/*UI*/",()=>here("ui.css").toString("utf8"))
+    .replace("/*LIBRARY_CSS*/",()=>data.library?css:"").replace("/*LIBRARY_JS*/",()=>data.library?js:"")
+    .replace("/*DATA*/null",()=>safe(JSON.stringify(data)));
   const before=openedBefore(page),want=open==="always"||open==="first"&&!before;savePage(page,html,media,before);
-  const why=want?show(page):open==="never"?"写了 --no-open":"",opened=want&&!why;if(opened&&!before)appendFileSync(page,OPENED);
+  const why=want?showPage(page):open==="never"?"写了 --no-open":"",opened=want&&!why;if(opened&&!before)appendFileSync(page,OPENED);
   const bare=scenes.flatMap((s,n)=>s.use.length||s.need.length||s.see?[]:[n+1]);
   const used=new Set([...data.all,...scenes.flatMap(s=>s.use.map(u=>u.id))]);
   return {ok:true,opened,page,...(why?{notOpened:why}:{}),
@@ -162,6 +147,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   try{
     const {values:v,positionals:[project,...rest]}=parseArgs({allowPositionals:true,options:{out:{type:"string",default:"board.html"},open:{type:"boolean"},"no-open":{type:"boolean"},help:{type:"boolean",short:"h"}}});
     if(v.help)console.log("node kit/oil.mjs board <PROJ> [--no-open | --open] [--out board.html]\n读 <PROJ>/board.json（或 分镜.md）和 assets/，写出素材和分镜在一起的网页，第一次会自动打开。--no-open 不打开，--open 再打开一次。写法见 references/board.md");
-    else{if(!project||rest.length)throw Error("用法：node kit/oil.mjs board <PROJ> [--no-open | --open] [--out board.html]");console.log(JSON.stringify(buildBoard(project,v.out,{open:v["no-open"]?"never":v.open?"always":"first"}),null,2))}
+    else{if(!project||rest.length)throw Error("用法：node kit/oil.mjs board <PROJ> [--no-open | --open] [--out board.html]");const parts=await extra("board");
+      console.log(JSON.stringify(buildBoard(project,v.out,{...parts,open:v["no-open"]?"never":v.open?"always":"first"}),null,2))}
   }catch(e){console.log(JSON.stringify({ok:false,error:e.message}));process.exitCode=1}
 }

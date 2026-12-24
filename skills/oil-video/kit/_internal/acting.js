@@ -106,7 +106,14 @@
   function verbs(space){
     const {layer,say,each}=space,hand=space.hand??(p=>p),u=()=>typeof space.u==="function"?space.u():space.u??1;
     // Where a thing belongs, not where a nudge has it right now. Otherwise the answer would depend on the frame before.
-    const box=(n,q)=>{const was=["translate","rotate","scale"].map(k=>n.style[k]);if(!was.some(Boolean))return space.box(n,q);n.style.translate=n.style.rotate=n.style.scale="";const b=space.box(n,q);[n.style.translate,n.style.rotate,n.style.scale]=was;return b};
+    const box=(n,q)=>{
+      // Layout offsets already ignore transforms. Don't rewrite the inline style:
+      // removing and appending properties changes their order in the replay digest.
+      if(space.box.layout||!(n.style.translate||n.style.rotate||n.style.scale))return space.box(n,q);
+      const was=n.getAttribute("style");
+      try{n.style.translate=n.style.rotate=n.style.scale="";return space.box(n,q)}
+      finally{n.setAttribute("style",was)}
+    };
     const need=(el,name)=>{if(!(el instanceof HTMLElement))throw Error(`${name} 的第一个参数是画面上的一个元素`);return el};
     const weigh=(b,feel)=>feel==="heavy"?1:feel==="soft"||feel==="light"?.1:clamp(Math.sqrt(b.w*b.h)/u()/760-.12,.08,1);
     const pin=n=>{n.dataset.oilSoft="1";n.dataset.clipOk="1";n.dataset.check="crop-ok";n.setAttribute("aria-hidden","true");return n};
@@ -210,10 +217,14 @@
     }
     // Press something and it gives: it sinks at the spot you touch, springs back, and its neighbours feel it in turn.
     function poke(el,{t=0,rx=.5,ry=.5,near,by,mood,do:how,over}={}){
-      need(el,"poke");let memo;const G=()=>{if(memo)return memo;const b=box(el,t);if(measured(el)&&b.w)memo=b;return b};
-      each(q=>{const b=G(),s=q-t,m=weigh(b),k=s<-.06||s>1?0:s<0?flow((s+.06)/.06):Math.exp(-8.5*s)*Math.cos(24*s),on=Math.abs(k)>.002;
+      need(el,"poke");
+      // The hand samples its path many times per draw. A measurement lasts one
+      // draw at most: the page may reposition the target, even on a backward seek.
+      let hit;
+      const G=q=>hit??=(space.box.live?.(el)??box(el,q));
+      each(q=>{hit=null;const s=q-t,b=s>=-.06&&s<1.3?box(el,q):null,m=b?weigh(b):0,k=s<-.06||s>1?0:s<0?flow((s+.06)/.06):Math.exp(-8.5*s)*Math.cos(24*s),on=Math.abs(k)>.002;
         el.style.scale=on?(1-lerp(.075,.022,m)*k).toFixed(4):"";el.style.rotate=on?`${((rx-.5)*lerp(7,2,m)*k).toFixed(3)}deg`:"";push(G,crowd(near,el),b,t,q,lerp(.35,.8,m))});
-      say({who:()=>named("点一下",el),t,press:true,to:q=>{const b=G();return hand([b.x+b.w*rx,b.y+b.h*ry],q)},until:t+.16,mood,do:how??"press",over},by);
+      say({who:()=>named("点一下",el),t,press:true,to:q=>{const b=G(q);return hand([b.x+b.w*rx,b.y+b.h*ry],q)},until:t+.16,mood,do:how??"press",over},by);
       return {el,at:t,sounds:[{at:t,sample:"ctrl-key",db:-17}]};
     }
     // Whatever the pointer sweeps past is brushed along a little, one after another, then falls back.
@@ -257,7 +268,17 @@
   }
   // Boxes by layout alone, untouched by whatever camera is on top. For styles whose things sit in one plane.
   const named=(what,n)=>{const s=(n?.textContent?.trim()||n?.querySelector?.("img,video")?.getAttribute("src")?.split("/").pop()||n?.getAttribute?.("src")?.split("/").pop()||n?.id||"").replace(/\s+/g," ").slice(0,14);return what+(s?`「${s}」`:"")};
-  const within=root=>n=>{let x=0,y=0,e=n;while(e&&e!==root){x+=e.offsetLeft-e.scrollLeft;y+=e.offsetTop-e.scrollTop;e=e.offsetParent}return {x,y,w:n.offsetWidth,h:n.offsetHeight}};
+  function within(root){
+    const layout=n=>{let x=0,y=0,e=n;while(e&&e!==root){x+=e.offsetLeft-e.scrollLeft;y+=e.offsetTop-e.scrollTop;e=e.offsetParent}return {x,y,w:n.offsetWidth,h:n.offsetHeight}};
+    layout.layout=true;
+    // put() and hand-written drags may move the target with CSS transforms.
+    // Convert its visible rectangle back to paper coordinates before applying the camera.
+    layout.live=n=>{
+      const r=n.getBoundingClientRect(),a=root.getBoundingClientRect(),k=a.width/root.offsetWidth;
+      return k>0?{x:(r.x-a.x)/k,y:(r.y-a.y)/k,w:r.width/k,h:r.height/k}:layout(n);
+    };
+    return layout;
+  }
 
   // Two things want the same pointer. Say which two, when each needs it, and how far apart to move them.
   const called=b=>{

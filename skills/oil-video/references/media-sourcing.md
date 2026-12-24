@@ -14,7 +14,7 @@
 3. **免 Key 开源素材库（`node kit/oil.mjs stock`）**：
    - 免 Key 支持 Wikimedia / NASA / Internet Archive / Freesound CC0，配置 `PEXELS_API_KEY` / `PIXABAY_API_KEY` 自动增强；`node kit/oil.mjs stock fetch --normalize-video` 自动转为帧精确 H.264（`-g 15 -bf 0`）并入账。
    - **实拍严格服从产品本身**：只补 2–3 处有明确物理尺度或动作支点的镜头，严禁拿无关风景/火箭当全片壁纸；配乐优先走 [craft-and-flow.md](craft-and-flow.md) 的精选已实听乐库，严禁盲下未听的野曲。
-4. **自己拼的、本机软件渲的、生成的画面和配音**：杯子、台灯、电池这类物件可以在页面里直接拼，见[自己拼一个真材质的物件](effects.md)。Blender 等软件出成视频，或出序列帧再合成（`ffmpeg -framerate 30 -i 帧/%04d.png -c:v libx264 -pix_fmt yuv420p assets/镜头.mp4`），放进 `<PROJ>/assets/`，用 `assets add … --license 自制 --verify private` 登记。页面里放 `<video src="assets/镜头.mp4" muted>`，`renderAt` 里写 `OilKit.media.syncVideo(v, 片中秒数)`，画面就跟着时间走，慢放、定格、几个镜头接着切都行。动作的重音先定在谱上，再按这些秒数去软件里打关键帧，声音自然对得上。
+4. **自己拼的、本机软件渲的、生成的画面**：杯子、台灯、电池这类物件可以在页面里直接拼，见[自己拼一个真材质的物件](effects.md)。Blender 等软件出成视频，或出序列帧再合成（`ffmpeg -framerate 30 -i 帧/%04d.png -c:v libx264 -pix_fmt yuv420p assets/镜头.mp4`），放进 `<PROJ>/assets/`，用 `assets add … --license 自制 --verify private` 登记。页面里放 `<video src="assets/镜头.mp4" muted>`，`renderAt` 里写 `OilKit.media.syncVideo(v, 片中秒数)`，画面就跟着时间走，慢放、定格、几个镜头接着切都行。动作的重音先定在谱上，再按这些秒数去软件里打关键帧，声音自然对得上。
 
 ### 透明底的实物、视频和 logo
 
@@ -27,18 +27,42 @@ node kit/oil.mjs stock search --kind image --query "mechanical keyboard" --limit
 打开候选图照着编号挑。用一两个常见的英文词，图库忙时它自己会放慢再试。换两次词还没有合适的就别找了，换一样东西，或者自己拼。
 
 ```sh
-node kit/oil.mjs stock take "$PROJ" --sheet 候选.jpg --no 3 --as keyboard   # 下载、抠好、登记署名，得到 assets/keyboard.png。整张都要写 --whole
+node kit/oil.mjs stock take "$PROJ" --sheet 候选.jpg --no 3 --as keyboard --name 键盘   # 下载、抠好、登记署名，得到 assets/keyboard.png
 ```
+
+加 `--look outline` 直接做成贴图，加 `--whole` 整张都要，里面有认得出的人加 `--person`。
 
 自己手上的照片和视频，用 `cutout` 抠：
 
 ```sh
-node kit/oil.mjs cutout 键盘.jpg --out 键盘.png                    # 自动认出主体，发丝也留得住
+node kit/oil.mjs cutout 键盘.jpg --out 键盘.png                    # 自动认出主体
+node kit/oil.mjs cutout 键盘.jpg --out 键盘.png --fine             # 换精细的重抠
 node kit/oil.mjs cutout 猫.mp4 --out 猫.webm --from 2 --to 6       # 视频逐帧抠，出透明底，声音不带
 node kit/oil.mjs media-prep fetch-logo figma.com --out figma.svg   # 官网页头上的 logo
 ```
 
-抠完打开看一眼。认错了东西，用 `--pick 62,40` 点名它的中心。`cutOff` 说原片没拍全，那一侧就是平的，藏到画面边上或换一张。想要贴纸那样一圈白边，加 `--rim 1.4`。自己抠的要连原图一起登记，署名跟着原图走。
+**抠完自己看一眼，不用等用户说。** 回执里的 `look` 是一张对照图：原图、浅底、深底。边上留着旧背景、少了一条腿、头发糊成一片，就加 `--fine` 重抠一次再看。认错了东西，用 `--pick 62,40` 点名它的中心。`cutOff` 说原片没拍全，那一侧就是平的，藏到画面边上或换一张。
+
+- 精细的第一次要下载约 250 MB 的模型，Windows 和 Linux 上第一次抠图就会下，先跟用户说一声要等一会儿，只下这一次，断了再跑会接着下。之后一张几秒，没有显卡约半分钟。
+- macOS 14 以上默认用系统自带的，快，毛发和细腿差一些。别的系统默认就是精细的。
+- 玻璃、薄纱这类透明的东西，抠下来还带着原来背景的颜色。换一张深浅合适的，或者自己拼。
+- logo 和扁平的图标别用自动抠，白色的部分会被当成背景抠掉。用 SVG，或者 `--plain`。
+- 自己抠的要连原图一起登记，署名跟着原图走。
+
+**做成贴图。** 抠好的图一条命令换样子，原图不动，不满意换一种再跑：
+
+```sh
+node kit/oil.mjs sticker 键盘.png --look outline --out 键盘-贴图.png
+```
+
+| `--look` | 样子 | 适合 |
+| --- | --- | --- |
+| `outline` | 一圈白边，像模切贴纸 | 最常用，什么底都行 |
+| `torn` | 毛糙的撕纸边 | 手账、剪报、老物件 |
+| `mono` | 压成一种墨色的网点，`--ink "#1f4fd8"` 换颜色 | 把几张不搭的照片统一起来 |
+| `lift` | 不加边，只有一层轻影子 | 浅色底，东西要像飘着。深色底上看不出影子 |
+
+有边的三种自带一圈细灰边和贴着纸的薄影子，白底上也看得出是贴上去的，别再另加影子。你自己挑时，一条片只用一种；用户在画布上给哪一幕选了别的，照他选的做。
 
 **放。** 照片和 logo 用 `<img>`，透明视频照上面第 4 条的 `<video>` 写法，换成 `.webm`。要像本来就在画面里：大小合常理，光的方向和旁边一致，站在台面上的，脚下补一小片贴地的软影；浮在白底上的不用影子。
 
@@ -46,7 +70,7 @@ node kit/oil.mjs media-prep fetch-logo figma.com --out figma.svg   # 官网页�
 
 **logo 保持原样。** 不改颜色、不拉伸、不拆开重画；底色太深看不清，换官方的反白版。拿不到就去它的品牌素材页下 SVG（搜“名字 brand assets”）。讲到哪个产品才放哪个，别摆得像两家合作或官方出品。logo 和产品截图用 `assets add … --role logo --license 商标归原公司 --verify private` 登记，截图写 `--role screenshot`，来源写官网，这样才会进 `CREDITS.md`。别的 `private` 不写进署名，出片回执的 `privateAssets` 里会点名。
 
-自动抠图要 macOS 14 以上；别的系统上照片改成沿轮廓报点，视频抠不了，找本来就是透明底的。认不准时也这样报点：
+视频抠像要 macOS 14 以上，别的系统找本来就是透明底的。照片自动认不准时，沿轮廓报点：
 
 ```sh
 node kit/oil.mjs cutout 相机.jpg --grid 格子.jpg                      # 印一张带百分格的，打开看

@@ -3,7 +3,7 @@
 import vm from "node:vm";
 import {createHash} from "node:crypto";
 import {execFileSync} from "./run.cjs";
-import {existsSync,readFileSync,writeFileSync} from "node:fs";
+import {existsSync,readFileSync,readdirSync,writeFileSync} from "node:fs";
 import {basename,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {absolute,inspect} from "./local-path.mjs";
@@ -88,7 +88,7 @@ export function checkMotion(dir,pack,guide,siblings=[],official=false){
   if(!inspect(clip)?.isFile())errors.push("缺少招牌动作样片 "+CLIP);
   else try{
     const sec=Number(execFileSync("ffprobe",["-v","error","-show_entries","format=duration","-of","csv=p=0",clip],{encoding:"utf8"}));
-    if(!(sec>=2.5&&sec<=12))errors.push(`${CLIP} 应为 3 到 12 秒，现在 ${sec.toFixed(1)} 秒`);
+    if(!(sec>=2.5&&sec<=20))errors.push(`${CLIP} 应为 3 到 20 秒，现在 ${sec.toFixed(1)} 秒`);
   }catch{errors.push(CLIP+" 无法播放")}
   return {errors,motion:{signature:spec.signature,moves,parts}};
 }
@@ -121,6 +121,13 @@ export function useStyle(project,dirs,packs){
   if(!text)return {ok:true,style:pack.id,file:null,note:"这套风格还没有自带动作，按 VIDEO_STYLE.md 用底座动作制作。"};
   const file=join(root,COPY),old=existsSync(file)?readFileSync(file,"utf8"):null;
   if(old!==null&&!old.includes("style use"))throw Error(COPY+" 不是这条命令写的，先改名");
+  // A project made with an older version of the style carries that version with it. If its page still calls
+  // moves the new version dropped, replacing the file would break the film, so the old one stays.
+  if(old!==null){
+    const has=(t,n)=>new RegExp("^ {2,6}"+n+"\\(","m").test(t),pages=readdirSync(root).filter(f=>/\.(html|m?js)$/.test(f)&&f!==COPY).map(f=>readFileSync(join(root,f),"utf8")).join("\n");
+    const gone=[...new Set([...pages.matchAll(/\.([a-z][A-Za-z0-9]*)\s*\(/g)].map(m=>m[1]))].filter(n=>has(old,n)&&!has(text,n));
+    if(gone.length)return {ok:true,style:pack.id,file,kept:true,note:`这个工程是用旧版${pack.title??pack.id}做的，页面里的 ${gone.join("、")} 新版已经没有了，所以 ${COPY} 原样留着，照常改、照常出片就行。用户想换成新样子，才把 ${COPY} 挪走，重跑这条命令，再照新的 VIDEO_STYLE.md 重做画面。`};
+  }
   writeFileSync(file,text);
   const {signature,moves,parts}=checkMotion(dir,pack,"").motion;
   return {ok:true,style:pack.id,file,signature,moves,parts,
