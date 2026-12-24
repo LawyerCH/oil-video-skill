@@ -3,11 +3,11 @@ name: "macos-desktop"
 description: "用户指定「macOS 风格」（原名玻璃桌面）或 macOS 桌面风格制作视频或比较方向时加载。"
 license: MIT
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
   oil_video_extension: true
   style_id: "macos-desktop"
   base_skill: oil-video-v2
-  min_base_version: "9.4.0"
+  min_base_version: "9.4.1"
 ---
 
 # macOS 风格

@@ -896,7 +896,7 @@
     function perform(t,at){
       if(!route)return null;
       const base=q=>{const p=route.at(q);return [p.x,p.y]},A=root.OilKit.acting;
-      return A.pose(at?q=>at(q,base):base,route.beats,t,{play:route.play,unit:size/58,flex:["text","pen","crosshair","hand-grab"].includes(requestedMode)?{lean:0,stretch:0}:A.flexOf(variant)});
+      return A.pose(at?q=>at(q,base):base,route.beats,t,{play:route.play,unit:size/58,flex:["text","pen","crosshair","hand-grab"].includes(requestedMode)?{lean:0,stretch:0}:opts.flex??A.flexOf(variant)});
     }
     let currentPenColor=opts.penColor??"#DC2626";
     function paint(icon,mode){

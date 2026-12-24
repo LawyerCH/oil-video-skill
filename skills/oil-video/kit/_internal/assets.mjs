@@ -18,7 +18,10 @@ function url(s){
  if(!s)return '';
  try{
   const u=new URL(s);
-  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.search||u.hash||/[<>]|%2f/i.test(s))return '';
+  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||/[<>]|%2f/i.test(s))return '';
+  // 指到哪一页的参数留下，令牌和统计用的去掉
+  for(const k of [...u.searchParams.keys()])if(!/^(v|id|p|page|hl|lang)$/.test(k))u.searchParams.delete(k);
+  u.hash='';
   return u.href.replaceAll('(','%28').replaceAll(')','%29');
  }catch{return ''}
 }
@@ -76,7 +79,9 @@ function run(){
   return {ok:!errors.length&&!(o.strict&&unverified.length),errors,unverified};
  }
  if(cmd!=='credits')throw Error(usage);
- const final=items.filter(i=>i.usedInFinal!==false&&i.verifyStatus==='verified');
+ // logo 和产品截图没有许可可核，登记成 private，署名照样要写。别的 private 不写，回执里点名
+ const used=items.filter(i=>i.usedInFinal!==false),shown=i=>i.verifyStatus==='verified'||i.verifyStatus==='private'&&(/logo|icon|screenshot|标志|图标|截图/i.test(i.role)||i.role==='capture'&&!!url(i.sourceUrl));
+ const final=used.filter(shown),kept=used.filter(i=>i.verifyStatus==='private'&&!shown(i)).map(i=>i.id);
  if(fs.existsSync(path.join(root,'out'))){
   const used=local(root,'out/audio-used.json','output');
   if(fs.existsSync(used)){
@@ -98,9 +103,9 @@ function run(){
    fs.writeFileSync(tmp,markdown,{flag:'wx'});
    try{fs.renameSync(tmp,dest)}finally{fs.rmSync(tmp,{force:true})}
   }else fs.writeFileSync(dest,markdown,{flag:'wx'});
-  if(o.out===undefined)return {ok:true,out};
+  if(o.out===undefined)return {ok:true,out,private:kept};
  }
- return {ok:true,markdown};
+ return {ok:true,markdown,private:kept};
 }
 export function coverage(root,{vo,premix,dependencies=[]}={}){
  const file=local(root,"assets.manifest.json","output"),present=fs.existsSync(file);

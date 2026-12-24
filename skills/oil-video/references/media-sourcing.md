@@ -38,7 +38,7 @@ node kit/oil.mjs media-prep fetch-logo figma.com --out figma.svg   # 官网页�
 
 **界面用截图还是简化着画，看手机上读不读得清。** 要看的那一处能放大到读得清，就用真截图，裁到只剩那一处。读不清就别放，改用真 logo 加一小块简化的界面：只留这一步真会点、真会变的东西，照真实操作来动，旁边标“示意”。
 
-**logo 保持原样。** 不改颜色、不拉伸、不拆开重画；底色太深看不清，换官方的反白版。拿不到就去它的品牌素材页下 SVG（搜“名字 brand assets”）。讲到哪个产品才放哪个，别摆得像两家合作或官方出品。logo 和产品截图用 `assets add … --license 商标归原公司 --verify private` 登记，来源写官网。
+**logo 保持原样。** 不改颜色、不拉伸、不拆开重画；底色太深看不清，换官方的反白版。拿不到就去它的品牌素材页下 SVG（搜“名字 brand assets”）。讲到哪个产品才放哪个，别摆得像两家合作或官方出品。logo 和产品截图用 `assets add … --role logo --license 商标归原公司 --verify private` 登记，截图写 `--role screenshot`，来源写官网，这样才会进 `CREDITS.md`。别的 `private` 不写进署名，出片回执的 `privateAssets` 里会点名。
 
 自动抠图要 macOS 14 以上；别的系统上照片改成沿轮廓报点，视频抠不了，找本来就是透明底的。认不准时也这样报点：
 

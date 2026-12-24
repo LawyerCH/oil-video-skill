@@ -3,7 +3,7 @@
   "id": "macos-desktop",
   "name": "macos-desktop",
   "title": "macOS 风格",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "kind": "style-spec",
   "status": "verified",
   "category": "os-desktop",
@@ -178,5 +178,5 @@
     "audience": "先问他自己的电脑上会不会真出现这个画面，再从文件名、时间、草稿这些生活痕迹里找故事。屏幕上只留正在用的一处和它的来路，手一动，别处跟着变，壁纸多露一些。每件事换一种摆法和远近。",
     "avoid": "避免窗里像幻灯片，避免每一幕都叠两三扇窗，避免用插画撑画面，避免没有手东西自己变。"
   },
-  "previewSha256": "6fa6022b2d1bfaef132ee318cd40d677ce1b479feade6bc2f15810a9565dd982"
+  "previewSha256": "439675277d4c06c9dae57d5c0a77df2798fd63713a171a7f06abb6a28e93e758"
 }

@@ -2540,7 +2540,7 @@
     function perform(t,at){
       if(!route)return null;
       const base=q=>{const p=route.at(q);return [p.x,p.y]},A=root.OilKit.acting;
-      return A.pose(at?q=>at(q,base):base,route.beats,t,{play:route.play,unit:size/58,flex:["text","pen","crosshair","hand-grab"].includes(requestedMode)?{lean:0,stretch:0}:A.flexOf(variant)});
+      return A.pose(at?q=>at(q,base):base,route.beats,t,{play:route.play,unit:size/58,flex:["text","pen","crosshair","hand-grab"].includes(requestedMode)?{lean:0,stretch:0}:opts.flex??A.flexOf(variant)});
     }
     let currentPenColor=opts.penColor??"#DC2626";
     function paint(icon,mode){
@@ -3089,6 +3089,8 @@
       }else if(a.mood==="curious"){const q=bump(s,.08,1.2)*gone;rot+=turn*17*q*Math.sin(s*7.4);x+=16*u*q*Math.sin(s*7.4)}
       else if(a.mood==="happy"){const hop=(bump(s,.16,.26)+.5*bump(s,.44,.2))*gone;y-=58*u*reach*hop;rot-=turn*13*hop;crouch(.8,bump(s,0,.18)*gone);sy+=.07*hop*stretch}
     }
+    // It bites when it takes something and springs up when it lets go. The tip stays on the thing.
+    for(const g of beats)if(g.do==="grab"){const e=end(g);if(t<g.t-.1)break;if(t>e+.4)continue;crouch(.9*A,bump(t,g.t-.08,.22));if(e-g.t>.3){crouch(.5*A,bump(t,e-.05,.16));sy+=.09*A*stretch*bump(t,e+.09,.24)}}
     if(a?.do==="scan"&&t>=a.t)rot+=lean/30*-11*wob(t-a.t,30,8);
     return {x:here[0]+x,y:here[1]+y,rot,sx,sy,pull,angle:Math.atan2(vy,vx),tag:[tx*hold,ty*hold,clamp(vx/5200,-1,1)*-8*A]};
   }
@@ -3110,10 +3112,13 @@
     Object.assign(copy.style,{position:"absolute",left:0,top:0,right:"auto",bottom:"auto",margin:0,width:el.offsetWidth+"px",height:el.offsetHeight+"px",boxSizing:"border-box",transform:"none",translate:"none",rotate:"none",scale:"none",visibility:"inherit"});
     return copy;
   }
+  // One more of a frozen copy. A canvas keeps its picture.
+  const twin=copy=>{const c=copy.cloneNode(true),from=copy.querySelectorAll("canvas");c.querySelectorAll("canvas").forEach((v,j)=>v.getContext("2d")?.drawImage(from[j],0,0));return c};
   const measured=()=>typeof document==="undefined"||document.fonts?.status!=="loading",SWAY=40;
   // space says where things are, so every style shares the same four verbs:
   // layer: the element travelling copies are drawn in. box(node,q): its {x,y,w,h} there. hand([x,y],q): that point as the pointer sees it.
   // at(q,by): where the pointer is. say(beat,by): send it somewhere. each(fn): run every frame. u: one design pixel.
+  // snap: nudges move by whole steps of this size. own(tools): a style's own way to tow, toss or poke, by the same names.
   function verbs(space){
     const {layer,say,each}=space,hand=space.hand??(p=>p),u=()=>typeof space.u==="function"?space.u():space.u??1;
     // Where a thing belongs, not where a nudge has it right now. Otherwise the answer would depend on the frame before.
@@ -3126,7 +3131,7 @@
     const nudge=(n,key,x,y)=>{
       const now=n.style.translate;if(now&&now!==n.__oilSet)return;
       const all=n.__oilNudge??=new Map(),still=Math.abs(x)+Math.abs(y)<=.04;if(still&&!all.has(key))return;
-      if(still)all.delete(key);else all.set(key,[Math.round(x*100)/100,Math.round(y*100)/100]);
+      if(still)all.delete(key);else{const g=space.snap??.01;all.set(key,[Math.round(x/g)*g,Math.round(y/g)*g])}
       let a=0,b=0;for(const [i,j] of all.values()){a+=i;b+=j}
       n.style.translate=all.size?`${a.toFixed(2)}px ${b.toFixed(2)}px`:"";n.__oilSet=n.style.translate};
     // What stands nearby is pushed aside, the closest first, and comes back.
@@ -3179,7 +3184,7 @@
         if(!g.bend){copy.style.boxShadow=getComputedStyle(el).boxShadow;copy.style.transformOrigin="0 0";wrap.append(copy);const a={wrap,copy};if(memo)art=a;return a}
         // Narrow upright strips, each turned with its bit of the curve and reaching a little under its neighbour.
         const w=el.offsetWidth,h=el.offsetHeight,n=Math.round(clamp(g.h.w/u()/(el.querySelectorAll("*").length>12?20:10),10,104)),W=w/n,lap=Math.ceil(h*.24)+2;if(lift)wrap.style.filter=`drop-shadow(0 ${12*u()}px ${14*u()}px rgba(20,16,40,.14))`;
-        const list=Array.from({length:n},(_,i)=>{const s=pin(document.createElement("div")),c=copy.cloneNode(true);if(copy.querySelector("canvas")){const from=copy.querySelectorAll("canvas");c.querySelectorAll("canvas").forEach((v,j)=>v.getContext("2d")?.drawImage(from[j],0,0))}Object.assign(s.style,{position:"absolute",left:0,top:0,width:W+2*lap+"px",height:h+"px",overflow:"hidden",transformOrigin:"0 0"});c.style.left=lap-i*W+"px";s.append(c);wrap.append(s);return s});
+        const list=Array.from({length:n},(_,i)=>{const s=pin(document.createElement("div")),c=twin(copy);Object.assign(s.style,{position:"absolute",left:0,top:0,width:W+2*lap+"px",height:h+"px",overflow:"hidden",transformOrigin:"0 0"});c.style.left=lap-i*W+"px";s.append(c);wrap.append(s);return s});
         const a={wrap,list,n,W,lap,H:h};if(memo)art=a;return a};
       const G0=()=>G().land;
       each(q=>{
@@ -3205,7 +3210,7 @@
           if(into)a.copy.style.height=lerp(el.offsetHeight,g.B.h/g.B.w*el.offsetWidth,g.k(q)).toFixed(2)+"px";
           a.copy.style.transform=`translate(${p[0].toFixed(2)}px,${p[1].toFixed(2)}px) rotate(${r.toFixed(3)}deg) skewX(${skew.toFixed(3)}deg) scale(${S.toFixed(5)}) translate(${-W}px,${-H}px)`;
         }});
-      say({t,get until(){return G0()},grab:true,do:"grab",to:q=>hand(held(q),q),mood},by);
+      say({who:()=>named("叼走",el),t,get until(){return G0()},grab:true,do:"grab",to:q=>hand(held(q),q),mood},by);
       return {el,start:t,get land(){return G0()},hand:held,sounds:[{at:t+.05,sample:"tape-switch",db:-17},{get at(){return G0()},type:"pop",db:-15}]};
     }
     // Take it by a corner, wind up, let go. It spins away. What lay under it stays.
@@ -3216,7 +3221,7 @@
       each(q=>{const g=G(),on=q>t&&q<t+1;shows(el,q<=t);if(!on){if(art)shows(art.wrap,false);return}
         if(!art){const wrap=sheet(),was=el.style.visibility;el.style.visibility="visible";const copy=freeze(el);copy.style.boxShadow=getComputedStyle(el).boxShadow;el.style.visibility=was;copy.style.transformOrigin="0 0";wrap.append(copy);art={wrap,copy}}
         const p=pose(g,q),X=dir<0?el.offsetWidth:0;art.wrap.style.visibility="visible";art.copy.style.transform=`translate(${(g.b.x+p.x+X*g.ratio).toFixed(2)}px,${(g.b.y+p.y).toFixed(2)}px) rotate(${p.r.toFixed(3)}deg) scale(${g.ratio}) translate(${-X}px,0)`});
-      say({t,until:t+wind,grab:true,do:"grab",to:q=>hand(held(q),q),mood},by);
+      say({who:()=>named("甩开",el),t,until:t+wind,grab:true,do:"grab",to:q=>hand(held(q),q),mood},by);
       return {el,start:t,release:t+wind,hand:held,sounds:[{at:t+.04,sample:"page-turn",db:-16},{at:t+wind,sample:"air-swish",db:-21,pitchRate:1.7}]};
     }
     // Press something and it gives: it sinks at the spot you touch, springs back, and its neighbours feel it in turn.
@@ -3224,7 +3229,7 @@
       need(el,"poke");let memo;const G=()=>{if(memo)return memo;const b=box(el,t);if(measured()&&b.w)memo=b;return b};
       each(q=>{const b=G(),s=q-t,m=weigh(b),k=s<-.06||s>1?0:s<0?flow((s+.06)/.06):Math.exp(-8.5*s)*Math.cos(24*s),on=Math.abs(k)>.002;
         el.style.scale=on?(1-lerp(.075,.022,m)*k).toFixed(4):"";el.style.rotate=on?`${((rx-.5)*lerp(7,2,m)*k).toFixed(3)}deg`:"";push(G,crowd(near,el),b,t,q,lerp(.35,.8,m))});
-      say({t,press:true,to:q=>{const b=G();return hand([b.x+b.w*rx,b.y+b.h*ry],q)},until:t+.16,mood,do:how??"press",over},by);
+      say({who:()=>named("点一下",el),t,press:true,to:q=>{const b=G();return hand([b.x+b.w*rx,b.y+b.h*ry],q)},until:t+.16,mood,do:how??"press",over},by);
       return {el,at:t,sounds:[{at:t,sample:"ctrl-key",db:-17}]};
     }
     // Whatever the pointer sweeps past is brushed along a little, one after another, then falls back.
@@ -3239,10 +3244,21 @@
     }
     // Each touch brings its own sound, so the sound sheet finds it whichever style made it.
     const heard=(name,make)=>(el,o={})=>{const out=make(el,o),n=root.__oilTouches=(root.__oilTouches??0)+1,at=o.t??0;root.OilKit?.events?.register({id:`touch-${name}-${n}`,kind:"touch",subject:name,layer:"authored",tStart:Math.max(0,at),tEnd:Math.max(0,at),attributes:{sounds:out.sounds}});return out};
-    return {tow:heard("tow",tow),toss:heard("toss",toss),poke:heard("poke",poke),graze};
+    const own=space.own?.({box,need,sheet,pin,crowd,push,shows,weigh,freeze,twin,measured,flow,bump,seg,say,each,hand,u})??{};
+    return {tow:heard("tow",own.tow??tow),toss:heard("toss",own.toss??toss),poke:heard("poke",own.poke??poke),graze};
   }
   // Boxes by layout alone, untouched by whatever camera is on top. For styles whose things sit in one plane.
+  const named=(what,n)=>{const s=(n?.textContent?.trim()||n?.querySelector?.("img,video")?.getAttribute("src")?.split("/").pop()||n?.getAttribute?.("src")?.split("/").pop()||n?.id||"").replace(/\s+/g," ").slice(0,14);return what+(s?`「${s}」`:"")};
   const within=root=>n=>{let x=0,y=0,e=n;while(e&&e!==root){x+=e.offsetLeft-e.scrollLeft;y+=e.offsetTop-e.scrollTop;e=e.offsetParent}return {x,y,w:n.offsetWidth,h:n.offsetHeight}};
+
+  // Two things want the same pointer. Say which two, when each needs it, and how far apart to move them.
+  const called=b=>{
+    if(b.who)return typeof b.who==="function"?b.who():b.who;
+    const e=typeof b.to==="function"?null:b.to,what=b.press||b.do==="press"?"点":b.grab?"拖":"去";
+    return Array.isArray(e)?`${what} [${e.map(v=>Math.round(v)).join(",")}]`:e?.localName?named(what,e):what+"自己写的那一处";
+  };
+  const clash=(name,a,until,b)=>{const gap=b.t-until,s=v=>v.toFixed(2);
+    return Error(`${name||"光标"}忙不过来：${called(a)}占着它 ${s(a.t)}–${s(until)} 秒，${called(b)} ${s(b.t)} 秒就要用，${gap<0?`叠了 ${s(-gap)} 秒`:`中间只有 ${s(gap)} 秒`}，走不过去。后一个至少再晚 ${s(.3-gap)} 秒，或者前一个早这么多，或者交给另一只手`)};
 
   // A pointer that only needs to be told where to go, what to do there and how it feels.
   // look: options for createOSCursor, or any element whose tip sits at its own 0,0.
@@ -3262,7 +3278,7 @@
     const api={el,cursor,at,
       // Where it stands at second t, posture included. Something may follow it without waiting for the next frame.
       where:t=>beats.length?pose(at,plain(),t,{play,flex:bend,unit,reach}):null,
-      script(list){for(const b of list)check(b,name);beats=[...beats,...list].sort((a,b)=>a.t-b.t);beats.forEach((b,i)=>{const a=beats[i-1];if(a&&b.t-end(a)<.16)throw Error(`${name||"光标"}在 ${end(a).toFixed(2)} 秒才离开上一处，${b.t.toFixed(2)} 秒就要到下一处，走不过去。至少留 0.3 秒，或者交给另一位`)});return api},
+      script(list){for(const b of list)check(b,name);beats=[...beats,...list].sort((a,b)=>a.t-b.t);beats.forEach((b,i)=>{const a=beats[i-1];if(a&&b.t-end(a)<.16)throw clash(name,a,end(a),b)});return api},
       render(t){
         for(const f of things)f(t);if(!beats.length)return null;
         el.style.opacity=String(t>=beats[0].t?1:flow(seg(t,beats[0].t-.7,.16)));
@@ -3280,7 +3296,7 @@
   const FLEX={macos:{lean:11,stretch:.4},tailed:{lean:14,stretch:.5},figma:{lean:24,stretch:.9},piko:{lean:17,stretch:.7},"ipados-dot":{lean:0,stretch:.8}};
   // Pixel pointers of old systems keep perfectly still.
   const flexOf=variant=>FLEX[variant]??{lean:0,stretch:0};
-  (root.OilKit||={}).acting=Object.freeze({route,pose,matrix,verbs,within,actor,beat,wants,check,FLEX,flexOf,MOODS:Object.freeze(MOODS)});
+  (root.OilKit||={}).acting=Object.freeze({route,pose,matrix,verbs,within,actor,beat,wants,check,freeze,clash,named,FLEX,flexOf,MOODS:Object.freeze(MOODS)});
 })(typeof window==="undefined"?globalThis:window);
 
 ;

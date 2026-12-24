@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import external from "./_internal/run.cjs";
-import { join } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
+import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { absolute, inspect } from "./_internal/local-path.mjs";
 import { classify } from "./_internal/policy.mjs";
-import { resolveStyle } from "./_internal/style-paths.mjs";
+import { mergedStyle, resolveStyle } from "./_internal/style-paths.mjs";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
 
 process.env.OIL_KIT_ROOT=import.meta.dirname;
@@ -16,6 +17,15 @@ routes.set("chapters","chapters");routes.set("board","build-board");
 if(process.argv[2]==="cues")process.argv.splice(2,1,"style","cues");
 const sub=routes.get(process.argv[2]);
 // Every command accepts --style as a name or a path. Resolve it once, here.
+// A style that has become part of the others: say so. Asking about it ends there, making a film goes on without it.
+{
+  const a=process.argv;let told=false;
+  for(let i=a.length-1;i>2;i--){
+    if(a[i]===undefined)continue;const both=a[i].startsWith("--style="),name=both?a[i].slice(8):a[i-1]==="--style"||a[2]==="style"&&a[3]==="validate"&&i===4?a[i]:null,say=name&&mergedStyle(name);if(!say)continue;
+    if(!told)console.error(say+"。");told=say;a.splice(both?i:a[i-1]==="--style"?i-1:i,both||a[i-1]!=="--style"?1:2);
+  }
+  if(told&&a[2]==="style"&&!a.some(x=>x==="--style"||x.startsWith("--style="))){console.log(JSON.stringify({ok:true,merged:true,message:told}));process.exit(0)}
+}
 try{
   process.argv.forEach((a,i)=>{
     if(i<3)return;
@@ -23,6 +33,13 @@ try{
     else if(process.argv[i-1]==="--style"&&a&&!a.startsWith("-"))process.argv[i]=resolveStyle(a);
   });
 }catch(e){console.log(JSON.stringify({ok:false,stage:"style",error:e.message}));process.exit(1)}
+// Commands are run from the installed skill, so a relative project or output would be written into it.
+{
+  const a=process.argv,home=resolve(import.meta.dirname,".."),inside=p=>p&&!isAbsolute(p)&&!p.startsWith("-")&&(resolve(p)+sep).startsWith(home+sep),two=/^(style (use|cues)|assets (add|verify|credits)|stock (fetch|batch)|preview (stills|script|animatic|trajectory|handoff))$/;
+  const at=two.test(a[2]+" "+a[3])?4:/^(deliver|draft|export|render|try|cues|board|look)$/.test(a[2])?3:-1;
+  const bad=[a[at],...a.map((v,i)=>/^--(out|proj|sfx-stem)$/.test(a[i-1])?v:/^--(out|proj)=/.test(v)?v.slice(v.indexOf("=")+1):null)].find(inside);
+  if(bad){console.log(JSON.stringify({ok:false,stage:"arguments",error:`${bad} 会落在 Skill 目录里（${resolve(bad)}）。在这里运行时，工程和输出都写完整路径，例如 ${resolve(homedir(),"我的片子")}`}));process.exit(1)}
+}
 if(sub==="style-pack"&&["-h","--help"].includes(process.argv[3])){
   console.log("node kit/oil.mjs style init | validate | validate-all | learn-video (see style --help)");process.exit(0);
 }
@@ -136,10 +153,11 @@ function main() {
     stage = "credits";
     const receipt = run("assets.mjs",["credits",root]);
     result.outputs.credits = join(root,receipt.out);
+    result.privateAssets = receipt.private;
   }
   const {mode,look,audioStatus,outputs,advisories,warnings,auditExemptions} = result;
   console.log(JSON.stringify({ok:result.ok,incomplete:result.incomplete,mode,look,audioStatus,exportId:result.exportId,sha256:result.sha256,assets:result.assets,assetCoverage:result.assetCoverage,plan:result.plan,outputs,
-    auditExemptions,blocking:result.blocking,advisory:result.advisory,advisories,warnings},null,2));
+    auditExemptions,privateAssets:result.privateAssets,blocking:result.blocking,advisory:result.advisory,advisories,warnings},null,2));
 }
 
 try { main(); }

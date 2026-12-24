@@ -3,11 +3,11 @@ name: "freeform-canvas"
 description: "用户指定「无边白板」或无限画布风格制作视频，或比较方向时加载。一块画布边讲边往上添，题目里的东西各用各的样子贴上来：抠好的照片、撕下来的纸条、录音条、便签，用线连着讲清楚。"
 license: MIT
 metadata:
-  version: "7.2.0"
+  version: "7.3.0"
   oil_video_extension: true
   style_id: "freeform-canvas"
   base_skill: oil-video-v2
-  min_base_version: "9.4.0"
+  min_base_version: "9.4.1"
 ---
 
 # 无边白板

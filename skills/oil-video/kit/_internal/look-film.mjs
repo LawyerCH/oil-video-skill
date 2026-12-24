@@ -68,11 +68,13 @@ export async function readFilm(info,energy,image){
     const crowded=cuts.slice(1).map((end,i)=>({start:cuts[i],end,load:Math.round(Math.max(0,...shots.filter(s=>s.t>=cuts[i]&&s.t<end).map(s=>s.lines.reduce((n,b)=>n+load(b.text),0))))})).filter(s=>s.end-s.start>=2&&s.load>=24&&s.load/(s.end-s.start)>12);
     if(tinies.length>=2)bad.push({what:`最挤的一刻有 ${worst[1].lines.length} 行字，${tinies.length} 行在手机上看不清，例如 ${tinies.toSorted((a,b)=>b.text.length-a.text.length).slice(0,4).map(b=>`「${b.text.slice(0,16)}」`).join("")}`,fix:"要紧的放大到画面短边的 3% 以上，不要紧的删掉，纯点缀的可以不管"});
     if(crowded.length)bad.push({what:`字太多，来不及读：${crowded.slice(0,6).map(s=>`${s.start.toFixed(0)}–${s.end.toFixed(0)} 秒约 ${s.load} 个字`).join("，")}`,fix:"普通人边看画面边读，一秒大约七八个字。删掉重复画面的字，或多停一会儿"});
-    if(tinies.length>=2){
-      const boxes=worst[1].lines.filter(b=>b.h<tiny).map(b=>`drawbox=${Math.max(0,b.x-5|0)}:${Math.max(0,b.y-4|0)}:${b.w+10|0}:${b.h+8|0}:color=0xff3b30:t=3`).join(","),wide=info.width>=info.height,phone=wide?740:360;
+    // The sheet always comes: with nothing small, it shows the fullest moment at phone size.
+    const show=tinies.length?worst[1]:shots.toSorted((a,b)=>b.lines.length-a.lines.length)[0];
+    if(lines){
+      const boxes=show.lines.filter(b=>b.h<tiny).map(b=>`drawbox=${Math.max(0,b.x-5|0)}:${Math.max(0,b.y-4|0)}:${b.w+10|0}:${b.h+8|0}:color=0xff3b30:t=3`).join(","),wide=info.width>=info.height,phone=wide?740:360;
       const tag=s=>`pad=iw:ih+34:0:34:color=0x15171a,drawtext=${FONT_OPT}text='${s}':expansion=none:fontsize=19:fontcolor=white:x=10:y=7`;
-      await run("ffmpeg",["-y","-v","error","-i",worst[1].file,"-filter_complex",`[0:v]split[a][b];[a]${boxes},scale=${wide?1280:720}:-2,${tag(`${worst[1].t.toFixed(1)} 秒  红框里的字太小`)}[p];[b]scale=${phone}:-2,${tag("在手机上大约这么大")},pad=${wide?1280:720}:ih:0:0:color=0x15171a[q];[p][q]vstack[v]`,"-map","[v]","-frames:v","1","-q:v","3",image],big);
+      await run("ffmpeg",["-y","-v","error","-i",show.file,"-filter_complex",`[0:v]split[a][b];[a]${boxes?boxes+",":""}scale=${wide?1280:720}:-2,${tag(`${show.t.toFixed(1)} 秒  ${tinies.length?"红框里的字太小":"字最多的一刻 没有太小的"}`)}[p];[b]scale=${phone}:-2,${tag("在手机上大约这么大")},pad=${wide?1280:720}:ih:0:0:color=0x15171a[q];[p][q]vstack[v]`,"-map","[v]","-frames:v","1","-q:v","3",image],big);
     }
-    return {bad,lines,small:tinies.length,image:tinies.length>=2?image:null};
+    return {bad,lines,small:tinies.length,image:lines?image:null};
   }finally{rmSync(tmp,{recursive:true,force:true})}
 }

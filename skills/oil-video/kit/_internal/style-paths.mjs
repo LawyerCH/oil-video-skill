@@ -37,6 +37,9 @@ function names(dir){
     return {name:g.name??title??name,nameEn:g.nameEn,aliases:g.aliases??[],all:[g.name,g.nameEn,title,name,...(g.aliases??[])].filter(Boolean).map(plain)}}
   catch{return {all:[]}}
 }
+// Names that are no longer a style of their own. Asking for one is answered, not refused.
+const MERGED=[{names:["cursor-story","会演的光标","Acting Cursor","光标来演","光标讲故事","光标动画"],say:"「会演的光标」已并入各风格，不再单独一套。选一套带光标的风格照常做，光标自己就会叼走、甩开、点一下和扫过。这次没有套用风格"}];
+export const mergedStyle=value=>bare(value)&&!isStyle(resolve(value))&&!listStyles().some(s=>s.id===value||names(s.dir).all.includes(plain(value)))?MERGED.find(m=>m.names.some(n=>plain(n)===plain(value)))?.say??null:null;
 const bare=value=>!/[\\/]/.test(value)&&value!=="."&&value!=="..";
 // A path stays a path. A plain name is looked up, and a real clash is said out loud.
 export function resolveStyle(value,warn=text=>console.error(text)){

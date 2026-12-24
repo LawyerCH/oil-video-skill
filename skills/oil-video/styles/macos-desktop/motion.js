@@ -37,7 +37,7 @@ OilStyle.define({
       css(tray.el.firstChild,glass(dark));tray.setActive(open);
       const top=47*u,foot=icon+62*u;
       const windows=new Map(),layers=[],focus=[],points=[],holds=[],frames=[],bounces=[],taps=[],closes=[],says=[];let hideAt=Infinity;
-      const cursor=K.canvas.createOSCursor(el,{size:58*u,zIndex:90,burstTheme:tone});
+      const cursor=K.canvas.createOSCursor(el,{size:58*u,zIndex:90,burstTheme:tone,flex:{lean:19,stretch:.6}});
       let path=null;
       // Map a w×h pane onto any four corners.
       function warp(w,h,[a,b,c,d]){
@@ -101,7 +101,7 @@ OilStyle.define({
           if(points.length||taps.length||closes.length||says.length){
             path??=[...points,...says.flatMap(f=>f()),...[...taps,...closes.filter(c=>c.lead).map(c=>({t:c.at-.06,target:()=>D.lamp(c.at-.07),rx:.5,ry:.5,click:true}))].filter(q=>!points.some(p=>p.click&&p.t>q.t-.35&&p.t<q.t+.06))].map(({t,target,rx,ry,click,mood,do:how})=>{const b=D.at(target,t);return {t,x:b.x+b.w*rx,y:b.y+b.h*ry,...(click?{click:true}:{}),...(mood?{mood}:{}),...(how?{do:how}:{})}}).sort((a,b)=>a.t-b.t);
             const hold=holds.find(h=>t>=h.a&&t<=h.b);
-            const acts=(act||act!==false&&K.acting?.wants(path))&&cursor.perform,more=act==null?{}:{act};
+            const acts=act!==false&&cursor.perform,more={act:act===undefined?"story":act};
             if(acts&&hold){cursor.follow(path,hold.a,{...more,perform:false});const [x,y]=hold.at(t);cursor.setMode(hold.mode??"arrow");cursor.setPosition(x,y);cursor.setBody(cursor.perform(t,(q,base)=>{const h=holds.find(h=>q>=h.a&&q<=h.b);return h?h.at(q):base(q)}))}
             else if(hold){cursor.follow(path,hold.a);const [x,y]=hold.at(t);cursor.setMode?.(hold.mode??"arrow");cursor.setPosition(x,y)}
             else cursor.follow(path,t,more);
@@ -110,8 +110,8 @@ OilStyle.define({
         }};
       if(K.acting){
         // 叼走、甩开、点一下、扫过：D.tow(元素,{t,to})、D.toss、D.poke、D.graze。to 写坐标，或者写它要落进的那个元素
-        const hold=h=>holds.push({get a(){return h.t-.02},get b(){return h.until+.02},at:q=>h.to(clamp(q,h.t,h.until)),mode:"hand-grab"});
-        const say=b=>{path=null;const go=(t,more)=>({t,target:()=>b.to(t),rx:.5,ry:.5,...more});if(b.grab){hold(b);says.push(()=>[go(b.t-.04),{...go(b.until+.03),target:()=>b.to(b.until),mood:b.mood,do:"grab"}])}else says.push(()=>[go(b.t,{click:!!b.press,mood:b.mood,do:b.do})])};
+        const hold=h=>holds.push({get a(){return h.t-.02},get b(){return h.until+.02},at:q=>h.to(clamp(q,h.t,h.until)),mode:"arrow"});
+        const say=b=>{path=null;const go=(t,more)=>({t,target:()=>b.to(t),rx:.5,ry:.5,...more});if(b.grab){hold(b);says.push(()=>[go(b.t-.04,{do:"grab"}),{...go(b.until+.03),target:()=>b.to(b.until),mood:b.mood,do:"grab"}])}else says.push(()=>[go(b.t,{click:!!b.press,mood:b.mood,do:b.do})])};
         const V4=K.acting.verbs({layer:over,box:(n,t)=>D.at(n,t),u,at:q=>{const h=holds.find(h=>q>=h.a&&q<=h.b);if(h)return h.at(q);const p=cursor.where?.(q);return p},say,each:f=>frames.push(f)});
         Object.assign(D,V4,{tow(what,o){
           if(typeof what!=="string"&&![...windows.values()].some(w=>w.el===what))return V4.tow(what,o);

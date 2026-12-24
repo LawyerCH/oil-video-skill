@@ -4,7 +4,7 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg 与 ffprobe。认屏上的字和自动抠图另需 macOS 与 swiftc，没有时前者跳过、后者改用手动。
 metadata:
-  version: "9.4.0"
+  version: "9.4.1"
 ---
 
 # Oil Video
@@ -13,7 +13,7 @@ metadata:
 
 **世上真有的东西，先找真素材，找不到再画。** 实物的照片、视频抠成透明底，讲产品就用官网的 logo，直接放到画面上。真的纹理和光影一眼就认得出，画出来的图形比不过。一张画面挑一两样当主角，放大，四周留空，配角用字或小图带过。[怎么找、怎么抠、怎么放](references/media-sourcing.md)。
 
-做出带声音的整片后，在本 Skill 目录运行，任何 mp4 都行，十几秒出结果：
+做出带声音的整片后，在本 Skill 目录运行，成片和工程写完整路径，任何 mp4 都行，十几秒出结果：
 
 ```bash
 node kit/oil.mjs look 成片.mp4              # 找可疑的地方，图和文字放在成片旁的 look-片名/
