@@ -7,7 +7,7 @@
 | [`freeform-canvas`](freeform-canvas/VIDEO_STYLE.md) | 无边白板 | 一块画布，边讲边往上添 | 已验证 |
 | [`ios-mobile`](ios-mobile/VIDEO_STYLE.md) | iOS 风格 | 手指走到哪，答案露到哪 | 候选 |
 | [`macos-desktop`](macos-desktop/VIDEO_STYLE.md) | macOS 风格 | 坐在自己电脑前，看一件事被办成 | 已验证 |
-| [`legal-brief`](legal-brief/VIDEO_STYLE.md) | 法典批注 | 法典纸页上的红笔批注、边注和印章 | 候选 |
+| [`legal-brief`](legal-brief/VIDEO_STYLE.md) | 法典批注 | 法典纸页上的红笔批注、边注和印章；六种摆法换着用 | 已验证 |
 
 ## 使用
 
