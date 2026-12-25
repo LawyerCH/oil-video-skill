@@ -58,7 +58,7 @@ const usage = [
   "          先看半尺寸、原帧率的小样。不写 --range 就看整条粗片，修改后原样再跑",
   "排声音    node kit/oil.mjs cues <PROJ>",
   "          按节奏谱或画面里的点击、拖放等动作写好 cues.json，保留手写清单",
-  "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--vo <WAV> | --premix <audio>] [--workers 1..8] [--fresh]",
+  "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--fps 60] [--crf 12] [--vo <WAV> | --premix <audio>] [--workers 1..8] [--fresh]",
   "          成片、审片页和署名。再出一次时，上一版自动收进 versions/，没变的片段接着用，--fresh 整条重画",
   "",
   "画幅 16:9 / 9:16 / 3:4 / 4:3 / 4:5 / 1:1，默认 16:9。原声路径相对当前工作目录。",
@@ -104,7 +104,7 @@ function run(script, argv) {
 
 async function main() {
   const {values, positionals} = parseArgs({args,allowPositionals:true,options:{
-    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers"]
+    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},fast:{type:"boolean"},readability:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers","fps","crf","width","height","duck-db","entry","title","out"]
       .map(name=>[name,{type:"string",multiple:true}]))
   }});
   if (values.help || !positionals.length) return console.log(usage);
@@ -112,7 +112,7 @@ async function main() {
   command = action;
   if (command==="check") throw Error("没有这一步了。分镜不用送审，直接 node kit/oil.mjs try <PROJ> 试关键的几秒");
   if (!["draft","deliver"].includes(command) || !dir || positionals.length!==2) throw Error(usage);
-  for (const [name,v] of Object.entries(values)) if (name!=="fresh"&&(v.length!==1 || !v[0].trim())) throw Error("参数无效或重复 --"+name);
+  for (const [name,v] of Object.entries(values)) if (!["fresh","fast","readability"].includes(name)&&(v.length!==1 || !v[0].trim())) throw Error("参数无效或重复 --"+name);
   const ratio = values.ratio?.[0]??"16:9";
   if (!["16:9","9:16","3:4","4:3","4:5","1:1"].includes(ratio)) throw Error("不支持的 --ratio "+ratio);
   root = absolute(dir);
@@ -120,6 +120,9 @@ async function main() {
   const argv = [root,"--ratio",ratio];
   if (command==="draft") argv.push("--draft-check");
   if (values.fresh) argv.push("--fresh");
+  if (values.fast) argv.push("--fast");
+  if (values.readability) argv.push("--readability");
+  for (const name of ["fps","crf","width","height","duck-db","entry","title","out"]) if (values[name]) argv.push("--"+name,values[name][0]);
   if (values.workers) {
     if (!/^[1-8]$/.test(values.workers[0])) throw Error("--workers 要填 1 到 8 的整数");
     argv.push("--workers",values.workers[0]);

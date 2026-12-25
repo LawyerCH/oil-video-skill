@@ -4,12 +4,14 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg、ffprobe 与 Chrome。认屏上的字和给视频抠图另需 macOS 14 与 swiftc，没有时前者跳过。照片三个系统都能自动抠，精细抠图第一次要联网下载约 250 MB 的模型。
 metadata:
-  version: "9.7.0"
+  version: "9.8.0"
 ---
 
 # Oil Video
 
-**怎么做由你定，先把整片做出来。** 只给题目时，默认用画面、文字和音效，用户要求配音才配。用网页做动画时，先看半尺寸、原帧率的粗片，改好再出全尺寸。
+**怎么做由你定，先把整片做出来。** 只给题目时，默认用中文口播讲清一件事，配画面、字幕和声音；普法、政策、知识解说、产品介绍、教程这类说明型主题都走这条快路。动手前先读[口播快路](references/voiceover.md)：四条以内口播、底图先搭、按口播时间排画面、单遍成片。用户只想配音乐与音效、或明确不要口播时，才默认纯画面与音效。用网页做动画时，先看半尺寸、原帧率的粗片，改好再出全尺寸。
+
+**版面先给字幕留位：** 成片底部 1/4（75%–100% 高度）只放背景、环境装饰或可被遮住的氛围元素；关键文字、图表、按钮、卡片、字幕以外的信息一律放在 75% 线以上。字幕占在底部 8%–12% 处，有时两行，会遮住这里。
 
 **动手前先给每一屏挑主角：镜头前只能摆一样摸得到的东西，摆什么最能讲这件事？** 讲软件、讲 AI 也一样，想谁在用、手边放着什么。然后搜一次照片，按编号拿一张，抠图和署名它都做好：
 
@@ -40,4 +42,4 @@ node kit/oil.mjs look 改前.mp4 改后.mp4      # 改完对比，看毛病还�
 
 **用户点了某种风格，或想挑一种**：用 `node kit/oil.mjs style list` 查看，再读那一套的 `SKILL.md`。用户没提风格，就不要替用户选。
 
-想要时再看：[修动效](references/debugging.md)、[排节奏](references/craft-and-flow.md)、[网页动画引擎](references/api-cheatsheet.md)、[查网页出片慢在哪](references/render-performance.md)、[内置配乐与音效](references/troubleshooting.md)。
+想要时再看：[口播快路](references/voiceover.md)、[修动效](references/debugging.md)、[排节奏](references/craft-and-flow.md)、[网页动画引擎](references/api-cheatsheet.md)、[查网页出片慢在哪](references/render-performance.md)、[内置配乐与音效](references/troubleshooting.md)。
