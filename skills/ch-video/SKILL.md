@@ -1,7 +1,7 @@
 ---
 name: ch-video
 description: 做视频时使用，画面和做法由你自己定，做完用它看片、听声音、查错，改好再交付。也可以只检查一条现成的视频。不用于静态图文或普通网页开发。
-license: MIT
+license: LicenseRef-CH-Video-NonCommercial-1.0
 compatibility: 需 Node.js 22+、ffmpeg、ffprobe 与 Chrome。认屏上的字和给视频抠图另需 macOS 14 与 swiftc，没有时前者跳过。照片三个系统都能自动抠，精细抠图第一次要联网下载约 250 MB 的模型。
 metadata:
   version: "1.0.1"

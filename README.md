@@ -2,9 +2,9 @@
 
 # CH Video
 
-[![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: MIT](https://img.shields.io/github/license/LawyerCH/ch-video-skill?style=flat-square&color=0077b6)](LICENSE) [![Version](https://img.shields.io/badge/version-1.0.1-0b7285?style=flat-square)](skills/ch-video/SKILL.md)
+[![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: Non-Commercial](https://img.shields.io/badge/license-non--commercial-d97706?style=flat-square)](LICENSE) [![Version](https://img.shields.io/badge/version-1.0.1-0b7285?style=flat-square)](skills/ch-video/SKILL.md)
 
-给 Claude Code、Codex、Cursor 等支持 `SKILL.md` 的 AI 助手用的开源动效视频 Skill。说清楚想讲什么，AI 自己写脚本、做画面、配声音，再用 `look` 检查成片。
+给 Claude Code、Codex、Cursor 等支持 `SKILL.md` 的 AI 助手用的动效视频 Skill（非商业免费，商用需授权）。说清楚想讲什么，AI 自己写脚本、做画面、配声音，再用 `look` 检查成片。
 
 默认中文口播，一次交付三样：成片 **`out/final.mp4`**、播客音频 **`out/final.mp3`**、独立字幕 **`out/final.srt`**。也可以只做画面、文字和音效，或指定一套内置风格。
 
@@ -65,4 +65,4 @@ Windows PowerShell 用 `npx.cmd skills add LawyerCH/ch-video-skill`。也可以�
 
 ## 许可与署名
 
-源码与文档以 [MIT](LICENSE) 发布，基于 [Oil Video](https://github.com/oil-oil/oil-video) 改造，原始版权保留，修改见 [NOTICE](NOTICE.md)。第三方素材、字体与照片署名见 [第三方清单](skills/ch-video/kit/THIRD_PARTY_LICENSES.md) 与各风格 `CREDITS.md`。macOS、iOS 仅指界面风格，与 Apple 无关。
+CH Video 原创代码、文档与 `legal-brief` 风格采用 [CH Video 非商业许可证 1.0](LICENSE)：可免费用于非商业用途，**任何商业使用须事先取得授权**（联系 GitHub @LawyerCH）。基于 [Oil Video](https://github.com/oil-oil/oil-video) 的上游部分仍为 [MIT](OIL-VIDEO-LICENSE.txt)，来源与第三方署名见 [NOTICE](NOTICE.md)、[第三方清单](skills/ch-video/kit/THIRD_PARTY_LICENSES.md) 与各风格 `CREDITS.md`。macOS、iOS 仅指界面风格，与 Apple 无关。

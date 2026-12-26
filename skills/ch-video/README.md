@@ -28,6 +28,6 @@ Windows PowerShell 用 `npx.cmd skills add LawyerCH/ch-video-skill`。也可以�
 
 ## 许可与边界
 
-MIT 许可，基于 Oil Video 改造，详见 [LICENSE](LICENSE)、[NOTICE](NOTICE.md)、[第三方清单](kit/THIRD_PARTY_LICENSES.md) 与根目录 [开发规范](../../DEVELOPMENT.md)。
+CH Video 原创部分采用 [CH Video 非商业许可证 1.0](LICENSE)：非商业免费，**商业使用须事先取得授权**（GitHub @LawyerCH）。基于 Oil Video 的上游部分仍为 [MIT](OIL-VIDEO-LICENSE.txt)，详见 [NOTICE](NOTICE.md)、[第三方清单](kit/THIRD_PARTY_LICENSES.md) 与根目录 [开发规范](../../DEVELOPMENT.md)。
 
 用于普法、政策解读、法律文书指点、产品片与科普等动态短片；不用于静态海报或普通网页开发。成片与素材只写进你指定的工程目录，不上传给 CH Video；AI 助手会读取文案与画面，使用第三方 TTS 时文案会发给对应服务。普法、政策内容请按官方现行文本复核。

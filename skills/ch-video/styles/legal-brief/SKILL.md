@@ -1,7 +1,7 @@
 ---
 name: "legal-brief"
 description: "用户指定「法典批注」风格制作普法、法律文书指点或政策解读视频，或比较方向时加载。案头摊开一份原文，红笔划出要紧处，批注写在页边，改稿、依据与方印逐条落下。"
-license: MIT
+license: LicenseRef-CH-Video-NonCommercial-1.0
 metadata:
   version: "2.0.0"
   oil_video_extension: true

@@ -1,22 +1,40 @@
-MIT License
+CH Video 非商业许可证 1.0
+CH Video Non-Commercial License 1.0
 
-Copyright (c) 2026 oil-oil
-Copyright (c) 2026 CH Video contributors (modifications)
+Copyright (c) 2026 CH Video contributors
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+一、许可范围
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+在遵守本许可证全部条款的前提下，版权所有者授予任何人免费、非独占、不可转让的权利，可以复制、使用、修改、合并、发布和分发 CH Video 的原创部分（包括中文口播快路、三件套交付、subtitles、legal-brief 风格与其修改、衍生作品及文档），但仅限非商业目的。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+二、商业使用须事先取得授权
+
+任何商业使用都必须事先取得版权所有者的书面授权。商业使用包括但不限于：
+
+1. 出售、出租、许可 CH Video 或其衍生作品；
+2. 将 CH Video 用于收费产品、收费服务、付费课程、付费咨询、会员订阅、广告变现或带货推广；
+3. 以获取商业利益或经济报酬为目的，在企业生产经营、内部业务或为客户制作交付物时使用；
+4. 基于 CH Video 提供 SaaS、托管服务、API 服务或其他收费网络服务；
+5. 以商业推广、品牌宣传或其他直接或间接营利为目的的使用。
+
+非商业使用包括个人学习、研究、教学、公益普法与政策宣传等不以营利为目的的使用。是否属于商业使用，以是否直接或间接获取经济收益为准。
+
+商业授权请联系：GitHub @LawyerCH（或仓库维护者）。授权范围、期限与费用以双方书面约定为准。
+
+三、使用条件
+
+1. 分发时必须保留本许可证全文、版权声明与 NOTICE 文件；
+2. 修改或衍生作品须注明修改，并继续按本许可证发布，除非已与版权所有者另行书面约定更宽松或商业条款；
+3. 不得移除、改写或替换本许可证，不得暗示获得 CH Video 或版权所有者背书。
+
+四、上游与第三方
+
+CH Video 基于 Oil Video 的部分（包括上游原有代码及 freeform-canvas、ios-mobile、macos-desktop 风格等）仍按 MIT 许可证提供，全文见 [OIL-VIDEO-LICENSE.txt](OIL-VIDEO-LICENSE.txt)，不因本许可证而改变。第三方图标、字体、音效、配乐、示例照片等继续适用其各自的许可与署名。若本许可证与上游 MIT 许可证冲突，就上游 MIT 部分以 MIT 为准。
+
+五、免责声明
+
+本软件按“现状”提供，不附带任何明示或暗示的担保，包括但不限于适销性、特定用途适用性与非侵权担保。在任何情况下，作者或版权所有者均不对使用本软件所产生的任何索赔、损害或其他责任负责。
+
+六、终止
+
+违反本许可证的任何使用自动终止授权。版权所有者保留本许可证未明确授予的一切权利。

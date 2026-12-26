@@ -2,9 +2,9 @@
 
 # CH Video
 
-[![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: MIT](https://img.shields.io/github/license/LawyerCH/ch-video-skill?style=flat-square&color=0077b6)](LICENSE) [![Version](https://img.shields.io/badge/version-1.0.1-0b7285?style=flat-square)](skills/ch-video/SKILL.md)
+[![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: Non-Commercial](https://img.shields.io/badge/license-non--commercial-d97706?style=flat-square)](LICENSE) [![Version](https://img.shields.io/badge/version-1.0.1-0b7285?style=flat-square)](skills/ch-video/SKILL.md)
 
-An open-source motion-video Skill for Claude Code, Codex, Cursor and other AI assistants that support `SKILL.md`. Describe what you want to say; the assistant writes the script, designs the visuals, adds sound and checks the result with `look`.
+A source-available motion-video Skill for Claude Code, Codex, Cursor and other AI assistants that support `SKILL.md` (free for non-commercial use; commercial use requires permission). Describe what you want to say; the assistant writes the script, designs the visuals, adds sound and checks the result with `look`.
 
 By default it produces a Chinese voiceover in one run and delivers three files: **`out/final.mp4`**, **`out/final.mp3`** and **`out/final.srt`**. Silent visual-only videos and built-in visual styles are also supported.
 
@@ -63,4 +63,4 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) (Chinese). Entry points: [SKILL.md](skills/
 
 ## License & credits
 
-Source and docs are under the [MIT License](LICENSE). CH Video is adapted from [Oil Video](https://github.com/oil-oil/oil-video); original copyrights are retained and modifications are listed in [NOTICE](NOTICE.md). Third-party assets, fonts and photo credits are in [THIRD_PARTY_LICENSES.md](skills/ch-video/kit/THIRD_PARTY_LICENSES.md) and each style's `CREDITS.md`. macOS and iOS refer only to interface styles and are not affiliated with Apple.
+CH Video's original code, docs and `legal-brief` style are under the [CH Video Non-Commercial License 1.0](LICENSE) (Chinese text): free for non-commercial use; **commercial use requires prior written permission** from the copyright holder (contact GitHub @LawyerCH). Portions from [Oil Video](https://github.com/oil-oil/oil-video) remain under the [MIT License](OIL-VIDEO-LICENSE.txt). Upstream, third-party and photo credits are in [NOTICE](NOTICE.md), [THIRD_PARTY_LICENSES.md](skills/ch-video/kit/THIRD_PARTY_LICENSES.md) and each style's `CREDITS.md`. macOS and iOS refer only to interface styles and are not affiliated with Apple.

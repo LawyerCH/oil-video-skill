@@ -1,6 +1,6 @@
 # 开发规范
 
-CH Video 是基于 Oil Video 改造的 MIT 项目。对外统一使用 CH Video 名义，中文为默认文档语言。
+CH Video 基于 Oil Video（MIT）改造。CH Video 原创部分采用非商业许可证：非商业免费，任何商业使用须事先取得授权。对外统一使用 CH Video 名义，中文为默认文档语言。
 
 ## 仓库与版本
 
@@ -49,6 +49,7 @@ node kit/ch.mjs build-explorer --build-catalog --styles-dir "$PWD/styles" --out 
 
 - `README.md` 是中文默认说明，`README.en.md` 为英文版；两者同步但保持简短。操作细节放 [skills/ch-video/README.md](skills/ch-video/README.md)。
 - 对外说明不写上游官网、Pro 版本、价格、购买链接或上游安装命令；这些只出现在 `NOTICE.md`、`LICENSE`、第三方许可与风格 `CREDITS.md` 中。
+- 对外许可写“CH Video 非商业许可证 1.0，商用需授权”；MIT 只用于描述上游 Oil Video 部分，不能写成项目整体是 MIT。
 - 开源说明与注意事项集中在一小节并链接完整清单，不在 README 重复大段署名。
 - 相对链接必须可打开；安装后可用的链接不能指向 Skill 目录之外。
 
@@ -66,6 +67,8 @@ node kit/ch.mjs style validate-all styles
 
 ## 许可
 
-- 根 [LICENSE](LICENSE)、`skills/ch-video/LICENSE` 与各风格 `LICENSE` 必须同时保留 `Copyright (c) 2026 oil-oil` 和 `Copyright (c) 2026 CH Video contributors (modifications)`。
+- CH Video 原创代码、修改、文档与 `legal-brief` 采用 [LICENSE](LICENSE)（CH Video 非商业许可证 1.0）；`skills/ch-video/LICENSE` 与 `styles/legal-brief/LICENSE` 同步。非商业免费，**任何商业使用须事先取得版权所有者书面授权**（GitHub @LawyerCH）。
+- 上游 Oil Video 部分保持 MIT：根与 `skills/ch-video/OIL-VIDEO-LICENSE.txt` 保留 `Copyright (c) 2026 oil-oil` 与 MIT 全文；`freeform-canvas`、`ios-mobile`、`macos-desktop` 的 `LICENSE` 保持 MIT。不要移除上游版权，也不要把上游 MIT 部分改成非商业条款。
+- 源码公开但限制商用，不是 OSI 认可的开源许可；对外不要称项目整体为 MIT 或开源许可。
 - 上游来源与修改写进根 `NOTICE.md` 与 `skills/ch-video/NOTICE.md`；第三方图标、字体、音效、配乐、照片的许可与署名（含 `THIRD_PARTY_LICENSES.md`、`sound-library/LICENSES.md`、`music-library/LICENSES.md`、风格 `CREDITS.md` 与 `fonts/README.md`）不得删除。
 - 同步上游时手动挑选提交，不整树覆盖自有功能。
