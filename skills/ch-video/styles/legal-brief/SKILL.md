@@ -7,7 +7,7 @@ metadata:
   oil_video_extension: true
   style_id: "legal-brief"
   base_skill: oil-video-v2
-  min_base_version: "9.7.0"
+  min_base_version: "1.0.1"
 ---
 
 # 法典批注
