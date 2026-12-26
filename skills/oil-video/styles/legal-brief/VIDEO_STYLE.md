@@ -104,7 +104,7 @@ renderAt(0);
 | 2.35–2.87s | `S.note` 右上红边便签：“只写‘一律不退’？甲方违约时，定金要双倍返还。” | card-lift（2.35s）、牵线 silk-shift（2.75s） |
 | 3.50–4.02s | `S.mark` 删除线划掉原句 | pen-stroke `hit`（3.50s） |
 | 4.45–6.05s | `S.redline` 右下改稿面板：划掉 → 荧光铺出改法 → 依据 | silk-shift（4.45s）、pen-stroke `hit`（4.87s）、brush-sweep（5.47s） |
-| 6.40–6.76s | `S.stamp` 红章「建议修改 / 双向对等」 | card-drop `hit`（6.62s）+ wood-knock（6.64s） |
+| 6.40–6.76s | `S.stamp` 红章「建议修改 / 双向对等」 | card-drop `hit`（6.62s）+ bump（6.64s，`db -22`） |
 
 收束后留 1.7 秒给观众读改稿和印章；不要贴到最后一帧。
 
@@ -121,7 +121,7 @@ renderAt(0);
 
 没有口播时默认只用拟音（foley-only），让纸、笔、章的声音把动作钉在时间上；可叠一条很轻的 groove 托底，不要大配乐盖过红笔声。
 
-- 拟音调色板：`silk-shift`（移纸 / 牵线）、`card-lift`（便签入场）、`card-drop`（落纸 / 落章）、`pen-stroke`（划线 / 改稿）、`brush-sweep`（荧光铺改法）、`ui-pop`（可选轻提示）。落章再叠一记 `wood-knock`（`db -17` 左右）。
+- 拟音调色板：`silk-shift`（移纸 / 牵线）、`card-lift`（便签入场）、`card-drop`（落纸 / 落章）、`pen-stroke`（划线 / 改稿）、`brush-sweep`（荧光铺改法）、`ui-pop`（可选轻提示）。落章再叠一记 `bump`（`db -22` 左右）；`wood-knock` 是 `sample` 录音、不是可用的 `type`，不要直接写进 `type`。
 - groove 建议：`warm-pulse`，`bpm 84`，`harmony: "warm-maj9"`，`db: -16`，从 0 铺到 `DURATION`；口播时 `duckDb: -9`。
 - 重音落在“章”和“删除线”上，其他动作轻一点：同一种笔声不要连续三次都加 `hit`。
 - `cues.json` 写法：
@@ -129,7 +129,7 @@ renderAt(0);
 ```json
 {
   "duration": 8.5,
-  "music": { "groove": { "preset": "warm-pulse", "bpm": 84, "harmony": "warm-maj9", "db": -16, "startAt": 0, "endAt": 8.5 } },
+  "groove": { "preset": "warm-pulse", "bpm": 84, "harmony": "warm-maj9", "db": -16, "startAt": 0, "endAt": 8.5 },
   "events": [
     { "id": "paper-in", "at": 0.12, "type": "silk-shift", "db": -24 },
     { "id": "pen-1", "at": 1.30, "type": "pen-stroke", "db": -20 }
