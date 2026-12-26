@@ -1,9 +1,5 @@
 [English](README.en.md) · 中文
 
-<p align="center">
-  <img src="./assets/readme/readme-hero-zh.png" width="100%" alt="CH Video：AI 编写的动效视频，白色画布上把文字、照片、录音条和胶片连入多模态模型。">
-</p>
-
 # CH Video
 
 [![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: MIT](https://img.shields.io/github/license/LawyerCH/ch-video-skill?style=flat-square&color=0077b6)](LICENSE) [![Version](https://img.shields.io/badge/version-1.0.1-0b7285?style=flat-square)](skills/ch-video/SKILL.md)

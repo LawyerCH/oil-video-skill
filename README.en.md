@@ -1,9 +1,5 @@
 [中文](README.md) · English
 
-<p align="center">
-  <img src="./assets/readme/readme-hero-en.png" width="100%" alt="CH Video: AI-authored motion videos, connecting text, photos, audio strips and film to a multimodal model.">
-</p>
-
 # CH Video
 
 [![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: MIT](https://img.shields.io/github/license/LawyerCH/ch-video-skill?style=flat-square&color=0077b6)](LICENSE) [![Version](https://img.shields.io/badge/version-1.0.1-0b7285?style=flat-square)](skills/ch-video/SKILL.md)
