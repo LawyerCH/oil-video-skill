@@ -2,65 +2,66 @@
 
 # CH Video
 
-[![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: Non-Commercial](https://img.shields.io/badge/license-non--commercial-d97706?style=flat-square)](LICENSE) [![Version](https://img.shields.io/badge/version-1.0.1-0b7285?style=flat-square)](skills/ch-video/SKILL.md)
+A video-making skill for AI assistants. Once installed, just tell your AI what video you want; it builds the visuals, voiceover and subtitles and gives you three files:
 
-A source-available motion-video Skill for Claude Code, Codex, Cursor and other AI assistants that support `SKILL.md` (free for non-commercial use; commercial use requires permission). Describe what you want to say; the assistant writes the script, designs the visuals, adds sound and checks the result with `look`.
+- **Video**: `final.mp4`
+- **Audio**: `final.mp3`
+- **Subtitles**: `final.srt`
 
-By default it produces a Chinese voiceover in one run and delivers three files: **`out/final.mp4`**, **`out/final.mp3`** and **`out/final.srt`**. Silent visual-only videos and built-in visual styles are also supported.
+## Step 1: Install
 
-## Quick start
+Copy this message to your AI:
 
-```bash
+```text
+Please install the CH Video skill:
 npx skills add LawyerCH/ch-video-skill
+When it is installed, tell me and list the available styles.
 ```
 
-On Windows PowerShell use `npx.cmd skills add LawyerCH/ch-video-skill`. Or copy `skills/ch-video` into your assistant's skills directory.
+## Step 2: Pick a style and copy a prompt
 
-Then try a prompt:
+Prompts are in Chinese because the default voiceover is Chinese.
 
-- Legal explainer: Use CH Video's legal-brief style to make a 25-second explainer on Article 587 of China's Civil Code, delivering MP4, MP3 and SRT.
-- AI explainer: Use CH Video's freeform-canvas style to make a 15-second primer using photos, paper strips, film and sticky notes.
-- Software demo: Use CH Video's macOS style and these screenshots to make a 15-second feature demo.
-- Mobile demo: Use CH Video's iOS style to make a 12-second clip showing an AI answering an unknown call.
+### Style 1: legal-brief
 
-Requirements: **Node.js 22+**, **Chrome / Chromium**, **FFmpeg** and **ffprobe** (Ruby and YAML only for validating custom styles). Voiceover can use your own recording or the optional Bailian CLI (`bl speech synthesize`, login and usage fees required). Verified on macOS and Windows 11; Linux is untested. See the [Skill README](skills/ch-video/README.md).
+Legal and policy topics presented as red-pen notes, margin comments and stamps on a paper page.
 
-## Built-in styles (4)
+<img src="./skills/ch-video/styles/legal-brief/scenes.jpg" width="100%" alt="legal-brief style examples.">
 
-**legal-brief (verified)** — legal explainers, document guidance and policy explainers, with six reusable layouts.
+```text
+用 CH Video 的法典批注风格，做一条约 25 秒的普法口播短片，讲清《民法典》第 587 条定金罚则。交付成片、配音音频和字幕文件。
+```
 
-<p align="center">
-  <img src="./skills/ch-video/styles/legal-brief/scenes.jpg" width="100%" alt="legal-brief style: six example scenes.">
-</p>
+### Style 2: freeform-canvas
 
-**freeform-canvas (verified)** — photos, paper strips, recordings, film and notes on a white canvas.
+Photos, paper strips, recordings, film and sticky notes added to a white canvas as the story unfolds.
 
-<p align="center">
-  <img src="./assets/readme/freeform-canvas-en.gif" width="100%" alt="freeform-canvas style preview.">
-</p>
+<img src="./assets/readme/freeform-canvas-en.gif" width="100%" alt="freeform-canvas style example.">
 
-**macos-desktop (verified)** — software demos and workplace stories from a desktop point of view.
+```text
+用 CH Video 的无边白板风格，做一条约 15 秒的科普短片，用照片、纸条、胶片和便签讲清楚 AI 是怎么学会分辨猫和狗的。交付成片、配音音频和字幕文件。
+```
 
-<p align="center">
-  <img src="./assets/readme/macos-desktop.gif" width="100%" alt="macos-desktop style preview.">
-</p>
+### Style 3: macOS style
 
-**ios-mobile (candidate)** — mobile UI demos and vertical clips driven by touch gestures.
+Software windows shown from a desktop view, great for feature demos and workplace stories.
 
-<p align="center">
-  <img src="./assets/readme/ios-mobile.gif" width="100%" alt="ios-mobile style preview.">
-</p>
+<img src="./assets/readme/macos-desktop.gif" width="100%" alt="macos-desktop style example.">
 
-## Deliverables & features
+```text
+用 CH Video 的 macOS 风格，用这几张截图做一条约 15 秒的软件功能演示，保留真实界面。交付成片、配音音频和字幕文件。
+```
 
-- **Subtitles**: prefer `subtitles.srt` in the project root; otherwise sample `[data-oil-subtitle]` from the page. `subtitles` can also export SRT on its own.
-- **Audio**: own recording or Bailian TTS, mixed with foley and music into `final.mp3` (48 kHz stereo). Silent films skip MP3.
-- **Features**: natural motion, real cursor interactions, automatic `look` review, a bottom-quarter subtitle safe zone, material capture and cutouts, delivery checks, and custom or reference-based styles.
+### Style 4: iOS style
 
-## Development
+Full-screen phone interface, great for app demos and vertical clips.
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) (Chinese). Entry points: [SKILL.md](skills/ch-video/SKILL.md) · [voiceover.md](skills/ch-video/references/voiceover.md) · [api-cheatsheet.md](skills/ch-video/references/api-cheatsheet.md) · [style-spec.md](skills/ch-video/references/style-spec.md) · [troubleshooting.md](skills/ch-video/references/troubleshooting.md)
+<img src="./assets/readme/ios-mobile.gif" width="100%" alt="ios-mobile style example.">
 
-## License & credits
+```text
+用 CH Video 的 iOS 风格，做一条约 12 秒的手机短片，演示滑动让 AI 代接陌生来电并自动回复快递消息。交付成片、配音音频和字幕文件。
+```
 
-CH Video's original code, docs and `legal-brief` style are under the [CH Video Non-Commercial License 1.0](LICENSE) (Chinese text): free for non-commercial use; **commercial use requires prior written permission** from the copyright holder (contact GitHub @LawyerCH). Portions from [Oil Video](https://github.com/oil-oil/oil-video) remain under the [MIT License](OIL-VIDEO-LICENSE.txt). Upstream, third-party and photo credits are in [NOTICE](NOTICE.md), [THIRD_PARTY_LICENSES.md](skills/ch-video/kit/THIRD_PARTY_LICENSES.md) and each style's `CREDITS.md`. macOS and iOS refer only to interface styles and are not affiliated with Apple.
+## License
+
+Free for non-commercial use. Commercial use requires prior authorization. See [LICENSE](LICENSE) and [NOTICE](NOTICE.md).
