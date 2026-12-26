@@ -1,4 +1,4 @@
-// 法典批注 · 案头工具：桌面、纸页、页边批注、印章、改稿面板、时间轴；
+// 法律人 · 案头工具：桌面、纸页、页边批注、印章、改稿面板、时间轴；
 // 动作有红笔标记、手绘箭头、红勾。底部的 1/4 只留给背景和字幕，所有内容都在 75% 高度以上。
 OilStyle.define({
   id: "legal-brief",
@@ -114,7 +114,7 @@ OilStyle.define({
     // 案头桌面：只有纸、光、一点木纹；页眉与元信息都在顶部，底部 1/4 留空给字幕。
     desk({ node }, host = document.body, opts = {}) {
       if (host && host.nodeType !== 1) { opts = host; host = document.body; }
-      const { label = "法典批注", chapter = "", page = "", footnote = "示意画面 · 以现行文本为准", rightNote = "个案请咨询执业律师" } = opts;
+      const { label = "法律人", chapter = "", page = "", footnote = "示意画面 · 以现行文本为准", rightNote = "个案请咨询执业律师" } = opts;
       const W = innerWidth, H = innerHeight, u = H / 1080;
       const css = document.createElement("style");
       css.textContent = `

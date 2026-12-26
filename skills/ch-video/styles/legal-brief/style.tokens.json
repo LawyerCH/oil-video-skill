@@ -3,17 +3,18 @@
   "kind": "style-spec",
   "id": "legal-brief",
   "name": "legal-brief",
-  "title": "法典批注",
+  "title": "法律人风格",
   "version": "2.0.0",
   "status": "verified",
   "category": "legal-policy",
   "gallery": {
     "group": "知识与文书",
-    "name": "法典批注",
+    "name": "法律人风格",
     "nameEn": "Legal Margin Notes",
     "phrase": "案头一份原文，红笔划出要紧处，批注落在页边",
     "aliases": [
-      "法典批注",
+      "法律人",
+      "法律人风格",
       "案头批注",
       "法律批注",
       "普法风格",
@@ -221,7 +222,7 @@
     "字体依赖 macOS 系统自带的宋体（Songti SC）、楷体（Kaiti SC）、苹方（PingFang SC）；其他系统按 style.tokens.json 字体回退，字宽与换行需重测"
   ],
   "preview": "preview.jpg",
-  "previewSha256": "1b6623ad7b01d316725670d0bcae127ed5b5b1c37681ea1c013fe70e66073ad1",
+  "previewSha256": "efbf6e3668131d53872ef680b0a8c9b22ca09cf311fc4abd3d071acb5d599a01",
   "ideation": {
     "intent": "在案头读一份真实的法条、合同或政策原文：原文摆在纸上，红笔划出要紧处，批注写在页边，改法、依据和方印当场落下。观众不是来看法槌天平的，而是看清一段原文怎么读、哪里要改、期限怎么算。",
     "audience": "面向普通人做普法、手把手改一份合同/借条/起诉状、给经营者或家庭讲清新政策时用。先问：这条原文里哪一句最要紧？哪一句普通人读不懂？哪一句写错了？哪一步最容易错过？只留下那一句来划、来批、来改。",

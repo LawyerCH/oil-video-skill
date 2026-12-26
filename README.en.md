@@ -22,19 +22,19 @@ When it is installed, tell me and list the available styles.
 
 Prompts are in Chinese because the default voiceover is Chinese.
 
-### Style 1: legal-brief
+### Style 1: legal-brief (法律人风格)
 
 **Prompt**
 
 ```text
-用 CH Video 的法典批注风格，做一条约 25 秒的普法口播短片，讲清《民法典》第 587 条定金罚则。交付成片、配音音频和字幕文件。
+用 CH Video 的法律人风格，做一条约 25 秒的普法口播短片，讲清《民法典》第 587 条定金罚则。交付成片、配音音频和字幕文件。
 ```
 
 **What you get**
 
-Laws, contract clauses and policies shown as red-pen notes, margin comments and stamps on a paper page. Six layouts are available:
+Red-pen notes, edits and a stamp on a contract page:
 
-<img src="./skills/ch-video/styles/legal-brief/scenes.jpg" width="100%" alt="legal-brief style examples.">
+<img src="./assets/readme/legal-brief.gif" width="100%" alt="legal-brief style example: red-pen notes, edits and a stamp on a contract page.">
 
 ### Style 2: freeform-canvas
 

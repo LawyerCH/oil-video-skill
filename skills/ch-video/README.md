@@ -2,7 +2,7 @@
 
 做视频用的 Skill 与工具箱。说清想讲什么，AI 自己写脚本、定画面、配声音，做完用 `look` 查错并交付成片。
 
-默认中文口播，`deliver` 一次交付三样：**成片 `out/final.mp4`、播客音频 `out/final.mp3`、独立字幕 `out/final.srt`**。也可以只做画面、文字和音效，或套用内置风格（法典批注、无边白板、macOS、iOS）。
+默认中文口播，`deliver` 一次交付三样：**成片 `out/final.mp4`、播客音频 `out/final.mp3`、独立字幕 `out/final.srt`**。也可以只做画面、文字和音效，或套用内置风格（法律人风格、无边白板、macOS、iOS）。
 
 ## 安装
 

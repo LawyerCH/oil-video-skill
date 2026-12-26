@@ -1,4 +1,4 @@
-# 法典批注（`legal-brief`）
+# 法律人风格（`legal-brief`）
 
 ## 视觉意图
 
@@ -52,7 +52,7 @@
 
 ### 案头布局
 
-- **页眉在顶部。** `S.desk` 把「法典批注」、章节、页码、左右两行小字元信息收在 4.2%–8.6% 高度；没有页脚。
+- **页眉在顶部。** `S.desk` 把「法律人」、章节、页码、左右两行小字元信息收在 4.2%–8.6% 高度；没有页脚。
 - **底部 1/4 留白。** 75%–100% 高度只允许桌面背景和后期字幕；纸、便签、章、时间轴一概不能进去。时间轴建议放在 `y .62–.70`，标签不要低过 75%。
 - **一主一辅。** 一页最多一张主纸 + 一张窄便签（或双纸），纸张宽 0.50–0.56 或改稿面板 0.27–0.30；留出纸张四周至少 5% 的桌沿，不把纸顶到画框。
 - **纸上的小字只服务原文。** 纸底部的 source（法条出处）和 pageNote 留在纸内；免责声明放纸底来源行或页眉 rightNote，不要单独在底部 1/4 加页脚。
@@ -68,7 +68,7 @@
 ```html
 <script src="/__kit__/oil-runtime.js"></script><script src="oil-style.js"></script><script>
 const S = OilKit.styled;
-const D = S.desk(document.body, { label: "法典批注", chapter: "普法 · 法条拆解", page: "01 / 06", footnote: "以现行文本为准", rightNote: "个案请咨询执业律师" });
+const D = S.desk(document.body, { label: "法律人", chapter: "普法 · 法条拆解", page: "01 / 06", footnote: "以现行文本为准", rightNote: "个案请咨询执业律师" });
 // 放纸、便签、印章、时间轴，再放动作
 window.DURATION = 4.9;
 window.renderAt = t => D.render(t);
@@ -78,7 +78,7 @@ renderAt(0);
 
 ### 部件
 
-- **`S.desk(host, opts?)`**：在 `host`（通常是 `document.body`）铺开暖色案头、纹理、页眉、章节、页码与元信息。`opts`：`label`（默认“法典批注”）、`chapter`、`page`、`footnote`（默认“示意画面 · 以现行文本为准”）、`rightNote`（默认“个案请咨询执业律师”）。返回 `D`，提供 `el`、`W`、`H`、`u`（1080 基准缩放）、`tick(fn)`、`render(t)`。它不生成页脚，底部 1/4 保持为空。
+- **`S.desk(host, opts?)`**：在 `host`（通常是 `document.body`）铺开暖色案头、纹理、页眉、章节、页码与元信息。`opts`：`label`（默认“法律人”）、`chapter`、`page`、`footnote`（默认“示意画面 · 以现行文本为准”）、`rightNote`（默认“个案请咨询执业律师”）。返回 `D`，提供 `el`、`W`、`H`、`u`（1080 基准缩放）、`tick(fn)`、`render(t)`。它不生成页脚，底部 1/4 保持为空。
 - **`S.paper(D, opts)`**：一张纸页。`x,y,w,h` 为画幅比例；`kind` 是左上角小标签（法条 / 文书 / 政策 / 借条 / 标准）；`title`、`subtitle`、`body`（HTML，可用 `<p>`、`<br>`、`<span id>`）、`source`（纸底来源）、`pageNote`（纸底右侧小字）；`t` 入场时刻、`dur`（默认 .66）、`from`（`"bottom"|"top"|"left"|"right"`，默认 `"bottom"`）、`tilt`（微小倾角，默认 0）、`tone`（`"paper"|"dark"`，默认 `"paper"`）。返回 `{ el, wrap, sheet, body, t, land }`，`land` 是落纸时刻。需要更紧的段落距时，在页面的 `<style>` 里覆盖 `.lb-paper-body p{margin:0 0 .24em}`。
 - **`S.note(D, opts)`**：页边批注。`text`（HTML 字符串）、`x,y,w`（比例；高度自适应）、`label`（便签小标题）、`tone`（`"pen"` 红边白纸或 `"marker"` 黄色便签，默认 `"pen"`）、`size`（批注字号基准，默认 33）、`tilt`（默认 1.6）、`t`、`dur`（默认 .52）、`lead`（可选，CSS 选择器：画一条从原文到便签的细红牵线）。返回 `{ el, body, t, land }`。
 - **`S.stamp(D, opts)`**：方印。`text`（主印文）、`sub`（副印文）、`x,y`（印心位置比例）、`size`（相对屏高，默认 .16）、`rot`（默认 -7）、`color`（默认红 `#B23A2E`，可用绿 `#2F6B4F`）、`t`、`dur`（默认 .36）。落下时先压后回弹，`land = t + dur * .62`。只做编辑性印章，不仿官方公章。

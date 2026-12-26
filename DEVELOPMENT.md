@@ -37,7 +37,7 @@ skills/ch-video/          Skill 本体：SKILL.md、README.md、kit/、reference
 
 - `VIDEO_STYLE.md` 必须有意图、视觉、运动节奏、反模式四类标题，且提到所有导出的 `S.*`。
 - 状态分 `verified` 与 `single-video-candidate`；`verified` 要求六种以上摆法与完整凭证。
-- 法典批注（`legal-brief`）必须保持六种摆法：法条拆解、时限提醒、条款改写、风险清单、政策双纸对照、流程时间轴；法条、政策内容按官方现行文本核对，示例数字标来源。
+- 法律人（`legal-brief`）必须保持六种摆法：法条拆解、时限提醒、条款改写、风险清单、政策双纸对照、流程时间轴；法条、政策内容按官方现行文本核对，示例数字标来源。
 - 新增或改动风格后跑 `style validate`，再重建目录（必须用绝对路径）：
 
 ```bash
