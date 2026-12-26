@@ -1,16 +1,16 @@
 [English](README.md) · 中文
 
 <p align="center">
-  <img src="./assets/readme/readme-hero-zh.png" width="100%" alt="Oil Video：让 AI 写出干净流畅的动效视频——白色画布上把文字、猫咪照片、录音条和山雾胶片连入多模态模型，右侧便签写出它看懂的内容。">
+  <img src="./assets/readme/readme-hero-zh.png" width="100%" alt="CH Video：让 AI 写出干净流畅的动效视频——白色画布上把文字、猫咪照片、录音条和山雾胶片连入多模态模型，右侧便签写出它看懂的内容。">
 </p>
 
 <p align="center">
   <a href="https://video.oiloil.org">▶ 看 40 秒介绍</a>
 </p>
 
-# Oil Video
+# CH Video
 
-[![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![官网](https://img.shields.io/badge/官网-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
+[![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: MIT](https://img.shields.io/github/license/LawyerCH/ch-video-skill?style=flat-square&color=0077b6)](LICENSE) [![官网](https://img.shields.io/badge/官网-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
 
 给 Claude Code、Codex、Cursor 及任意兼容 `SKILL.md` 的 AI 助手用的开源动效视频 Skill。发一句需求、选一套风格，就能生成带配乐和动效的宣传片、产品演示和知识解说视频。免费版自带 **3 套风格**（MIT 许可可商用）；**Pro** 含**全部风格**（另加 **Notion 风格**、**复古 Windows 风格**、**意象 3D**、**Piko** 及后续更新）、口播自动配画面和字幕、自动粗剪，以及能反复用的素材库。
 
@@ -53,7 +53,7 @@
 ### 1. 安装
 
 ```bash
-npx skills add oil-oil/oil-video
+npx skills add LawyerCH/ch-video-skill
 ```
 
 自动装好 Skill 和免费版 3 套风格。
@@ -69,20 +69,20 @@ npx skills add oil-oil/oil-video
 
 - **AI 科普（无边白板）：**
   ```text
-  用 Oil Video 的无边白板风格，做一条 15 秒的 AI 科普短片，用照片、纸条、胶片和便签讲清楚 AI 是怎么学会分辨猫和狗的。
+  用 CH Video 的无边白板风格，做一条 15 秒的 AI 科普短片，用照片、纸条、胶片和便签讲清楚 AI 是怎么学会分辨猫和狗的。
   ```
 - **软件演示（macOS 风格）：**
   ```text
-  用 Oil Video 的 macOS 风格，用这几张截图做一条 15 秒的功能演示，保留真实界面原貌。
+  用 CH Video 的 macOS 风格，用这几张截图做一条 15 秒的功能演示，保留真实界面原貌。
   ```
 - **手机演示（iOS 风格）：**
   ```text
-  用 Oil Video 的 iOS 风格，做一条 12 秒的手机场景短片，演示滑动让 AI 代接陌生来电并自动回复快递。
+  用 CH Video 的 iOS 风格，做一条 12 秒的手机场景短片，演示滑动让 AI 代接陌生来电并自动回复快递。
   ```
 
 ### 运行环境
 
-需要 **Node.js**、**Chrome / Chromium**、**FFmpeg** 和 **ffprobe**（校验自建风格还需 **Ruby**）。已在 macOS 和 Windows 11 验证出片，Linux 待实机验证。详见[运行环境与依赖](skills/oil-video/README.md#兼容性与依赖)。
+需要 **Node.js**、**Chrome / Chromium**、**FFmpeg** 和 **ffprobe**（校验自建风格还需 **Ruby**）。已在 macOS 和 Windows 11 验证出片，Linux 待实机验证。详见[运行环境与依赖](skills/ch-video/README.md#兼容性与依赖)。
 
 ---
 
@@ -127,8 +127,8 @@ npx skills add oil-oil/oil-video
 ## 许可与署名
 
 - 源码与原创壁纸：[MIT 许可](LICENSE)
-- 内置音效、配乐（CC0 1.0，无需署名）与图标声明：[第三方许可清单](skills/oil-video/kit/THIRD_PARTY_LICENSES.md)
-- 无边白板随包字体子集（SIL OFL 1.1——思源黑体、思源宋体、按要求改名后的 IBM Plex Mono 子集、Instrument Serif 斜体）：[字体说明](skills/oil-video/styles/freeform-canvas/fonts/README.md)
+- 内置音效、配乐（CC0 1.0，无需署名）与图标声明：[第三方许可清单](skills/ch-video/kit/THIRD_PARTY_LICENSES.md)
+- 无边白板随包字体子集（SIL OFL 1.1——思源黑体、思源宋体、按要求改名后的 IBM Plex Mono 子集、Instrument Serif 斜体）：[字体说明](skills/ch-video/styles/freeform-canvas/fonts/README.md)
 - 顶部横图与 iOS 风格 `scenes.jpg` 猫咪照片：[*Cat in Efremov, Russia1*](https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg) by Юрий Д.К.（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已裁切）
 - iOS 风格 `scenes.jpg` 小狗照片：[*Dog in Wae Rebo village, Flores Island, Indonesia, 20250824 0720 2989*](https://commons.wikimedia.org/wiki/File:Dog_in_Wae_Rebo_village,_Flores_Island,_Indonesia,_20250824_0720_2989.jpg) by Jakub Hałun（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已裁切）
 - macOS 风格 `scenes.jpg` 照片：
@@ -136,6 +136,6 @@ npx skills add oil-oil/oil-video
   - [*Latte art at Balzac's*](https://commons.wikimedia.org/wiki/File:Latte_art_at_Balzac%27s.jpg) by Linda N.（[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)，已裁切）
   - [*Pre-roasted Coffee Beans (11516809276)*](https://commons.wikimedia.org/wiki/File:Pre-roasted_Coffee_Beans_(11516809276).jpg) by Paul Galow（[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)，已裁切）
   - [*Madagascar’s southwestern coast along the Mozambique Channel*](https://images.nasa.gov/details/iss075e0085243) by NASA / Jessica Meir（`iss075e0085243`，NASA 公开素材，不代表 NASA 认可本产品）
-- 各风格完整样片照片清单（含 CC0 与公有领域素材）：[无边白板](skills/oil-video/styles/freeform-canvas/CREDITS.md) · [macOS 风格](skills/oil-video/styles/macos-desktop/CREDITS.md) · [iOS 风格](skills/oil-video/styles/ios-mobile/CREDITS.md)
-- 商标说明：macOS、iOS、Windows、Notion 仅用来说明画面对应的界面风格，Oil Video 与 Apple、Microsoft、Notion 无关。
+- 各风格完整样片照片清单（含 CC0 与公有领域素材）：[无边白板](skills/ch-video/styles/freeform-canvas/CREDITS.md) · [macOS 风格](skills/ch-video/styles/macos-desktop/CREDITS.md) · [iOS 风格](skills/ch-video/styles/ios-mobile/CREDITS.md)
+- 商标说明：macOS、iOS、Windows、Notion 仅用来说明画面对应的界面风格，CH Video 与 Apple、Microsoft、Notion 无关。
 - 官网：[video.oiloil.org](https://video.oiloil.org)

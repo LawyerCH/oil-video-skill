@@ -1,16 +1,16 @@
 English · [中文](README.zh-CN.md)
 
 <p align="center">
-  <img src="./assets/readme/readme-hero-en.png" width="100%" alt="Oil Video: Motion videos with real craft — a whiteboard explainer placing a torn line of text, a cat photo cutout, a voice waveform strip, and a misty mountain filmstrip wired into a multimodal model with a sticky note showing what it found.">
+  <img src="./assets/readme/readme-hero-en.png" width="100%" alt="CH Video: Motion videos with real craft — a whiteboard explainer placing a torn line of text, a cat photo cutout, a voice waveform strip, and a misty mountain filmstrip wired into a multimodal model with a sticky note showing what it found.">
 </p>
 
 <p align="center">
   <a href="https://video.oiloil.org">▶ Watch 40-second intro</a>
 </p>
 
-# Oil Video
+# CH Video
 
-[![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
+[![GitHub Stars](https://img.shields.io/github/stars/LawyerCH/ch-video-skill?style=flat-square&color=0b0b0c)](https://github.com/LawyerCH/ch-video-skill/stargazers) [![License: MIT](https://img.shields.io/github/license/LawyerCH/ch-video-skill?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
 
 A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **all official styles** (adding **Notion Style**, **Retro Windows Style**, **Abstract 3D**, **Piko**, plus future updates), voiceover visuals with subtitles, auto rough-cut, and a reusable media library.
 
@@ -53,7 +53,7 @@ Full-screen mobile interface driven by tap, drag, swipe, and pinch gestures. For
 ### 1. Install
 
 ```bash
-npx skills add oil-oil/oil-video
+npx skills add LawyerCH/ch-video-skill
 ```
 
 Installs the skill and all 3 free styles together.
@@ -69,20 +69,20 @@ Clone this repository and copy the skill folders into your agent's skills direct
 
 - **AI Explainer (Infinite Whiteboard):**
   ```text
-  Use Oil Video with Infinite Whiteboard to make a 15-second AI explainer showing how AI learns to tell cats and dogs apart, using photos, paper notes, a filmstrip, and a sticky note.
+  Use CH Video with Infinite Whiteboard to make a 15-second AI explainer showing how AI learns to tell cats and dogs apart, using photos, paper notes, a filmstrip, and a sticky note.
   ```
 - **Software demo (macOS Style):**
   ```text
-  Use Oil Video with macOS Style to make a 15-second feature demo from these screenshots, keeping the real UI intact.
+  Use CH Video with macOS Style to make a 15-second feature demo from these screenshots, keeping the real UI intact.
   ```
 - **Mobile demo (iOS Style):**
   ```text
-  Use Oil Video with iOS Style to make a 12-second mobile demo showing a swipe-to-answer AI call screen handling a delivery automatically.
+  Use CH Video with iOS Style to make a 12-second mobile demo showing a swipe-to-answer AI call screen handling a delivery automatically.
   ```
 
 ### Requirements
 
-Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus **Ruby** only for validating custom styles). Verified on macOS and Windows 11; Linux is not yet verified on real hardware. See [Environment & Dependencies](skills/oil-video/README.md#兼容性与依赖).
+Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus **Ruby** only for validating custom styles). Verified on macOS and Windows 11; Linux is not yet verified on real hardware. See [Environment & Dependencies](skills/ch-video/README.md#兼容性与依赖).
 
 ---
 
@@ -127,8 +127,8 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
 ## License & Credits
 
 - Code & original wallpapers: [MIT License](LICENSE)
-- Built-in audio (CC0 1.0, no attribution required) & icon notices: [Third-Party Licenses](skills/oil-video/kit/THIRD_PARTY_LICENSES.md)
-- Bundled Infinite Whiteboard font subsets (SIL OFL 1.1 — Noto Sans SC, Noto Serif SC, renamed IBM Plex Mono subset, Instrument Serif Italic): [freeform-canvas/fonts/README.md](skills/oil-video/styles/freeform-canvas/fonts/README.md)
+- Built-in audio (CC0 1.0, no attribution required) & icon notices: [Third-Party Licenses](skills/ch-video/kit/THIRD_PARTY_LICENSES.md)
+- Bundled Infinite Whiteboard font subsets (SIL OFL 1.1 — Noto Sans SC, Noto Serif SC, renamed IBM Plex Mono subset, Instrument Serif Italic): [freeform-canvas/fonts/README.md](skills/ch-video/styles/freeform-canvas/fonts/README.md)
 - Header hero & iOS Style `scenes.jpg` cat photo: [*Cat in Efremov, Russia1*](https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg) by Юрий Д.К. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cropped
 - iOS Style `scenes.jpg` dog photo: [*Dog in Wae Rebo village, Flores Island, Indonesia, 20250824 0720 2989*](https://commons.wikimedia.org/wiki/File:Dog_in_Wae_Rebo_village,_Flores_Island,_Indonesia,_20250824_0720_2989.jpg) by Jakub Hałun ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cropped
 - macOS Style `scenes.jpg` photos:
@@ -136,6 +136,6 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
   - [*Latte art at Balzac's*](https://commons.wikimedia.org/wiki/File:Latte_art_at_Balzac%27s.jpg) by Linda N. ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), cropped
   - [*Pre-roasted Coffee Beans (11516809276)*](https://commons.wikimedia.org/wiki/File:Pre-roasted_Coffee_Beans_(11516809276).jpg) by Paul Galow ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), cropped
   - [*Madagascar’s southwestern coast along the Mozambique Channel*](https://images.nasa.gov/details/iss075e0085243) by NASA / Jessica Meir (`iss075e0085243`, NASA public media; does not imply NASA endorsement)
-- Full per-style sample photo credits (including CC0 & public domain photos): [freeform-canvas](skills/oil-video/styles/freeform-canvas/CREDITS.md) · [macos-desktop](skills/oil-video/styles/macos-desktop/CREDITS.md) · [ios-mobile](skills/oil-video/styles/ios-mobile/CREDITS.md)
-- Trademark notice: macOS, iOS, Windows, and Notion are used purely to describe visual interface styles; Oil Video is not affiliated with Apple, Microsoft, or Notion.
+- Full per-style sample photo credits (including CC0 & public domain photos): [freeform-canvas](skills/ch-video/styles/freeform-canvas/CREDITS.md) · [macos-desktop](skills/ch-video/styles/macos-desktop/CREDITS.md) · [ios-mobile](skills/ch-video/styles/ios-mobile/CREDITS.md)
+- Trademark notice: macOS, iOS, Windows, and Notion are used purely to describe visual interface styles; CH Video is not affiliated with Apple, Microsoft, or Notion.
 - Website: [video.oiloil.org](https://video.oiloil.org)

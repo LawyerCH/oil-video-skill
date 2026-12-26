@@ -1,7 +1,7 @@
 .DS_Store
 node_modules/
 *.mp4
-!skills/oil-video/styles/*/signature.mp4
+!skills/ch-video/styles/*/signature.mp4
 *.wav
 *grid.jpg
 *check.json
