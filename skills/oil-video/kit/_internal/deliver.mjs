@@ -81,6 +81,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
     "allow-hard-cut": { type: "boolean" },
     "allow-custom-dim": { type: "boolean" },
     readability: { type: "boolean" },
+    "allow-no-subtitles": { type: "boolean" },
     out: { type: "string" },
   },
 });
@@ -89,6 +90,8 @@ if (opts.help) {
   const usage=(
     "Usage: node kit/oil.mjs export <project-dir> [options]\n\n" +
     "Options:\n" +
+    "  Formal delivery writes out/final.mp4, out/final.mp3 (podcast audio when the film has sound)\n" +
+    "  and out/final.srt (subtitles from subtitles.srt or the visible [data-oil-subtitle] element).\n" +
     "  Full and --fast write out/cut-seams.jpg and its review.html inspection section.\n" +
     "  Nonempty cues.events also writes out/sfx-stem.wav (cached with mix.wav)\n" +
     "  --draft-check      Half-size draft at project frame rate, with lint, DOM and pacing checks\n" +
@@ -108,6 +111,7 @@ if (opts.help) {
     "  --jpeg-pipe        Faster JPEG frames, pale tints may shift by 2/255\n" +
     "  --png-pipe         Lossless PNG frames (delivery default)\n" +
     "  --readability      Run OCR readability check during audit\n" +
+    "  --allow-no-subtitles  Voiceover delivery without a [data-oil-subtitle] element or subtitles.srt\n" +
     "  --allow-grab-on-element  Suppress grab placement advice\n" +
     "  --allow-style-drift  Waive forbidden transitions but retain the drift report\n" +
     "  --allow-grab-over-text  Allow an intentional grab hotspot on text\n" +
@@ -141,14 +145,17 @@ const frameArgs=["range-frames","global-frame-offset"].flatMap(k=>opts[k]!=null?
 const outDir = join(projDir, "out");
 const tx=transaction();
 const dest=resolve(opts.out||join(outDir,excerpt?"range.mp4":opts["draft-check"]?"draft.mp4":"final.mp4"));
+const destAudio=dest.replace(/\.mp4$/i,".mp3"),destSrt=dest.replace(/\.mp4$/i,".srt");
 let assetCoverage;
 try{
-  if(formal)for(const file of ["out/final.mp4","review.html","CREDITS.md"]){
+  if(formal)for(const file of ["out/final.mp4","out/final.mp3","out/final.srt","review.html","CREDITS.md"]){
     if(file.startsWith("out/")&&!await exists(outDir))continue;
     if(await exists(localAssets.local(projDir,file,"output")))throw Error("已有交付物 "+file);
   }
   if(!/\.mp4$/i.test(dest))throw Error("Expected an MP4 video destination");
   if((formal||opts.out&&basename(dest)!==(excerpt?"range.mp4":"draft.mp4"))&&await exists(dest))throw Error("已有交付物 "+dest);
+  if(formal&&await exists(destAudio))throw Error("已有交付物 "+destAudio);
+  if(formal&&await exists(destSrt))throw Error("已有交付物 "+destSrt);
   if(!formal&&basename(dest).toLowerCase()==="final.mp4")throw Error("已有交付物路径保留给正式版 final.mp4");
   if(opts.premix&&(opts.vo||await exists(join(projDir,"cues.json"))))throw Error("Use --premix without --vo or cues.json");
   assetCoverage=coverage(localAssets.local(projDir,".","dir"),opts);
@@ -346,7 +353,7 @@ async function recordStyle(){
 const cachePath=join(outDir,".audio-cache.json");
 const voDuration=opts.vo?signal.duration:null;
 const pending=[];
-let stemTmp;
+let stemTmp,podcastAudio=null,subtitleOut=null;
 function finish(video){
   const ledger=kitManifest.json(runtimePath);
   ledger.timeMap.output=dest;
@@ -433,6 +440,20 @@ async function prepareAudio(){
   audioStatus="fresh";
 }
 await prepareAudio();
+if(formal){
+  stage="subtitles";
+  const srtTmp=tx.temp(destSrt);
+  const subRes=await runStep("subtitles","subtitles.mjs",[projDir,"--out",srtTmp,"--fps",rate,...dimArgs]);
+  const sub=JSON.parse(subRes.stdout);
+  if(sub.found&&sub.count>0){
+    pending.push([srtTmp,destSrt]);subtitleOut=destSrt;
+  }else{
+    await rm(srtTmp,{force:true});
+    if(opts.vo&&!opts["allow-no-subtitles"])throw Error("missing-subtitles: 口播交付必须带字幕文件。给页面加一个 [data-oil-subtitle] 字幕元素（renderAt(t) 时同步文字与显隐），或在工程根目录放一份 subtitles.srt；确实不需要字幕时加 --allow-no-subtitles。");
+    skipped.push("字幕文件未生成：页面没有 [data-oil-subtitle] 字幕元素，也没有工程根目录的 subtitles.srt。");
+  }
+  if(audioStatus==="silent")skipped.push("播客音频未生成：本片是没有音轨的无声成片（没有 --vo、--premix 或 cues.json）。");
+}
 const preResults=excerpt?[]:[await runStep("dom-check","audit.mjs",["--dom",projDir,...checkArgs,...(draft&&!opts.dsf?["--dsf","0.5"]:[]),...exceptions,"--out",domAuditPath])];
 const audioArgs=audioStatus==="silent"?["--silent"]:["--mix",mixPath,...(stemTmp?["--stem",stemTmp]:[])];
 tx.protect(runtimePath);
@@ -516,6 +537,11 @@ if(separateMix){
       "-af","aresample=48000,apad,atrim=end_sample="+samples,"-c:a","aac","-b:a","160k","-movflags","+faststart",finalVideo]);
     const {stdout}=await execFile("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=nb_frames","-of","csv=p=0",finalVideo]);
     if(Number(stdout)!==count)throw Error((voDuration?"VO":"Audio")+" alignment expected "+count+" frames, got "+stdout.trim());
+    stage="audio-export";
+    const audioOut=tx.temp(destAudio);
+    await execFile("ffmpeg",["-y","-v","error","-i",mixPath,"-vn","-af","aresample=48000,apad,atrim=end_sample="+samples,
+      "-c:a","libmp3lame","-b:a","192k","-ar","48000","-ac","2",audioOut]);
+    pending.push([audioOut,destAudio]);podcastAudio=destAudio;
   }finally{await rm(silentVideo,{force:true})}
 }
 const planned=JSON.parse(renderRes.stdout);
@@ -580,6 +606,8 @@ const summary = {
   elapsedSec: Number(((performance.now() - t0) / 1000).toFixed(2)),
   outputs: {
     video: dest,
+    audio: podcastAudio??undefined,
+    subtitles: subtitleOut??undefined,
     grid: gridRes.ok?gridPath:undefined,
     cutSeams: seamsOk?seamsPath:undefined,
     audit: auditPath,

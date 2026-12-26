@@ -47,6 +47,8 @@ ffmpeg -y -i 工程目录/out/voice-raw.wav \
 
 页面写 `window.DURATION`、`window.renderAt(t)`，底部一只统一字幕胶囊（`[data-oil-subtitle]`），每幕 3–5 个明确时间点，**不要整屏文字卡片重复口播**。颜色、字体、对象只要服务这一条：有一个贯通的视觉母题（徽章、印章、卡片、时间轴等都行），每一幕换构图而不是换 PPT。
 
+**字幕元素与独立字幕文件同源**：字幕胶囊里只放当前这一句字（不要把所有句子都留在 DOM 里），每次 `renderAt(t)` 同步更新文字和不透明度/显隐；`deliver` 会整片按真实 `renderAt(t)` 采样这个元素生成 `out/final.srt`，不需要再维护一份时间轴。想手写分句时，也可以把标准 SRT 放在工程根目录 `subtitles.srt`，导出器会优先用它（画面上的字幕仍照常显示）。
+
 **字幕安全区**：成片底部 1/4（约 75%–100% 高度）不放需要读的元素。字幕胶囊占这一带，所有标题、正文、图表、印章、卡片、脚注都排在 75% 线以上；页脚小字若不是必要就删掉，背景/楼体/光晕等环境层可以延伸到底。设计分镜时先画一条 `75%` 参考线，再看有没有内容越线；每个画幅和每种字幕字号都按同一条线留空。
 
 **提速**：
@@ -79,9 +81,13 @@ node kit/oil.mjs deliver 工程目录 --ratio 16:9 --fps 60 --crf 12 --workers 4
   --vo /绝对路径/工程目录/voice.wav
 ```
 
+- 正式交付一次产出三件套：`out/final.mp4`、`out/final.mp3`（整条混音：口播 + 配乐 + 音效，48kHz 立体声 192kbps，按视频总帧数裁齐，可直接上传播客）、`out/final.srt`（UTF-8 标准 SRT）。`deliver` 的 JSON 结果里对应 `outputs.video / outputs.audio / outputs.subtitles`；下一版交付时旧的 `final.mp4 / final.mp3 / final.srt` 会一起收进 `versions/`。
+- 无声成片不生成 mp3；页面没有字幕元素且根目录没有 `subtitles.srt` 时不生成 srt；带 `--vo` 的口播片若两者都没有，`deliver` 会以 `missing-subtitles` 拦下，补齐或确实不要字幕时加 `--allow-no-subtitles`。
+- 只补字幕或改字幕：`node kit/oil.mjs subtitles 工程目录 --out 工程目录/out/extra.srt`（`--out` 可省，默认 `out/final.srt`；工程根有 `subtitles.srt` 时优先用它）。
+
 ## 6. 交付闸门
 
-一次看这 6 项，全部过了再交给用户：
+一次看这 7 项，全部过了再交给用户：
 
 1. `out/audit.json` 的 `ok === true`，`blocking` 为空；有 error 先改再重导。
 2. `out/grid.jpg` 从头看到尾：每幕有变化，构图不空、不挤，文字压字幕或互相叠的直接改；检查底部 1/4 字幕带里没有关键内容（除了背景/装饰）。
@@ -89,3 +95,4 @@ node kit/oil.mjs deliver 工程目录 --ratio 16:9 --fps 60 --crf 12 --workers 4
 4. 口播句界与字幕切换差不超过 0.15 秒；念法（数字、专名）与文字一致。
 5. 声音图 `00-sound.png`：口播清楚、每幕至少一处轻敲或重音，没有长时间静音；典型口播混音均值约 -17 到 -20 dB，峰值低于 -2.5 dB。
 6. 成片 `ffprobe`：H.264 + AAC，1920×1080、60fps、时长等于 D；文件能直接播放。
+7. 三件套齐全：`out/final.mp4`、`out/final.mp3`、`out/final.srt` 都在交付 JSON 的 `outputs` 里；`ffprobe out/final.mp3` 为 mp3、48kHz、立体声、时长与视频一致（差值不超过 0.05 秒）；打开 `out/final.srt` 抽 2–3 条对一下屏幕上的字幕，首条从 0 秒后开始、最后一条不越过 D、没有空白条或逐帧闪烁碎条。

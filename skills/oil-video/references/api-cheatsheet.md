@@ -63,7 +63,7 @@ node kit/oil.mjs try "$PROJ" --range 1..2.4
 node kit/oil.mjs deliver "$PROJ" --ratio 16:9
 ```
 
-有口播时两条都加 `--vo "$PROJ/voice.wav"`。动作不顺就读[看片与修动效](debugging.md)。
+有口播时两条都加 `--vo "$PROJ/voice.wav"`。正式 `deliver` 会一次交付 `out/final.mp4`、`out/final.mp3`（有声音时的播客音频）和 `out/final.srt`（独立字幕，采样页面 `[data-oil-subtitle]` 或读取根目录 `subtitles.srt`）；字幕写法与三件套核验见[口播快路](voiceover.md)。动作不顺就读[看片与修动效](debugging.md)。
 
 - [运镜、快门、合成、过场与实景](effects.md)
 - [光标叼走、甩开、点一下东西，窗口、打字与画布](interaction.md)

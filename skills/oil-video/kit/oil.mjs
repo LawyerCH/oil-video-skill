@@ -15,7 +15,7 @@ process.env.OIL_KIT_ROOT=import.meta.dirname;
 // A newer Pro is looked for on the side, and mentioned after a film was checked or delivered.
 ask();
 if(/^(look|deliver)$/.test(process.argv[2]))process.on("exit",code=>{if(!code)tell()});
-const routes=new Map(["style-spec","audio-kit","preview","assets","dom-render","dom-check","audit","build-explorer","build-review","capture-asset","media-prep","analyze-ref","style-pack","cmp","stock","cutout","timing-from-srt","look"].map(name=>[name,name]));
+const routes=new Map(["style-spec","audio-kit","preview","assets","dom-render","dom-check","audit","build-explorer","build-review","capture-asset","media-prep","analyze-ref","style-pack","cmp","stock","cutout","timing-from-srt","subtitles","look"].map(name=>[name,name]));
 routes.set("export","deliver");routes.set("style","style-spec");routes.set("audio","audio-kit");routes.set("render","dom-render");routes.set("try","look");
 routes.set("chapters","chapters");routes.set("sticker","sticker");routes.set("board","build-board");
 // Sound follows the page itself and needs no style.
@@ -41,7 +41,7 @@ try{
 // Commands are run from the installed skill, so a relative project or output would be written into it.
 {
   const a=process.argv,home=resolve(import.meta.dirname,".."),inside=p=>p&&!isAbsolute(p)&&!p.startsWith("-")&&(resolve(p)+sep).startsWith(home+sep),two=/^(style (use|cues)|assets (add|verify|credits)|stock (fetch|batch)|preview (stills|script|animatic|trajectory|handoff))$/;
-  const at=two.test(a[2]+" "+a[3])?4:/^(deliver|draft|export|render|try|cues|board|look)$/.test(a[2])?3:-1;
+  const at=two.test(a[2]+" "+a[3])?4:/^(deliver|draft|export|render|try|cues|board|look|subtitles)$/.test(a[2])?3:-1;
   const bad=[a[at],...a.map((v,i)=>/^--(out|proj|sfx-stem)$/.test(a[i-1])?v:/^--(out|proj)=/.test(v)?v.slice(v.indexOf("=")+1):null)].find(inside);
   if(bad){console.log(JSON.stringify({ok:false,stage:"arguments",error:`${bad} 会落在 Skill 目录里（${resolve(bad)}）。在这里运行时，工程和输出都写完整路径，例如 ${resolve(homedir(),"我的片子")}`}));process.exit(1)}
 }
@@ -59,7 +59,9 @@ const usage = [
   "排声音    node kit/oil.mjs cues <PROJ>",
   "          按节奏谱或画面里的点击、拖放等动作写好 cues.json，保留手写清单",
   "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--fps 60] [--crf 12] [--vo <WAV> | --premix <audio>] [--workers 1..8] [--fresh]",
-  "          成片、审片页和署名。再出一次时，上一版自动收进 versions/，没变的片段接着用，--fresh 整条重画",
+  "          成片 out/final.mp4、播客音频 out/final.mp3（有声音时）和字幕 out/final.srt，外加审片页和署名。",
+  "          再出一次时，上一版自动收进 versions/，没变的片段接着用，--fresh 整条重画",
+  "单出字幕  node kit/oil.mjs subtitles <PROJ> [--out out/final.srt]",
   "",
   "画幅 16:9 / 9:16 / 3:4 / 4:3 / 4:5 / 1:1，默认 16:9。原声路径相对当前工作目录。",
   "风格、素材、声音和逐项检查等其余命令见 references/troubleshooting.md。"
@@ -104,7 +106,7 @@ function run(script, argv) {
 
 async function main() {
   const {values, positionals} = parseArgs({args,allowPositionals:true,options:{
-    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},fast:{type:"boolean"},readability:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers","fps","crf","width","height","duck-db","entry","title","out"]
+    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},fast:{type:"boolean"},readability:{type:"boolean"},"allow-no-subtitles":{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers","fps","crf","width","height","duck-db","entry","title","out"]
       .map(name=>[name,{type:"string",multiple:true}]))
   }});
   if (values.help || !positionals.length) return console.log(usage);
@@ -112,7 +114,7 @@ async function main() {
   command = action;
   if (command==="check") throw Error("没有这一步了。分镜不用送审，直接 node kit/oil.mjs try <PROJ> 试关键的几秒");
   if (!["draft","deliver"].includes(command) || !dir || positionals.length!==2) throw Error(usage);
-  for (const [name,v] of Object.entries(values)) if (!["fresh","fast","readability"].includes(name)&&(v.length!==1 || !v[0].trim())) throw Error("参数无效或重复 --"+name);
+  for (const [name,v] of Object.entries(values)) if (!["fresh","fast","readability","allow-no-subtitles"].includes(name)&&(v.length!==1 || !v[0].trim())) throw Error("参数无效或重复 --"+name);
   const ratio = values.ratio?.[0]??"16:9";
   if (!["16:9","9:16","3:4","4:3","4:5","1:1"].includes(ratio)) throw Error("不支持的 --ratio "+ratio);
   root = absolute(dir);
@@ -122,6 +124,7 @@ async function main() {
   if (values.fresh) argv.push("--fresh");
   if (values.fast) argv.push("--fast");
   if (values.readability) argv.push("--readability");
+  if (values["allow-no-subtitles"]) argv.push("--allow-no-subtitles");
   for (const name of ["fps","crf","width","height","duck-db","entry","title","out"]) if (values[name]) argv.push("--"+name,values[name][0]);
   if (values.workers) {
     if (!/^[1-8]$/.test(values.workers[0])) throw Error("--workers 要填 1 到 8 的整数");
@@ -152,7 +155,7 @@ async function main() {
   // The last delivery is kept. It moves aside for the new one and comes back if that fails.
   stage = "version";
   if (command==="deliver") {
-    const old = ["out/final.mp4","review.html","CREDITS.md"].filter(p=>inspect(join(root,p)));
+    const old = ["out/final.mp4","out/final.mp3","out/final.srt","review.html","CREDITS.md"].filter(p=>inspect(join(root,p)));
     if (old.length) {
       let n = 1; while (existsSync(join(root,"versions","v"+n))) n++;
       const shelf = join(root,"versions","v"+n);

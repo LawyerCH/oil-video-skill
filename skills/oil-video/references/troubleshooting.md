@@ -61,6 +61,7 @@ window.__oilCanvasCoverage = t => visibleLabelsAt(t).map(item => ({
 - `cmp grid <成片> --out <jpg>` 总览图，底栏标帧号与秒数。`cmp cut-seams <成片> [--cuts t1,t2|events.json] --out <jpg>` 每处切点前一帧、当帧、后一帧。`cmp directions` 静图并排。动作检查和前后对比用 [`look`](debugging.md)。
 - `capture-asset [URL_OR_HTML] [--scale 1|2|3|4] [--steps steps.json] [--proj <PROJ>] [--out dir] [--width 1440 --height 900]`：网页高清截图，镜头要推近时用 `3` 或 `4`，`--selector` 出 4 倍局部，`--steps` 连拍多步操作，`--proj` 自动登记为产品素材。
 - `timing-from-srt <subtitles.srt|vtt> --out timing.json [--vo voice.wav] [--segments 'S01:1..4 S02:5-8 S03:9']`（兼容 `..`、`-`、单序号与逗号/空格分隔）
+- `subtitles <PROJ> [--out out/final.srt] [--entry index.html] [--fps 60] [--ratio 16:9] [--width W --height H]`：导出独立 SRT。工程根有 `subtitles.srt` 时优先解析它；否则无头浏览器按 `renderAt(t)`（30fps 采样）读可见的 `[data-oil-subtitle]` 文本，用不透明度/显隐切句并合并同文短闪。`deliver` 正式交付会自动写 `out/final.srt`，有声音时同时写 `out/final.mp3`（48kHz 立体声 192kbps，按视频总帧数裁齐）；二者随旧版一起归档到 `versions/`。
 - `media-prep probe-site <URL> --out <dir> [--width 1440] [--height 900] [--timeout 25000]`：抓取官网首屏 `hero-2x.png`、图标与 `brand.json`。
 - `analyze-ref <ref.mp4> --out <dir> [--fps 2.5]` 提取授权参考片的剪点、热点、网格与声音线索。
 - `dom-check <PROJ> [--ratio 16:9] [--fps 60] [--samples 16] [--out <path>]` 复查舞台、指针与文字几何。

@@ -4,7 +4,7 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg、ffprobe 与 Chrome。认屏上的字和给视频抠图另需 macOS 14 与 swiftc，没有时前者跳过。照片三个系统都能自动抠，精细抠图第一次要联网下载约 250 MB 的模型。
 metadata:
-  version: "9.8.0"
+  version: "9.9.0"
 ---
 
 # Oil Video
@@ -23,6 +23,8 @@ node kit/oil.mjs stock take 工程目录 --sheet 候选.jpg --no 1 --as camera  
 主角放大，旁边两三样小的都跟它有关系，字只写它说不出的，界面只留正在点的那一处。讲产品再加官网的 logo。换两次词还没有合适的，就自己画，接着往下做。[怎么找、怎么抠、怎么放](references/media-sourcing.md)。
 
 **新做一条片子，素材收好、分镜想好，先打开画布给用户看，再做动画。** 长片短片都一样，只改现成片子的一小处不用。把想好的分镜记成 `工程目录/board.json`，一幕一条，写标题、口播、画面上的字，和哪样素材摆在哪，写法见[脚本画布](references/board.md)，已经写了 `分镜.md` 就不用再写。然后运行 `node kit/oil.mjs board 工程目录`，网页会直接在他眼前打开。跟他说一句“画布打开了，大概是这样，想改就在上面改，点右上角复制给我”，**然后接着做，不停下来等**。他说过先给他看、等他确认，才停。他贴回修改，以改后的为准。
+
+**正式交付一次给三样：** `out/final.mp4`（成片）、`out/final.mp3`（播客音频，整条混音，有声音时自动生成）、`out/final.srt`（独立字幕，优先取工程根目录的 `subtitles.srt`，否则从页面可见的 `[data-oil-subtitle]` 字幕实时采样）。只跑 `deliver` 就会一起产出，不用另外转码；字幕元素写法和三件套核验见[口播快路](references/voiceover.md)。单出字幕用 `node kit/oil.mjs subtitles 工程目录`。
 
 在本 Skill 目录运行，工程和成片写完整路径。最后用带声音的成片再查一次，任何 mp4 都行。
 
